@@ -8,6 +8,8 @@ export interface Ipc {
   getSettings(): Promise<Settings>;
   pair(link: string, name: string): Promise<Settings>;
   unpair(): Promise<Settings>;
+  /** move this device to another address of the same server (the LAN or the internet tunnel) */
+  setHost(host: string): Promise<Settings>;
   api<T>(method: string, path: string, body?: unknown): Promise<T>;
   chatConnect(): Promise<void>;
   chatSay(text: string, images?: Pic[], study?: { mode: "study"; subject: string }): Promise<void>;
@@ -38,6 +40,7 @@ const real: Ipc = {
   getSettings: () => invoke("get_settings"),
   pair: (link, name) => invoke("pair", { link, name }),
   unpair: () => invoke("unpair"),
+  setHost: (host) => invoke("set_host", { host }),
   api: (method, path, body) => invoke("api", { method, path, body }),
   chatConnect: () => invoke("chat_connect"),
   chatSay: (text, images, study) => invoke("chat_say", { text, images: (images ?? []).map(({ mime, data }) => ({ mime, data })), mode: study?.mode ?? null, subject: study?.subject ?? null }),

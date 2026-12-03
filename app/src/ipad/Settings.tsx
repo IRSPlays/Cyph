@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { useBrain } from "../lib/brain";
 import { useClock } from "../lib/clock";
 import { fmtMin, toMin } from "../lib/dates";
+import { offPublic, usePublicAddress, pairHost } from "../lib/address";
 import { ipc } from "../lib/ipc";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { liveStart, liveStop, useLive } from "../lib/realtime";
@@ -163,6 +164,7 @@ function Devices({ conn }: { conn: Conn | null }) {
   const [ms, setMs] = useState<number | null>(null);
   useEffect(() => { const t0 = performance.now(); api.devices().then(() => setMs(Math.round(performance.now() - t0))).catch(() => setMs(null)); }, []);
   const meId = conn?.device_id || sync.deviceId;
+  const pub = usePublicAddress();
   const rows = [...(devices.data ?? [])].sort((a, b) => Number(a.revoked) - Number(b.revoked) || a.created - b.created);
   const revoke = async (d: DeviceRow) => { try { await api.revoke(d.id); toast("Revoked. Its key stops working on its next message."); void devices.refresh(); } catch (e) { toast(errText(e)); } };
   const copy = async (t: string, what: string) => { try { await navigator.clipboard.writeText(t); toast(`${what} copied.`); } catch { toast("Could not reach the clipboard."); } };
@@ -183,7 +185,7 @@ function Devices({ conn }: { conn: Conn | null }) {
         {!devices.ready && <div className="ip-row"><span className="ip-small">Loading…</span></div>}
       </div></div>
       <div className="ip-grp"><h4>Connection</h4><div className="ip-card">
-        <div className="ip-row"><div>Server<small>{conn?.host ?? "…"}</small></div><span className="ip-val">{sync.connected ? `synced${ms != null ? ` · ${ms} ms` : ""}` : "offline, retrying"}</span><button className="ip-chip sm" onClick={() => conn && void copy(conn.host, "Address")}>Copy</button></div>
+        <div className="ip-row"><div>Server<small>{conn?.host ?? "…"}</small></div><span className="ip-val">{sync.connected ? `synced${ms != null ? ` · ${ms} ms` : ""}` : "offline, retrying"}</span><button className="ip-chip sm" onClick={() => conn && void copy(conn.host, "Address")}>Copy</button>{offPublic(conn, pub) && <button className="ip-chip sm go" onClick={async () => { try { await ipc.setHost(pub); location.reload(); } catch (e) { toast(errText(e)); } }}>Use internet</button>}</div>
         <div className="ip-row"><div>Pinned certificate<small>{conn?.fp ? fmtFp(conn.fp) : "…"}</small></div><button className="ip-chip sm" onClick={() => conn && void copy(conn.fp, "Fingerprint")}>Copy</button></div>
         <div className="ip-row"><div>This device<small>{conn?.device_name ?? "…"} · forgetting needs a new code from another device to come back</small></div>
           <button className={"ip-chip sm" + (armed === "forget" ? " co" : "")} onClick={() => twice("forget", async () => { try { await ipc.unpair(); location.reload(); } catch (e) { toast(errText(e)); } })}>{armed === "forget" ? "Sure? Tap again" : "Forget"}</button></div>
@@ -203,7 +205,8 @@ function PairBox({ conn }: { conn: Conn | null }) {
   const make = async () => {
     try { const r = await api.pairCode(); setCode(r.code); setUntil(Date.now() + r.expires_in * 1000); setShown(false); toast("New code. The old one is dead. Telegram was told."); } catch (e) { toast(errText(e)); }
   };
-  const link = code && conn ? `cyph://pair?host=${conn.host}&fp=${conn.fp}&code=${code}` : "";
+  const pub = usePublicAddress();
+  const link = code && conn ? `cyph://pair?host=${pairHost(conn, pub)}&fp=${conn.fp}&code=${code}` : "";
   return (
     <div className="ip-grp"><h4>Pair a new device</h4><div className="ip-card" style={{ padding: 20, textAlign: "center" }}>
       <div className="ip-small">{code ? `valid for ${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}` : "no code yet"}</div>

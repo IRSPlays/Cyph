@@ -17,6 +17,7 @@ export function mockIpc(): Ipc {
     getSettings: async () => me(),
     pair: async () => ((paired = true), me()),
     unpair: async () => ((paired = false), me()),
+    setHost: async () => me(),
     api: async <T,>(method: string, path: string, body?: unknown) => (await server.handle(method, path, body)) as T,
     chatConnect: async () => void setTimeout(() => emit({ type: "ready", device: "Mock PC" }), 200),
     chatSay: async (text) => server.chat(text, (e) => emit(e as ClientEvent)),

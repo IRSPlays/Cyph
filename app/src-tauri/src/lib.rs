@@ -62,6 +62,7 @@ pub fn run() {
             commands::get_settings,
             commands::pair,
             commands::unpair,
+            commands::set_host,
             commands::api,
             commands::chat_connect,
             commands::chat_say,

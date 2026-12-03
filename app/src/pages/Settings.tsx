@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useClock } from "../lib/clock";
 import { toMin, fmtMin } from "../lib/dates";
+import { offPublic, usePublicAddress, pairHost } from "../lib/address";
 import { ipc } from "../lib/ipc";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { devicesRes, planRange, settingsRes } from "../lib/resources";
@@ -74,6 +75,7 @@ export function Settings() {
 }
 
 function Devices({ rows, meId, refresh, conn, connected, ms }: { rows: DeviceRow[]; meId: string; refresh: () => Promise<void>; conn: Conn | null; connected: boolean; ms: number | null }) {
+  const pub = usePublicAddress();
   const sure = useRef("");
   const sorted = [...rows].sort((a, b) => Number(a.revoked) - Number(b.revoked) || a.created - b.created);
   const revoke = async (d: DeviceRow, el: HTMLButtonElement) => {
@@ -124,7 +126,8 @@ function Devices({ rows, meId, refresh, conn, connected, ms }: { rows: DeviceRow
       </div>
       <div className="cp">
         <div className="lbl">The server <b>{conn?.host ?? "…"}</b></div>
-        <div className="kv"><span>Address</span><b>{conn?.host ?? "…"}</b><button className="btn sm" onClick={() => conn && void copy(conn.host, "Address")}>COPY</button></div>
+        <div className="kv"><span>Address</span><b>{conn?.host ?? "…"}{offPublic(conn, pub) ? " (home network only)" : ""}</b><button className="btn sm" onClick={() => conn && void copy(conn.host, "Address")}>COPY</button></div>
+        {offPublic(conn, pub) && <div className="kv"><span>Internet address</span><b>{pub}</b><button className="btn sm" onClick={async () => { try { await ipc.setHost(pub); location.reload(); } catch (e) { toast(errText(e)); } }}>USE IT</button></div>}
         <div className="kv"><span>Pinned certificate</span><b>{conn?.fp ? fmtFp(conn.fp) : "…"}</b><button className="btn sm" onClick={() => conn && void copy(conn.fp, "Fingerprint")}>COPY</button></div>
         <div className="kv"><span>Link</span><b><span className={"ledi" + (connected ? "" : " x")} />{connected ? "live feed connected" : "feed offline, retrying"}{ms != null ? ` · ${ms} ms` : ""}</b><span /></div>
         <div className="kv"><span>This device</span><b>{conn?.device_name ?? "…"} ({conn?.device_id || "?"})</b>
@@ -313,7 +316,8 @@ function PairBox({ conn }: { conn: Conn | null }) {
       toast(errText(e));
     }
   };
-  const link = code && conn ? `cyph://pair?host=${conn.host}&fp=${conn.fp}&code=${code}` : "";
+  const pub = usePublicAddress();
+  const link = code && conn ? `cyph://pair?host=${pairHost(conn, pub)}&fp=${conn.fp}&code=${code}` : "";
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(link);

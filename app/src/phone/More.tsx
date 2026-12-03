@@ -6,6 +6,7 @@ import { useArm } from "../lib/armStore";
 import { useBrain } from "../lib/brain";
 import { useClock } from "../lib/clock";
 import { fmtMin, toMin } from "../lib/dates";
+import { offPublic, usePublicAddress, pairHost } from "../lib/address";
 import { ipc } from "../lib/ipc";
 import { native, notifyNow } from "../lib/native";
 import { setPrefs, usePrefs } from "../lib/prefs";
@@ -196,6 +197,7 @@ function Devices({ onUnpaired }: { onUnpaired: () => void }) {
   useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(""), 3000); return () => clearTimeout(t); }, [armed]);
   const twice = (k: string, f: () => void) => (armed === k ? (setArmed(""), f()) : setArmed(k));
   const meId = conn?.device_id || sync.deviceId;
+  const pub = usePublicAddress();
   const rows = [...(devices.data ?? [])].sort((a, b) => Number(a.revoked) - Number(b.revoked) || a.created - b.created);
   const revoke = async (d: DeviceRow) => { try { await api.revoke(d.id); say("Revoked. Its key stops working on its next message."); void devices.refresh(); } catch (e) { say(errText(e)); } };
   const forget = async () => { try { await ipc.unpair(); onUnpaired(); } catch (e) { say(errText(e)); } };
@@ -218,7 +220,7 @@ function Devices({ onUnpaired }: { onUnpaired: () => void }) {
       <PairBox conn={conn} />
       <div className="plbl">This phone</div>
       <div className="card list">
-        <div className="it"><div><b>Server</b><small>{conn?.host ?? "…"} · {sync.connected ? "synced" : "offline, retrying"}</small></div></div>
+        <div className="it"><div><b>Server</b><small>{conn?.host ?? "…"} · {sync.connected ? "synced" : "offline, retrying"}{offPublic(conn, pub) ? " · home Wi-Fi only" : ""}</small></div>{offPublic(conn, pub) && <button className="pbtn sm go" onClick={async () => { try { await ipc.setHost(pub); location.reload(); } catch (e) { say(errText(e)); } }}>Use internet</button>}</div>
         <div className="it"><div><b>Forget this phone</b><small>Coming back needs a new code from another device</small></div><button className={"pbtn sm bad"} onClick={() => twice("forget", () => void forget())}>{armed === "forget" ? "Sure?" : "Forget"}</button></div>
       </div>
     </>
@@ -233,7 +235,8 @@ function PairBox({ conn }: { conn: Conn | null }) {
   useEffect(() => { const t = setInterval(() => setLeft(Math.max(0, Math.round((until - Date.now()) / 1000))), 500); return () => clearInterval(t); }, [until]);
   useEffect(() => { if (code && until && Date.now() > until) setCode(null); }, [left, code, until]);
   const make = async () => { try { const r = await api.pairCode(); setCode(r.code); setUntil(Date.now() + r.expires_in * 1000); setShown(false); say("New code. The old one is dead. Telegram was told."); } catch (e) { say(errText(e)); } };
-  const link = code && conn ? `cyph://pair?host=${conn.host}&fp=${conn.fp}&code=${code}` : "";
+  const pub = usePublicAddress();
+  const link = code && conn ? `cyph://pair?host=${pairHost(conn, pub)}&fp=${conn.fp}&code=${code}` : "";
   return (
     <>
       <div className="plbl">Pair a new device</div>

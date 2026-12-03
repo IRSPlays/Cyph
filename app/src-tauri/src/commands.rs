@@ -82,6 +82,29 @@ pub async fn pair(state: State<'_, AppState>, link: String, name: String) -> Res
     Ok(s.public())
 }
 
+/// Point this device at another address of the same server (home LAN vs. the internet tunnel). The certificate pin
+/// stays, so the new address has to answer with the same certificate; the sockets close and reconnect there.
+#[tauri::command]
+pub async fn set_host(state: State<'_, AppState>, host: String) -> Result<Public, ApiError> {
+    let host = host.trim().to_string();
+    if host.is_empty() || host.contains('/') || host.contains(' ') || !host.contains(':') {
+        return Err(fail("bad address"));
+    }
+    let fp = state.settings.lock().await.fp.clone();
+    net::request(&Server { host: host.clone(), fp }, "GET", "/health", None, None).await?;
+    for slot in [&state.chat, &state.events] {
+        if let Some(h) = slot.lock().await.take() {
+            let _ = h.stop.send(true);
+        }
+    }
+    state.chat_live.store(false, Ordering::SeqCst);
+    state.events_live.store(false, Ordering::SeqCst);
+    let mut s = state.settings.lock().await;
+    s.host = host;
+    s.save(&state.path).map_err(|e| fail(&e))?;
+    Ok(s.public())
+}
+
 /// Best effort: stop the chat, ask the server to revoke this device, forget the token.
 #[tauri::command]
 pub async fn unpair(state: State<'_, AppState>) -> Result<Public, ApiError> {

@@ -233,7 +233,9 @@ def create_app(d: Deps) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"ok": True, "time": datetime.now(TZ).isoformat(timespec="seconds")}
+        # "public": the internet address (data/core.json). Apps put it in pair links, so devices away from home work too.
+        from . import load_config
+        return {"ok": True, "time": datetime.now(TZ).isoformat(timespec="seconds"), "public": load_config().public_address}
 
     voice_gate = {"n": 0}
 

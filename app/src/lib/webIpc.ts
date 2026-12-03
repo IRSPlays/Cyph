@@ -105,6 +105,8 @@ export function webIpc(): Ipc {
       save({ token: r.token, device_id: r.device_id, device_name: name });
       return me();
     },
+    // a web page always talks to the address it was opened from
+    setHost: async () => me(),
     unpair: async () => {
       const t = current();
       if (t) await request("DELETE", `/devices/${t.device_id}`).catch(() => undefined);
