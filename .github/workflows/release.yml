@@ -109,10 +109,15 @@ jobs:
           pnpm tauri android build --apk --target aarch64 --config "{\"version\":\"$VERSION\"}"
       - name: Verify the signature and collect
         run: |
-          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
-          [ -n "$APK" ] || { echo "::error::no release APK found"; exit 1; }
+          echo "APKs built:"; find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' ! -name '*unsigned*' | head -1)
+          [ -n "$APK" ] || { echo "::error::no signed release APK was built (only unsigned ones, see list above)"; exit 1; }
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          echo "Verifying $APK with $BT/apksigner"
+          if ! OUT=$("$BT/apksigner" verify --print-certs "$APK" 2>&1); then
+            echo "$OUT"; echo "::error::apksigner rejected $APK: $(echo "$OUT" | tail -3 | tr '\n' ' ')"; exit 1
+          fi
+          echo "$OUT" | grep -iE "signer #1 certificate (DN|SHA-256)" || echo "$OUT"
           mkdir -p ../out
           cp "$APK" "../out/Cyph-$VERSION-android.apk"
       - name: Remove the key from the runner
