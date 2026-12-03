@@ -1,0 +1,13 @@
+{
+  "name": "Cyph",
+  "short_name": "Cyph",
+  "start_url": "/#/study",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#080b06",
+  "theme_color": "#141a0f",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

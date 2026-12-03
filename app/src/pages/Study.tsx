@@ -5,16 +5,16 @@ import { useResource } from "../lib/store";
 import { toast } from "../lib/toast";
 import type { StudySource } from "../lib/types";
 import { Shell } from "../ui/Shell";
-import { CardList, errText, TestForm, ImportBox, NoteEditor, NoteList, NewNote, PaperBox, PracticeBox, ReviewDeck, SearchBox, SourceList, SourceView, TutorBox } from "../ui/StudyParts";
+import { CardList, errText, TestForm, ImportBox, NoteEditor, NoteList, NewNote, PaperBox, PracticeBox, ReviewDeck, SearchBox, SourceList, SourceView } from "../ui/StudyParts";
+import { CyphPanel } from "../ui/CyphPanel";
 import "katex/dist/katex.min.css";
 import "../styles/study.css";
 import "../styles/studynow.css";
 import "../styles/studydesk.css";
-import "../styles/ipad.css";
 import { Desk, DESK_TABS, useDeskHead, type DeskView } from "../ui/StudyDesk";
 
 type Tab = DeskView | "notes" | "tutor" | "cards" | "papers" | "pen" | "boards";
-const TOOLS: [Tab, string][] = [["notes", "NOTES"], ["tutor", "TUTOR"], ["cards", "CARDS"], ["papers", "PRACTICE"]];
+const TOOLS: [Tab, string][] = [["notes", "NOTES"], ["tutor", "ASK CYPH"], ["cards", "CARDS"], ["papers", "PRACTICE"]];
 const daysTo = (d: string) => Math.round((new Date(d + "T00:00:00").getTime() - new Date(new Date().toDateString()).getTime()) / 86400000);
 
 export function Study() {
@@ -50,7 +50,7 @@ export function Study() {
           </div>
         );
       case "tutor":
-        return <TutorBox subject={subj} subjectName={cur?.name} />;
+        return <div className="dk-fullcy"><CyphPanel big subject={cur?.name} topic={undefined} /></div>;
       case "cards":
         return (
           <div className="center">

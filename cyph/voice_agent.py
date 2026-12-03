@@ -28,13 +28,10 @@ from pathlib import Path
 
 import numpy as np
 
-from .cartesia import API_VERSION, CartesiaStt, load_cartesia_key
+from .cartesia import API_VERSION, OUT_RATE, TTS_MODEL, TTS_URL, CartesiaStt, load_cartesia_key
 from .voice_cfg import BadSetting, DEFAULTS, VOICES, check_change, clean_stored
 
 CFG_FILE = Path(__file__).resolve().parents[1] / ".cyph_voice.json"
-TTS_URL = f"wss://api.cartesia.ai/tts/websocket?cartesia_version={API_VERSION}"
-TTS_MODEL = "sonic-latest"
-OUT_RATE = 24000
 SAMPLE_16K = 16000
 WAKE_REPLY = "[Cypher called you by saying 'Hey Cyph'. Answer in a few words, like 'yeah?'.]"
 SEES = re.compile(r"\b(see|look|looking|show|showing|holding|wearing|camera|picture|this|that)\b", re.I)
@@ -273,7 +270,8 @@ class VoiceEngine:
     BARGE_MIN_RMS = 700
     BARGE_ECHO_X = 2.0
     BARGE_GRACE_S = 0.5
-    PTT_MAX_S = 25.0           # a key that is never released (a lost message) cannot hold the mic open for ever
+    PTT_MAX_S = 30.0           # the window re-sends "down" every 10 s while you talk, so there is no limit on how long you can
+                               # talk; if the window dies the mic closes within this long
     MAX_UTTER_S = 20.0
 
     def __init__(self, body, chat, camera=None, log=print, cfg_path=CFG_FILE, mic=None, speaker=None, stt=None, vad=None,
@@ -296,6 +294,8 @@ class VoiceEngine:
         self.stt_name = "cartesia ink-2" if self.key else "local whisper"
         self._ptt_until = 0.0
         self._ptt_was = False
+        self._ptt_cancel = False
+        self._ptt_screen = False                   # this press came from the minimized window: his screen may go along
         self._active_at = time.monotonic()
         self._turn_task: asyncio.Task | None = None
         self._reply: TtsReply | None = None
@@ -308,6 +308,35 @@ class VoiceEngine:
         self._info_dirty = True
         self._cfg_seq = 0
         self.speaker_ok = True
+        self.rt = None                             # Realtime Mode (realtime.py), made once the devices are ready
+        self.remote_out = None                     # set by the arm agent: (bytes | "clear") -> his voice to the phone
+        self._remote_on = False                    # the Realtime session in progress belongs to the phone (its mic, its speaker)
+        self._remote_until = 0.0                   # when what was sent to the phone has finished playing there (monotonic)
+
+    # ---- the phone's Realtime Mode: audio comes from the server instead of the PC's microphone, and goes back instead of to
+    # the PC's speaker. Everything else (Omni, the repeat guard, the chat history) is the same session.
+    def remote_feed(self, pcm: bytes):
+        """One chunk of the phone's microphone (16 kHz, 16-bit). Called from the agent's thread."""
+        loop, rt = self._loop, self.rt
+        if loop is not None and rt is not None and self._remote_on and len(pcm) >= 2:
+            loop.call_soon_threadsafe(rt.feed, pcm[: len(pcm) & ~1])
+
+    def remote_lost(self):
+        """The link to the server dropped: a phone session has no way to go on."""
+        loop = self._loop
+        if loop is not None and self._remote_on and self.rt is not None:
+            loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.rt.stop(why="the link to the phone was lost")))
+
+    def _clear_out(self):
+        if self._remote_on:
+            self._remote_until = 0.0
+            if self.remote_out is not None:
+                self.remote_out("clear")
+        else:
+            self.speaker.clear()
+
+    def _is_playing(self) -> bool:
+        return time.monotonic() < self._remote_until if self._remote_on else bool(self.speaker.playing)
 
     # ---- settings ----------------------------------------------------------------------------------------------
     def _load_cfg(self) -> dict:
@@ -346,9 +375,7 @@ class VoiceEngine:
             loop.call_soon_threadsafe(self._turns.put_nowait, ("say", str(text)[:300]))
 
     def snapshot(self, first=False) -> dict:
-        if not self.cfg["on"] and not self._ptt_active():
-            state = "off"
-        elif self.asleep:
+        if self.asleep:
             state = "asleep"
         elif self.speaking:
             state = "speaking"
@@ -362,6 +389,9 @@ class VoiceEngine:
              "stt": self.stt_name, "tts": self.tts_name, "cfg": dict(self.cfg), "ptt": self._ptt_active()}
         if self.err:
             s["err"] = self.err
+        if self.rt is not None:
+            s["rt"] = self.rt.snapshot()                  # always: an absent key would leave the app showing the last "live"
+            s["rt"]["remote"] = self._remote_on
         if first or self._info_dirty:
             s["voices"] = [{"id": i, "name": n} for i, n in VOICES]
             s["mic"] = getattr(self.mic, "label", "")
@@ -380,15 +410,29 @@ class VoiceEngine:
         if loop is None:
             raise ValueError("voice is not running")
         if kind == "voice":
-            loop.call_soon_threadsafe(self._set_on, bool(c["on"]))
+            if c["on"]:
+                raise ValueError("he only listens while you talk to him (hold or tap Talk)")
+            loop.call_soon_threadsafe(self._set_on, False)
             return "voice " + ("on" if c["on"] else "off")
         if kind == "ptt":
-            loop.call_soon_threadsafe(self._ptt, bool(c["on"]))
+            if c["on"]:
+                self._ptt_screen = bool(c.get("screen"))
+            loop.call_soon_threadsafe(self._ptt, bool(c["on"]), bool(c.get("cancel")))
             return "talk key " + ("down" if c["on"] else "up")
         if kind == "voice_cfg":
             change = check_change(c.get("set"))
             loop.call_soon_threadsafe(self._apply_cfg, change)
             return "voice settings " + ", ".join(change)
+        if kind == "rt":
+            if self.rt is None:
+                raise ValueError("voice is not running")
+            loop.call_soon_threadsafe(self._rt_cmd, dict(c))
+            return "realtime " + ("on" if c.get("on") else "off" if c.get("on") is False else "settings")
+        if kind == "say":
+            text = speakable(str(c.get("text", "")))[:600]
+            if text:
+                loop.call_soon_threadsafe(self._turns.put_nowait, ("say", text))
+            return "say"
         if kind == "voice_test":
             loop.call_soon_threadsafe(self._turns.put_nowait, ("say", "This is how I sound. Hello, Haziq!"))
             return "voice test"
@@ -399,6 +443,18 @@ class VoiceEngine:
             loop.call_soon_threadsafe(lambda: self.wake("asked", quiet=True))    # the agent wakes the body itself
             return None
         raise ValueError("unknown voice command")
+
+    def _rt_cmd(self, c: dict):
+        rt = self.rt
+        if c.get("on") is True and not rt.active:
+            self._ptt(False, cancel=True)
+            self._cancel_turn()
+            self._remote_on = bool(c.get("remote")) and self.remote_out is not None
+            asyncio.ensure_future(rt.start())
+        elif c.get("on") is False:
+            asyncio.ensure_future(rt.stop())
+        if c.get("screen") is not None or c.get("muted") is not None:
+            rt.set(screen=c.get("screen"), muted=c.get("muted"))
 
     # ---- setup -----------------------------------------------------------------------------------------------------
     def _device_names(self) -> dict:
@@ -453,6 +509,12 @@ class VoiceEngine:
             self.log("warn", f"voice: speaker unavailable ({type(e).__name__}: {e})")
         if not self.key:
             self.warn_once("key", "voice: no Cartesia key (CARTESIA_API_KEY or cyph/.env): using local Whisper and the local voice")
+        from .realtime import Realtime
+        self.rt = Realtime(play=self._play, clear=self._clear_out, vad=self.vad, set_hearing=self._set_hearing,
+                           set_speaking=lambda on: None, barge_in=lambda: bool(self.cfg["barge_in"]), log=self.log,
+                           changed=self._mic_sync, history=_recent_chat, transcribe=lambda pcm: self.stt.transcribe(pcm),
+                           # with a Cartesia key Omni only writes the answer and the normal (male) voice says it
+                           speech=(lambda: _Speech(self)) if self.key else None, playing=self._is_playing)
         self._mic_sync()
         self.log("info", f"voice: mic {getattr(self.mic, 'label', '?')}, speaker {getattr(self.speaker, 'label', '?')}, "
                          f"stt {self.stt_name}, tts {self.tts_name}")
@@ -469,7 +531,9 @@ class VoiceEngine:
 
     def _mic_sync(self):
         """The mic stream is open exactly while voice is on or a talk key is down (so the OS mic indicator is honest)."""
-        want = self.cfg["on"] or self._ptt_active()
+        if self.rt is not None and self.rt.phase == "off" and not self.rt._starting:
+            self._remote_on = False                                   # a phone session is over: the PC is the PC's again
+        want = self.cfg["on"] or self._ptt_active() or (self.rt is not None and self.rt.phase == "live" and not self._remote_on)
         if want and not self._mic_on:
             try:
                 self.mic.start(self._loop, self._mic_q)
@@ -499,8 +563,13 @@ class VoiceEngine:
             self.body.set_listening(False, quiet=True)
         self._mic_sync()
 
-    def _ptt(self, down: bool):
+    def _ptt(self, down: bool, cancel: bool = False):
+        if not down and cancel and self._ptt_active():
+            self._ptt_cancel = True
+        was = self._ptt_active()
         self._ptt_until = time.monotonic() + self.PTT_MAX_S if down else 0.0
+        if down and was:
+            return                                      # the window's keep-alive: the recording goes on, nothing restarts
         if down:
             self.wake("talk key", quiet=True)
         self._mic_sync()
@@ -595,6 +664,10 @@ class VoiceEngine:
             self.level = float(min(1.0, np.sqrt(np.mean((data.astype(np.float32) / 32768.0) ** 2)) * 8.0)) if len(data) else 0.0
             if self.body.sfx_busy():
                 continue
+            if self.rt is not None and self.rt.active:                 # Realtime Mode owns the microphone while it is on
+                if not self._remote_on:                                # (a phone session hears the phone, not this PC)
+                    self.rt.feed(chunk)
+                continue
             # ---- push to talk: the key defines the utterance, no VAD ------------------------------------------
             if self._ptt_active():
                 if not ptt_talking:
@@ -611,7 +684,12 @@ class VoiceEngine:
             if ptt_talking:
                 ptt_talking = False
                 self._set_hearing(False)
-                await self._finish_utterance(utter, stream)
+                if self._ptt_cancel:                                   # cancelled: nothing is transcribed or sent
+                    self._ptt_cancel = False
+                    if stream is not None:
+                        stream.cancel()
+                else:
+                    await self._finish_utterance(utter, stream)
                 utter, stream, buf, hot, quiet = [], None, np.zeros(0, dtype=np.int16), 0, 0
                 continue
             if self.cfg["mode"] == "ptt" or not self.cfg["on"]:
@@ -756,13 +834,26 @@ class VoiceEngine:
         return None if not m else heard[m.end():].strip()
 
     def _images_for(self, text: str):
+        out = []
+        if self._ptt_screen:                                        # only the minimized window's Talk; the screen picture is never kept
+            from .screen import look_for
+            out += look_for(text) or []
         cam = self.camera
-        if cam is None or getattr(cam, "state", "") != "live" or not SEES.search(text):
-            return None
-        data = cam.jpeg(max_w=640, quality=70)
-        return [{"mime": "image/jpeg", "data": base64.b64encode(data).decode()}] if data else None
+        if cam is not None and getattr(cam, "state", "") == "live" and SEES.search(text):
+            data = cam.jpeg(max_w=640, quality=70)
+            if data:
+                out.append({"mime": "image/jpeg", "data": base64.b64encode(data).decode()})
+        return out or None
 
     def _play(self, pcm: bytes):
+        if self._remote_on:                                           # 24 kHz, 16-bit: to the phone, in pieces it can take
+            if self.remote_out is None:
+                return
+            now = time.monotonic()
+            self._remote_until = max(self._remote_until, now) + len(pcm) / 2 / 24000
+            for i in range(0, len(pcm), 9600):
+                self.remote_out(pcm[i:i + 9600])
+            return
         if not self.speaker_ok:
             return                                                    # nothing would ever drain the buffer
         vol = float(self.cfg["volume"])
@@ -875,6 +966,46 @@ class VoiceEngine:
         return r is None or r._reader is None or r._reader.done()
 
 
+def _server_chat(n: int) -> list[dict]:
+    """The chat as the 24/7 server has it (the app and Telegram talk to the server; this PC's copy can be days old). [] when the
+    server cannot be reached in a few seconds."""
+    try:
+        import subprocess
+        import time
+        from .sync import SshRunner, load_config
+        cfg = load_config()
+        if not cfg:
+            return []
+        runner = SshRunner(cfg)
+        r = subprocess.run(runner._argv() + [f"cat {runner.remote}/app/data/user/recent_chat.json"], capture_output=True, timeout=7)
+        if r.returncode != 0:
+            return []
+        now = time.time()
+        msgs = [m for m in json.loads(r.stdout.decode("utf-8")) if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+                and isinstance(m.get("content"), str) and now - float(m.get("t", 0)) <= 3 * 3600]
+        return [{"role": m["role"], "content": m["content"]} for m in msgs[-n:]]
+    except Exception:
+        return []
+
+
+def _recent_chat(n: int = 6, each: int = 170, total: int = 900) -> str:
+    """The last few lines of the typed / phone conversation, for Realtime Mode to carry on from ("" when there are none)."""
+    try:
+        from .bridge import SharedChat
+        from .pcllm import SELF_NAME
+    except Exception:
+        return ""
+    msgs = _server_chat(n) or SharedChat().load(n)
+    lines = []
+    for m in msgs:
+        text = SELF_NAME.sub(lambda g: g.group(0)[:-2]," ".join(m["content"].split()))
+        if len(text) > each:
+            text = text[:each].rsplit(" ", 1)[0] + "..."
+        lines.append(("Haziq: " if m["role"] == "user" else "You: ") + text)
+    out = "\n".join(lines)
+    return out[-total:] if len(out) > total else out
+
+
 class _WhisperAsStt:
     """Local Whisper with the same transcribe/streaming surface as CartesiaStt (no streaming)."""
     streaming = False
@@ -947,7 +1078,7 @@ class _Speech:
     async def _wait_spoken(self):
         # the audio is still in the speaker's buffer: the turn is over when it has been played
         for _ in range(900):
-            if not self.eng.speaker.playing:
+            if not self.eng._is_playing():
                 return
             await asyncio.sleep(0.1)
 
@@ -956,4 +1087,4 @@ class _Speech:
             self._prewarm.cancel()
         if self.reply is not None:
             await self.reply.cancel()
-        self.eng.speaker.clear()
+        self.eng._clear_out()

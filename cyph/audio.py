@@ -110,10 +110,21 @@ class Speaker:
     def start(self):
         sd = _import_sd()
         self.device, self.label = resolve_device(self.spec, "output")
-        self._stream = sd.OutputStream(
-            samplerate=OUT_RATE, channels=1, dtype="int16", blocksize=480,
-            device=self.device, callback=self._cb)
+        try:
+            self._stream = self._open(sd)
+        except Exception as e:
+            if self.device is None:
+                raise
+            # the named device is there but cannot play (a Bluetooth headset that is only in its hands-free mode, or is off):
+            # speak from the system default instead of staying silent
+            self.label = f"system default ({self.label} would not open: {type(e).__name__})"
+            self.device = None
+            self._stream = self._open(sd)
         self._stream.start()
+
+    def _open(self, sd):
+        return sd.OutputStream(samplerate=OUT_RATE, channels=1, dtype="int16", blocksize=480,
+                               device=self.device, callback=self._cb)
 
     def _cb(self, outdata, frames, t, status):
         need = frames * 2

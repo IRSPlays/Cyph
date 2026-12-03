@@ -55,7 +55,7 @@ class TestPure(unittest.TestCase):
 
     def test_settings_checks(self):
         self.assertEqual(check_change({"volume": 0.5, "mode": "ptt"}), {"volume": 0.5, "mode": "ptt"})
-        for bad in ({"volume": 3}, {"mode": "loud"}, {"voice": "nope"}, {"x": 1}, {}, {"on": 1}, {"sleep_after_min": 2.5}, {"mic": "a\nb"}):
+        for bad in ({"volume": 3}, {"mode": "loud"}, {"mode": "always"}, {"on": True}, {"voice": "nope"}, {"x": 1}, {}, {"on": 1}, {"sleep_after_min": 2.5}, {"mic": "a\nb"}):
             with self.assertRaises(BadSetting, msg=str(bad)):
                 check_change(bad)
         self.assertEqual(clean_stored({"volume": 9, "mode": "ptt"})["volume"], DEFAULTS["volume"])
@@ -117,6 +117,7 @@ class FakeBody:
 class FakeMic:
     label = "fake mic"
     level = 0.0
+    q = None
 
     def start(self, loop, q):
         self.loop, self.q = loop, q
@@ -196,13 +197,46 @@ class TestEngine(unittest.TestCase):
         self.spoken = []
         self.eng.local_speak = lambda t: self.spoken.append(t)
         self.eng.start()
-        self.assertTrue(until(lambda: getattr(self.mic, "q", None) is not None), "the mic was never opened")
+        self.assertTrue(until(lambda: self.eng._loop is not None and getattr(self.eng, "_turns", None) is not None), "voice never started")
+        time.sleep(0.2)
+
+    def talk(self, pcm, hold=0.3, cancel=False):
+        """Press Talk, say pcm, let go."""
+        self.eng.command({"cmd": "ptt", "on": True})
+        self.assertTrue(until(lambda: getattr(self.mic, "q", None) is not None), "Talk did not open the mic")
+        self.mic.push(pcm)
+        time.sleep(hold)
+        self.eng.command({"cmd": "ptt", "on": False, "cancel": True} if cancel else {"cmd": "ptt", "on": False})
 
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
+    def test_a_phone_session_plays_to_the_phone_and_not_the_pc(self):
+        sent = []
+        self.eng.remote_out = sent.append
+        self.eng._remote_on = True
+        self.eng._play(b"\x01\x00" * 12000)                      # 1 s at 24 kHz
+        self.assertEqual(sum(len(p) for p in sent), 24000)
+        self.assertTrue(all(len(p) <= 9600 for p in sent))
+        self.assertTrue(self.eng._is_playing())
+        self.eng._clear_out()
+        self.assertEqual(sent[-1], "clear")
+        self.assertFalse(self.eng._is_playing())
+        self.eng._remote_on = False
+        self.eng._play(b"\x01\x00" * 100)
+        self.assertEqual(len(sent), 4)                           # nothing more went to the phone
+
+    def test_the_mic_is_closed_until_you_press_talk(self):
+        self.assertIsNone(getattr(self.mic, "q", None))
+        self.assertEqual(self.eng.snapshot()["state"], "idle")
+        self.assertEqual((self.eng.cfg["on"], self.eng.cfg["mode"]), (False, "ptt"))
+        self.eng.command({"cmd": "ptt", "on": True})
+        self.assertTrue(until(lambda: self.mic.q is not None), "the talk key did not open the mic")
+        self.eng.command({"cmd": "ptt", "on": False})
+        self.assertTrue(until(lambda: self.mic.q is None), "the mic stayed open after Talk")
+
     def test_a_spoken_question_is_heard_answered_and_spoken(self):
-        self.mic.push(np.concatenate([loud(16000), np.zeros(16000, dtype=np.int16)]))
+        self.talk(loud(16000))
         self.assertTrue(until(lambda: self.chat.said), "nothing was sent to the brain")
         self.assertEqual(self.chat.said, ["what time is it"])
         self.assertTrue(until(lambda: len(self.spoken) >= 1), "nothing was spoken")
@@ -211,23 +245,33 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(self.body.moods, ["happy"])
         self.assertIn(True, self.body.listening)
 
-    def test_silence_and_noise_that_is_too_short_say_nothing(self):
-        self.mic.push(np.zeros(32000, dtype=np.int16))
-        self.mic.push(np.concatenate([loud(1600), np.zeros(16000, dtype=np.int16)]))      # 0.1 s click
-        time.sleep(1.5)
+    def test_a_click_that_is_too_short_says_nothing(self):
+        self.talk(loud(1600), hold=0.2)                                   # 0.1 s
+        time.sleep(1.0)
         self.assertEqual(self.chat.said, [])
 
-    def test_hold_to_talk_works_with_voice_off(self):
-        self.eng.command({"cmd": "voice", "on": False})
-        self.assertTrue(until(lambda: getattr(self.mic, "q", 1) is None), "the mic stayed open with voice off")
-        self.assertEqual(self.eng.snapshot()["state"], "off")
-        self.eng.command({"cmd": "ptt", "on": True})
-        self.assertTrue(until(lambda: self.mic.q is not None), "the talk key did not open the mic")
-        self.mic.push(loud(16000))
-        time.sleep(0.4)
-        self.eng.command({"cmd": "ptt", "on": False})
-        self.assertTrue(until(lambda: self.chat.said), "the held utterance was not sent")
-        self.assertEqual(self.chat.said, ["what time is it"])
+    def test_a_cancelled_recording_is_thrown_away(self):
+        self.talk(loud(16000), cancel=True)
+        time.sleep(1.2)
+        self.assertEqual(self.chat.said, [])
+        self.talk(loud(16000))                                            # and the next one works as usual
+        self.assertTrue(until(lambda: self.chat.said))
+
+    def test_a_line_from_the_minimized_window_is_spoken_without_markdown_or_tags(self):
+        self.assertEqual(check_command({"cmd": "say", "text": "[happy] hi"}), {"cmd": "say", "text": "[happy] hi"})
+        for bad in ({"cmd": "say"}, {"cmd": "say", "text": " "}, {"cmd": "say", "text": "x" * 4001}, {"cmd": "say", "text": 5}):
+            with self.assertRaises(Rejected, msg=str(bad)):
+                check_command(bad)
+        self.eng.command({"cmd": "say", "text": "[happy] **Hello** there! 😀"})
+        self.assertTrue(until(lambda: self.spoken), "nothing was spoken")
+        self.assertEqual(self.spoken[0], "Hello there!")
+
+    def test_hands_free_listening_cannot_be_turned_on(self):
+        with self.assertRaises(ValueError):
+            self.eng.command({"cmd": "voice", "on": True})
+        with self.assertRaises(BadSetting):
+            self.eng.command({"cmd": "voice_cfg", "set": {"on": True}})
+        self.assertIsNone(getattr(self.mic, "q", None))
 
     def test_settings_change_and_persist(self):
         self.eng.command({"cmd": "voice_cfg", "set": {"volume": 0.4, "mode": "ptt"}})
@@ -237,16 +281,14 @@ class TestEngine(unittest.TestCase):
             return c if c["volume"] == 0.4 else None
         c = until(saved)
         self.assertTrue(c, "the settings were not written to disk")
-        self.assertEqual(c["mode"], "ptt")
+        self.assertEqual((c["mode"], c["on"]), ("ptt", False))
         with self.assertRaises(BadSetting):
             self.eng.command({"cmd": "voice_cfg", "set": {"volume": 5}})
 
-    def test_ptt_mode_ignores_speech_without_the_key(self):
-        self.eng.command({"cmd": "voice_cfg", "set": {"mode": "ptt"}})
-        time.sleep(0.2)
-        self.mic.push(np.concatenate([loud(16000), np.zeros(16000, dtype=np.int16)]))
-        time.sleep(1.2)
-        self.assertEqual(self.chat.said, [])
+    def test_an_old_settings_file_cannot_bring_back_hands_free(self):
+        (self.dir / "v.json").write_text('{"on": true, "mode": "always"}')
+        c = VoiceEngine(self.body, self.chat, log=lambda *_: None, cfg_path=self.dir / "v.json", key="").cfg
+        self.assertEqual((c["mode"], c["on"]), ("ptt", False))
 
 
 class TestChatLink(unittest.TestCase):

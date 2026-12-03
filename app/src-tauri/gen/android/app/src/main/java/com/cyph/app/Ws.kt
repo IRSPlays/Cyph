@@ -70,11 +70,14 @@ class Ws(private val server: Server) : AutoCloseable {
         if (!head.startsWith("HTTP/1.1 101")) throw java.io.IOException("server refused the websocket")
     }
 
-    @Synchronized fun send(text: String) {
-        val data = text.toByteArray()
+    @Synchronized fun send(text: String) = write(0x81, text.toByteArray())
+
+    @Synchronized fun sendBinary(data: ByteArray) = write(0x82, data)
+
+    private fun write(op: Int, data: ByteArray) {
         val mask = ByteArray(4).also { rnd.nextBytes(it) }
         val hdr = java.io.ByteArrayOutputStream()
-        hdr.write(0x81)
+        hdr.write(op)
         when {
             data.size < 126 -> hdr.write(0x80 or data.size)
             data.size < 65536 -> { hdr.write(0x80 or 126); hdr.write(data.size shr 8); hdr.write(data.size and 0xff) }
@@ -89,7 +92,16 @@ class Ws(private val server: Server) : AutoCloseable {
     /** The next text message, or null when the server closed. A quiet line for `idleMs` throws SocketTimeoutException
      *  (the caller pings and tries again). */
     fun recv(idleMs: Int): String? {
+        while (true) {
+            val f = recvFrame(idleMs) ?: return null
+            if (f.first) return String(f.second, Charsets.UTF_8)
+        }
+    }
+
+    /** The next message as (isText, bytes), or null when the server closed. */
+    fun recvFrame(idleMs: Int): Pair<Boolean, ByteArray>? {
         val buf = java.io.ByteArrayOutputStream()
+        var text = true
         while (true) {
             sock.soTimeout = idleMs
             val b0 = try { inp.read() } catch (e: SocketTimeoutException) { if (buf.size() == 0) throw e else continue }
@@ -104,7 +116,8 @@ class Ws(private val server: Server) : AutoCloseable {
             when (b0 and 0x0f) {
                 0x8 -> return null
                 0x9 -> { synchronized(this) { out.write(byteArrayOf(0x8A.toByte(), 0x80.toByte(), 0, 0, 0, 0)); out.flush() } }
-                0x1, 0x0 -> { buf.write(payload); if (b0 and 0x80 != 0) return buf.toString("UTF-8") }
+                0x1, 0x2 -> { text = (b0 and 0x0f) == 0x1; buf.write(payload); if (b0 and 0x80 != 0) return text to buf.toByteArray() }
+                0x0 -> { buf.write(payload); if (b0 and 0x80 != 0) return text to buf.toByteArray() }
                 else -> {}
             }
         }

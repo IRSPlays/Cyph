@@ -508,6 +508,22 @@ class TestWebRoutes(unittest.TestCase):
         self.assertIn("BEGIN CERTIFICATE", r.text)
         self.assertEqual(c.get("/plan").status_code, 401)             # data is still behind the token
 
+    def test_serves_the_home_screen_icon_and_manifest_and_nothing_else(self):
+        web = Path(tempfile.mkdtemp())
+        (web / "index.html").write_text("<html>cyph</html>")
+        (web / "manifest.webmanifest").write_text('{"name":"Cyph"}')
+        (web / "apple-touch-icon.png").write_bytes(b"png")
+        (web / "favicon.ico").write_bytes(b"ico")
+        (web / "secret.txt").write_text("no")
+        c = self.make(web, None)
+        r = c.get("/favicon.ico")
+        self.assertEqual((r.status_code, r.headers["content-type"], r.content), (200, "image/x-icon", b"ico"))
+        r = c.get("/manifest.webmanifest")
+        self.assertEqual((r.status_code, r.headers["content-type"]), (200, "application/manifest+json"))
+        self.assertEqual(c.get("/apple-touch-icon.png").content, b"png")
+        self.assertEqual(c.get("/icon-512.png").status_code, 404)       # listed, but not built
+        self.assertEqual(c.get("/secret.txt").status_code, 404)
+
     def test_nothing_is_served_when_not_built(self):
         c = self.make(None, None)
         self.assertEqual(c.get("/").status_code, 404)

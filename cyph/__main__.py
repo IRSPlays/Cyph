@@ -481,8 +481,8 @@ def main():
                     help="local = Qwen on this PC + Cartesia/Whisper + Supertonic (default); "
                          "gemini = the old Gemini Live brain, no longer used")
     ap.add_argument("--local-voice", default="M1", help="Supertonic voice for --brain local (M1..M5, F1..F5)")
-    ap.add_argument("--llm", choices=["qwen", "qwen35"], default="qwen35",
-                    help="local model: qwen35 = Qwen3.5-4B (default), qwen = Qwen3-VL-4B")
+    ap.add_argument("--llm", choices=["qwen", "qwen35", "lfm3"], default="lfm3",
+                    help="local model: lfm3 = LFM3-VL-2B (default), qwen35 = Qwen3.5-4B, qwen = Qwen3-VL-4B")
     ap.add_argument("--no-memory", action="store_true",
                     help="--brain local: do not load or save long-term memory about you")
     ap.add_argument("--memory-model", default="gemini-3.5-flash-lite",

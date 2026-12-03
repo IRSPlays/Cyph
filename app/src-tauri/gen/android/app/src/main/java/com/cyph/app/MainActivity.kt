@@ -1,6 +1,7 @@
 package com.cyph.app
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -25,7 +26,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onStart() { super.onStart(); AppState.visible = true }
-  override fun onStop() { super.onStop(); AppState.visible = false }
+  override fun onStop() { super.onStop(); AppState.visible = false; Voice.stop(); Voice.stopPlay(); Live.stop() }   // nothing records or talks in the background
 
   override fun onWebViewCreate(webView: WebView) {
     webView.addJavascriptInterface(Bridge(this), "CyphNative")
@@ -58,6 +59,24 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Talk: the microphone is only ever open between micStart and micStop, and only while the app is in front. */
+    @JavascriptInterface fun micState(): String = if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "granted" else "denied"
+    @JavascriptInterface fun askMic() { a.runOnUiThread { a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 42) } }
+    @JavascriptInterface fun micStart(): Boolean = micState() == "granted" && Voice.start()
+    @JavascriptInterface fun micStop(): String = Voice.stop()
+    @JavascriptInterface fun micLevel(): Float = Voice.level()
+    @JavascriptInterface fun enqueue(wavBase64: String): Int = Voice.enqueue(wavBase64)
+    @JavascriptInterface fun started(): Int = Voice.started()
+    @JavascriptInterface fun finished(): Int = Voice.finished()
+    @JavascriptInterface fun stopPlay() { Voice.stopPlay() }
+    @JavascriptInterface fun speaking(): Boolean = Voice.speaking()
+
+    /** Realtime Mode: one session over the server to the PC's Omni. The microphone is open only while it is on. */
+    @JavascriptInterface fun liveStart(): Boolean = micState() == "granted" && Voice.stop().let { Voice.stopPlay(); Live.start(a) }
+    @JavascriptInterface fun liveStop() { Live.stop() }
+    @JavascriptInterface fun liveMute(on: Boolean) { Live.mute(on) }
+    @JavascriptInterface fun liveStatus(): String = Live.status()
+
     @JavascriptInterface fun listenState(): Boolean = AppState.enabled(a)
     @JavascriptInterface fun setListen(on: Boolean) { AppState.setEnabled(a, on); if (on) ListenService.start(a) else ListenService.stop(a) }
 
@@ -75,6 +94,16 @@ class MainActivity : TauriActivity() {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:" + a.packageName)),
       )
       for (i in tries) { try { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) { } }
+    }
+
+    /** Home-screen widgets: how many of one kind are placed, and asking the launcher to place one (HyperOS may say no) */
+    private val widgetNames = setOf("Widget4x2", "Widget2x2", "Widget2x1", "WidgetFace", "WidgetBoop", "WidgetSnack", "WidgetBall", "WidgetCoin", "WidgetNap", "WidgetExcuse", "WidgetBusy", "WidgetBattery")
+    @JavascriptInterface fun widgetCount(name: String): Int =
+      if (name !in widgetNames) 0 else try { AppWidgetManager.getInstance(a).getAppWidgetIds(ComponentName(a, "com.cyph.app.$name")).size } catch (_: Exception) { 0 }
+    @JavascriptInterface fun pinWidget(name: String): Boolean {
+      if (name !in widgetNames || Build.VERSION.SDK_INT < 26) return false
+      val m = AppWidgetManager.getInstance(a)
+      return try { m.isRequestPinAppWidgetSupported && m.requestPinAppWidget(ComponentName(a, "com.cyph.app.$name"), null, null) } catch (_: Exception) { false }
     }
   }
 }

@@ -57,8 +57,12 @@ class Digester:
         except (OSError, ValueError, KeyError):
             return None
 
-    def _mark(self, now: datetime):
-        self.state_path.write_text(json.dumps({"last_run": now.isoformat(timespec="seconds")}), encoding="utf-8")
+    def _mark(self, now: datetime, res: dict | None = None):
+        """Remember that the review ran, and how it went (counts only), so the Memory page can say."""
+        state = {"last_run": now.isoformat(timespec="seconds")}
+        if res is not None:
+            state.update(applied=len(res.get("applied", [])), refused=len(res.get("rejected", [])), archived=res.get("archived", 0), merged=res.get("merged", 0))
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
 
     def due(self, now: datetime, quiet_s: float, desktop_open: bool) -> bool:
         """Night (23:00 to 05:00) and not yet done in the last 20 hours; or overdue by 30 hours at any time you
@@ -120,10 +124,26 @@ class Digester:
             retry = self.store.apply([op for op, _ in full], "digest")
             res["applied"] += retry["applied"]
             res["rejected"] = [r for r in res["rejected"] if r not in full] + retry["rejected"]
+        self.curator.repair(res, "digest")
+        res["merged"] = self.merge_repeats()
         res["archived"] = self._archive(today)
-        self._mark(now)
-        self.log("info", f"digest: {len(res['applied'])} change(s) to long-term memory, {res['archived']} old daily note(s) archived")
+        self._mark(now, res)
+        self.log("info", f"digest: {len(res['applied'])} change(s) to long-term memory, {res['merged']} repeat(s) merged, {res['archived']} old daily note(s) archived"
+                 + (f", {len(res['rejected'])} refused" if res["rejected"] else ""))
+        self.curator.report_rejected(res)
         return res
+
+    def merge_repeats(self) -> int:
+        """Entries that repeat each other become one that keeps both details (see Curator.merge_repeats). A failure here
+        only means the repeats stay until tomorrow; it never fails the review."""
+        n = 0
+        for key in FILES:
+            for step in (self.curator.merge_subjects, self.curator.merge_repeats):   # one card per subject, then repeats
+                try:
+                    n += step(key)
+                except Exception as e:
+                    self.log("warn", f"digest: could not merge {FILES[key][0]} ({type(e).__name__})")
+        return n
 
     def _archive(self, today: date) -> int:
         folder = self.store.root / "daily"

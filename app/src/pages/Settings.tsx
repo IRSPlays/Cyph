@@ -214,9 +214,6 @@ function Schedule() {
 function Voice() {
   const { available, v, label } = useVoice();
   const cfg = v.cfg;
-  const Toggle = ({ on, onClick, off = false }: { on: boolean; onClick: () => void; off?: boolean }) =>
-    <div className={"sw" + (on ? " on" : "")} role="switch" aria-checked={on} tabIndex={0} style={off ? { opacity: 0.4, pointerEvents: "none" } : undefined}
-      onClick={onClick} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onClick()} />;
   const Seg = <T extends string | number>({ value, items, set }: { value: T | undefined; items: [T, string][]; set: (v: T) => void }) =>
     <div className="seg">{items.map(([k, name]) => <button key={String(k)} className={value === k ? "on" : ""} onClick={() => set(k)}>{name}</button>)}</div>;
   const pick = (current: string, names: string[] | undefined, set: (name: string) => void) => {
@@ -232,7 +229,7 @@ function Voice() {
   return (
     <div className="tab on">
       <h1 className="t"><em>SETTINGS · VOICE</em>How he sounds</h1>
-      <div className="sub">He listens on your PC's microphone and answers out loud. Hold the mic button (or {TALK_KEY}) to talk, or let him listen by himself. Everything you say goes through the same chat as the app and Telegram.</div>
+      <div className="sub">You talk to him with the Talk button, and he answers out loud on your PC. Everything you say goes through the same chat as the app and Telegram.</div>
       {!available || !cfg ? (
         <div className="cp"><div className="row2" style={{ border: 0 }}>
           <div><h6>Voice is not running</h6><p>{label === "OFFLINE" ? "The app is not connected to the server." : "It runs inside the PC agent that the app starts. Pair the agent once with arm_pair.ps1, then restart the app. The reason it did not start is in arm_agent.log (in the app's data folder)."}</p></div>
@@ -240,16 +237,8 @@ function Voice() {
       ) : (
         <>
           <div className="cp">
-            <div className="row2"><div><h6>Microphone</h6><p>{v.on ? "Open on your PC. Turn it off and nothing is heard (hold to talk still works)." : "Closed. Nothing is heard until you hold the talk button or turn it on."}</p></div>
-              <Toggle on={!!v.on} onClick={() => void voice.on(!v.on)} /></div>
-            <div className="row2"><div><h6>Listening</h6><p>Hands-free hears you by itself and sleeps when it is quiet. Hold to talk only listens while you hold the key.</p></div>
-              <Seg value={cfg.mode} items={[["always", "HANDS-FREE"], ["ptt", "HOLD TO TALK"]]} set={(mode) => void voice.cfg({ mode })} /></div>
-            <div className="row2"><div><h6>Sleep after</h6><p>Quiet this long and he sleeps until you say "Hey Cyph" (or hold the key). While asleep nothing leaves your PC.</p></div>
-              <Seg value={cfg.sleep_after_min} items={[[0, "NEVER"], [3, "3 MIN"], [10, "10 MIN"], [30, "30 MIN"]]} set={(n) => void voice.cfg({ sleep_after_min: n })} /></div>
-            <div className="row2"><div><h6>Let me interrupt him</h6><p>Talk over him and he stops. Turn it off if he hears himself on speakers.</p></div>
-              <Toggle on={cfg.barge_in} onClick={() => void voice.cfg({ barge_in: !cfg.barge_in })} /></div>
-            <div className="row2" style={{ border: 0 }}><div><h6>Pause that ends a sentence</h6><p>How long you stop before he answers</p></div>
-              <Seg value={cfg.end_silence} items={[[0.3, "SHORT"], [0.45, "NORMAL"], [0.7, "LONG"], [1, "VERY LONG"]]} set={(n) => void voice.cfg({ end_silence: n })} /></div>
+            <div className="row2" style={{ border: 0 }}><div><h6>Talking to him</h6><p>He hears nothing by himself. The microphone on your PC is closed until you press Talk: tap it to start and tap again to send, or hold it and let go. {TALK_KEY} works from anywhere in the app. In the small window, hold Cyph himself. Esc throws a recording away.</p></div>
+              <span className="chip">PUSH TO TALK</span></div>
           </div>
           <div className="cp">
             <div className="row2"><div><h6>His voice</h6><p>Cartesia Sonic</p></div>
@@ -272,8 +261,6 @@ function Voice() {
           <div className="cp">
             <div className="row2"><div><h6>Status</h6><p>Hearing you: {v.stt ?? "—"} · Speaking: {v.tts ?? "—"}{v.err ? ` · ${v.err}` : ""}</p></div>
               <span className={"chip" + (v.err ? " am" : "")}>{label}</span></div>
-            <div className="row2" style={{ border: 0 }}><div><h6>Put him to sleep now</h6><p>Same as a few quiet minutes</p></div>
-              <button className="btn sm" disabled={v.asleep || cfg.mode === "ptt"} onClick={() => void voice.sleep()}>SLEEP</button></div>
           </div>
         </>
       )}

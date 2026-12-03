@@ -51,7 +51,7 @@ function paint(ctx: CanvasRenderingContext2D, strokes: InkStroke[], sel: Set<num
 
 /** One pen page: draw with a finger, mouse or Apple Pencil. Saves itself; if the server cannot be reached the page waits
  *  in this device's storage and is sent when the connection is back. */
-export function InkPage({ page, onSaved }: { page: StudyPage; onSaved?: () => void }) {
+export function InkPage({ page, onSaved, ipad = false }: { page: StudyPage; onSaved?: () => void; ipad?: boolean }) {
   const waiting = useMemo(() => pendingPage(page.id), [page.id]);
   const [strokes, setStrokes] = useState<InkStroke[]>(waiting?.strokes ?? page.strokes);
   const [bg, setBg] = useState(waiting?.background ?? page.background);
@@ -69,6 +69,7 @@ export function InkPage({ page, onSaved }: { page: StudyPage; onSaved?: () => vo
   const drag = useRef<{ x: number; y: number } | null>(null);
   const moveBase = useRef<InkStroke[] | null>(null);
   const sawPen = useRef(false);
+  const pan = useRef<{ id: number; x: number; y: number; l: number; t: number } | null>(null);   // a finger scrolling the page
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef({ strokes, bg });
   latest.current = { strokes, bg };
@@ -123,7 +124,15 @@ export function InkPage({ page, onSaved }: { page: StudyPage; onSaved?: () => vo
   };
   const down = (e: React.PointerEvent) => {
     if (e.pointerType === "pen") sawPen.current = true;
-    else if (e.pointerType === "touch" && sawPen.current) return;   // palm rejection once a Pencil has been used
+    else if (e.pointerType === "touch" && sawPen.current) {        // palm rejection once a Pencil has been used:
+      const sc = cv.current?.closest(".ipn-paper") as HTMLElement | null;   // a finger scrolls the page instead
+      if (sc && !live.current) {
+        pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop };
+        (e.target as Element).setPointerCapture(e.pointerId);
+      }
+      return;
+    }
+    if (live.current) return;                                     // one stroke at a time
     (e.target as Element).setPointerCapture(e.pointerId);
     const p = at(e);
     if (tool === "erase") {
@@ -144,6 +153,14 @@ export function InkPage({ page, onSaved }: { page: StudyPage; onSaved?: () => vo
     }
   };
   const move = (e: React.PointerEvent) => {
+    if (pan.current) {
+      if (e.pointerId === pan.current.id) {
+        const sc = cv.current?.closest(".ipn-paper") as HTMLElement | null;
+        if (sc) { sc.scrollTop = pan.current.t - (e.clientY - pan.current.y); sc.scrollLeft = pan.current.l - (e.clientX - pan.current.x); }
+      }
+      return;
+    }
+    if (e.pointerType === "touch" && sawPen.current) return;
     const p = at(e);
     if (tool === "erase" && drag.current) {
       const next = eraseAt(latest.current.strokes, p[0], p[1], 14);
@@ -168,7 +185,9 @@ export function InkPage({ page, onSaved }: { page: StudyPage; onSaved?: () => vo
     else s.pts.push(p);
     redraw();
   };
-  const up = () => {
+  const up = (e?: React.PointerEvent) => {
+    if (pan.current) { if (!e || e.pointerId === pan.current.id) pan.current = null; return; }
+    if (e && e.pointerType === "touch" && sawPen.current) return;
     if (tool === "erase") return void (drag.current = null);
     if (tool === "lasso") {
       if (drag.current) {
@@ -208,6 +227,35 @@ export function InkPage({ page, onSaved }: { page: StudyPage; onSaved?: () => vo
     void send();
   };
 
+  if (ipad) return (                       // the iPad notebook: tools in one bar over a page as big as the screen allows
+    <div className="ipn-ink">
+      <div className="ipn-tools" role="toolbar" aria-label="pen tools">
+        <div className="grp">
+          <button className="ib" onClick={doUndo} disabled={!undo.current.length} aria-label="undo">↶</button>
+          <button className="ib" onClick={doRedo} disabled={!redo.current.length} aria-label="redo">↷</button>
+        </div>
+        <div className="grp">
+          {(["pen", "erase", "lasso", "line", "rect", "ellipse"] as Tool[]).map((t) => (
+            <button key={t} className={tool === t ? "on" : ""} onClick={() => { setTool(t); setSel(new Set()); }}>{t === "erase" ? "ERASE" : t === "rect" ? "BOX" : t === "ellipse" ? "OVAL" : t.toUpperCase()}</button>
+          ))}
+          <button className={ruler ? "on am" : ""} onClick={() => setRuler(!ruler)} title="Pen strokes snap straight">RULER</button>
+        </div>
+        <div className="grp">
+          {COLORS.map((c) => <button key={c} className={"dot" + (c === color ? " on" : "")} style={{ background: c }} aria-label={"colour " + c} onClick={() => setColor(c)} />)}
+          <input type="range" min={1} max={10} value={width} onChange={(e) => setWidth(Number(e.target.value))} aria-label="pen width" />
+        </div>
+        <div className="grp">
+          {["blank", "lined", "grid", "dots"].map((b) => <button key={b} className={bg === b ? "on" : ""} onClick={() => setBackground(b)}>{b.toUpperCase()}</button>)}
+        </div>
+        {sel.size > 0 && <button className="btn sm red" onClick={delSel}>DELETE {sel.size}</button>}
+        <span className={"ipn-saved " + saved}>{saved === "saved" ? "● saved" : saved === "saving" ? "● saving" : "● on this iPad, sends when back online"}</span>
+      </div>
+      <div className="ipn-paper">
+        <canvas ref={cv} className={"ink " + bg} width={PAGE_W} height={PAGE_H} style={{ aspectRatio: `${PAGE_W}/${PAGE_H}` }}
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="notebook page" />
+      </div>
+    </div>
+  );
   return (
     <div>
       <div className="tools" role="toolbar" aria-label="pen tools">

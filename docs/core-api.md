@@ -5,7 +5,7 @@ and must do all network I/O outside the webview (Tauri/Rust), because a webview 
 
 Auth: `Authorization: Bearer <device_id>.<secret>`. 401 = not paired or revoked. 429 = too many bad tokens, retry
 later (`Retry-After` seconds). A valid token always works, even during a lockout: only bad tokens are locked out.
-Request bodies over 64 KiB get 413 (checked before auth).
+Request bodies over 64 KiB get 413 (checked before auth), except `/voice/stt`, which takes up to 1.6 MB.
 
 | Method + path | Body | Result |
 |---|---|---|
@@ -19,6 +19,9 @@ Request bodies over 64 KiB get 413 (checked before auth).
 | POST `/plan/{id}/status` | `{status: planned\|done\|skipped}` | `{event, conflicts}` (not for recurring events) |
 | DELETE `/plan/{id}` | | `{ok}`; 404 |
 | GET / PUT `/day/{date}` | `{text}` | `{date, events, note}` |
+| GET `/voice` | | `{stt, tts}`: whether the server can hear and speak for a device (it needs a Cartesia key) |
+| POST `/voice/stt` | `{pcm}`: base64, 16 kHz mono 16-bit little-endian, at most 30 s | `{text}`; 400 unreadable; 501 no key on the server; 502 hearing failed; 429 still busy. Nothing is kept or logged |
+| POST `/voice/tts` | `{text}` (mood tags, markdown and emoji are dropped; about 500 characters are spoken) | `{wav}`: base64 WAV, 24 kHz mono 16-bit, his PC voice; 501 / 502 / 429 as above |
 | GET `/memory` | | `{files:[{key,file,heading,used,cap}]}` |
 | GET `/memory/{key}` | | `{key, entries, used, cap}` (`key` = user, memory, people) |
 | POST `/memory/{key}` | `{action: add\|replace\|remove, text?, match?}` | `{applied, rejected:[{why}]}` (secret filter, duplicates and size caps apply; logged as source `app`) |

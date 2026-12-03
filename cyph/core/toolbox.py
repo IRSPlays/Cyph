@@ -40,8 +40,17 @@ TOOLS = [
 MEMORY_TOOL = _fn("memory_propose",
                   "Suggest something worth remembering long term (a stable fact, a preference, a correction, a person). It is NOT "
                   "saved: he sees it on the Memory page and says yes or no. Never claim it is saved. Never propose secrets.",
-                  {"file": {"type": "string", "description": "user (about him), memory (your own notes) or people"},
-                   "text": {"type": "string", "description": "one short entry, under 450 characters"}, "why": _S}, ["file", "text"])
+                  {"about": {"type": "string", "enum": ["him", "person", "pet", "project", "place", "cyph"],
+                             "description": "who or what the memory is about: him (a fact about Haziq), person or pet (someone he knows), "
+                                            "project, place, or cyph (your own notes)"},
+                   "who": {"type": "string", "description": "the person's or pet's name, when about is person or pet"},
+                   "text": {"type": "string", "description": "one short entry under 450 characters; for a person start it with their name and a colon, like 'Adam: ...'"},
+                   "why": _S}, ["about", "text"])
+MEMORY_LOOKUP_TOOL = _fn("memory_lookup",
+                         "Search everything he has told you (facts about him, people and pets, your own notes). Use it when you are "
+                         "unsure, before you say you do not remember something.",
+                         {"query": {"type": "string", "description": "what to look for, in plain words (a name, a topic, a detail)"}},
+                         ["query"])
 ARM_TOOLS = [
     _fn("arm_do", "Give the robot arm a job to do on its own (it watches through its camera and finishes in a few minutes at "
                   "most): pick something up, hand it over, point at it, move to somewhere. Short plain instruction.",
@@ -80,16 +89,24 @@ def _brief(ev: dict) -> dict:
 
 
 class ToolBox:
-    def __init__(self, planner, now=None, proposals=None, arm=None, study=None):
+    def __init__(self, planner, now=None, proposals=None, arm=None, study=None, memory=None):
         self.planner = planner
+        self.memory = memory              # memory_index.MemoryIndex, or None
         self.study = study                # core.study.StudyService, or None
         self.proposals = proposals
         self.arm = arm                    # core.arm.ArmBridge; set by core.run.start once the API exists
         self.now = now or (lambda: datetime.now(TZ))
 
     def tools(self) -> list[dict]:
-        return TOOLS + ([MEMORY_TOOL] if self.proposals is not None else []) + (ARM_TOOLS if self.arm is not None else []) \
-            + (STUDY_TOOLS if self.study is not None else [])
+        return TOOLS + ([MEMORY_TOOL] if self.proposals is not None else []) + ([MEMORY_LOOKUP_TOOL] if self.memory is not None else []) \
+            + (ARM_TOOLS if self.arm is not None else []) + (STUDY_TOOLS if self.study is not None else [])
+
+    def _memory_lookup(self, a: dict) -> dict:
+        q = " ".join(str(a.get("query") or "").split())
+        if not q:
+            return {"error": "give a word or a name to look for"}
+        hits = self.memory.search(q)
+        return {"matches": [{"file": k, "text": t} for k, t in hits], "summary": f"{len(hits)} found"}
 
     def _date(self, s) -> date:
         s = str(s or "").strip().lower()
@@ -113,6 +130,8 @@ class ToolBox:
         """One short line for the app's tape ("plan_add: Maths (2026-10-24 09:00)")."""
         if "error" in res:
             return f"{name} failed: {str(res['error'])[:80]}"
+        if name == "memory_lookup":
+            return f"memory_lookup: {str(args.get('query') or '')[:50]} ({res.get('summary', '')})"
         if "proposed" in res:
             return f"{name}: {res['proposed'][:60]}"
         if name.startswith("study_"):
@@ -157,7 +176,8 @@ class ToolBox:
     def _memory_propose(self, a):
         from ..memory import Rejected
         try:
-            item = self.proposals.add(str(a.get("file") or ""), str(a.get("text") or ""), str(a.get("why") or ""))
+            item = self.proposals.add(str(a.get("file") or ""), str(a.get("text") or ""), str(a.get("why") or ""),
+                                      str(a.get("about") or ""), str(a.get("who") or ""))
         except Rejected as e:
             return {"error": f"not proposed: {e}"}
         return {"proposed": item["text"], "note": "waiting for his yes on the Memory page"}

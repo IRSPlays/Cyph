@@ -145,7 +145,9 @@ export function webIpc(): Ipc {
       })();
       return () => void (stop = true);
     },
-    widgetFit: async () => {},
+    screenFor: async () => null,
+    widgetHit: async () => {},
+    onWidgetCursor: async () => () => {},
     widgetHide: async () => {},
     showMain: async (route) => void (route && (location.hash = "/" + route)),
     quitApp: async () => {},

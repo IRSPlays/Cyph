@@ -1,7 +1,9 @@
 /** Every call the UI makes to the server, in one place. The server is the only owner of state: callers write through
  *  here and then let the sync feed (or an explicit refresh) bring the new truth back. */
 import { ipc } from "./ipc";
+import type { CyphReply } from "./lesson";
 import type {
+  BrainStatus,
   DayResponse,
   DeviceRow,
   EventInput,
@@ -12,6 +14,7 @@ import type {
   MemoryFile,
   MemoryFileInfo,
   MemoryOverview,
+  MemoryArchiveItem,
   MemoryProposal,
   PlanResponse,
   PlanWrite,
@@ -41,7 +44,10 @@ export const api = {
   memoryLog: (last = 60) => ipc.api<{ changes: MemoryChange[] }>("GET", `/memory/log?last=${last}`),
   memoryUndo: (n: number) => ipc.api<{ file: string; action: string }>("POST", `/memory/log/${n}/undo`),
 
-  memoryOverview: () => ipc.api<MemoryOverview>("GET", "/memory/overview"),
+  memoryArchive: () => ipc.api<{ items: MemoryArchiveItem[] }>("GET", "/memory/archive"),
+  memoryRestore: (key: string, n: number) => ipc.api<{ file: string; text: string }>("POST", `/memory/archive/${key}/${n}/restore`),
+  brain: () => ipc.api<BrainStatus>("GET", "/brain"),
+  memoryOverview: () =>ipc.api<MemoryOverview>("GET", "/memory/overview"),
   proposals: () => ipc.api<{ proposals: MemoryProposal[] }>("GET", "/memory/proposals"),
   answerProposal: (id: string, verdict: "accept" | "reject") => ipc.api<{ ok: boolean; applied: number }>("POST", `/memory/proposals/${id}/${verdict}`),
 
@@ -81,6 +87,8 @@ export const api = {
   studyDue: (subject?: string, limit = 30) => ipc.api<{ cards: StudyCard[] }>("GET", `/study/due?${q({ ...(subject ? { subject } : {}), limit })}`),
   studyReview: (id: string, grade: 0 | 1 | 2) => ipc.api<StudyCard>("POST", `/study/cards/${id}/review`, { grade }),
   studyStats: (subject?: string) => ipc.api<StudyStats>("GET", `/study/stats${subject ? "?" + q({ subject }) : ""}`),
+  studyCyph: (b: { message: string; subject?: string; question?: string; topic?: string; history?: { role: string; text: string }[]; want?: "auto" | "visual" }) => ipc.api<CyphReply>("POST", "/study/cyph", b),
+  studyLessonCards: (b: { subject?: string; topic?: string; cards: { front: string; back: string }[] }) => ipc.api<{ saved: number }>("POST", "/study/cyph/cards", b),
   studyTutor: (question: string, subject: string | undefined, step: number, history = "", images: { mime: string; data: string }[] = []) => ipc.api<StudyHint>("POST", "/study/tutor", { question, subject, step, history, images }),
   studyPractice: (subject: string, kind: string, topic?: string) => ipc.api<StudyQuestion>("POST", "/study/practice", { subject, kind, topic }),
   studyAnswer: (id: string, answer: string, images: { mime: string; data: string }[] = []) => ipc.api<StudyMarked>("POST", `/study/practice/${id}/answer`, { answer, images }),
@@ -98,7 +106,7 @@ export const api = {
   studySavePage: (id: string, strokes: InkStroke[], background?: string) => ipc.api<StudyPage>("PUT", `/study/pages/${id}`, { strokes, background }),
   studyDeletePage: (id: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/pages/${id}`),
   studyPdf: (nid: string) => ipc.api<{ mime: string; data: string }>("GET", `/study/notebooks/${nid}/pdf/data`),
-  studyBoards: () => ipc.api<{ boards: { id: string; title: string; updated: string }[] }>("GET", "/study/boards"),
+  studyBoards: () => ipc.api<{ boards: { id: string; subject_id: string | null; title: string; updated: string }[] }>("GET", "/study/boards"),
   studyAddBoard: (title: string, subject?: string) => ipc.api<StudyBoard>("POST", "/study/boards", { title, subject }),
   studyBoard: (id: string) => ipc.api<StudyBoard>("GET", `/study/boards/${id}`),
   studyPutItem: (bid: string, it: Partial<BoardItem> & { kind: BoardItem["kind"] }) => ipc.api<BoardItem>("PUT", `/study/boards/${bid}/items`, it),

@@ -106,7 +106,7 @@ export function Calendar() {
   return (
     <Shell page="calendar" className="pg-calendar">
       <div className="page">
-        <div className="rail">
+        <div className="prail">
           <MiniMonth mini={mini} setMini={setMini} sel={sel} today={today} evs={miniEvs} onPick={jump} />
           <div className="pn" style={{ padding: 12 }}>
             <div className="dayhead">

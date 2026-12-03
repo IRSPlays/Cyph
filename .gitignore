@@ -7,3 +7,12 @@ data/
 *.zip
 
 .cyph_voice.json
+vertex-sa.json
+
+# builds and signing keys never go in git (the key lives on the server)
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+app/public/songs/*.mp3

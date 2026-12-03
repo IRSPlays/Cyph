@@ -37,6 +37,104 @@ for mood in MOODS:
 fails += check(in_limits, "all moods stay inside joint limits")
 fails += check(worst_step <= MAX_STEP + 1e-6, f"speed guard holds (worst {worst_step:.2f} deg/frame)")
 
+# 1a. the base carries the whole arm: in fast moods it sways, it does not shudder back and forth (it reversed 4.5-8.7
+# times a second, each reversal clunking the gear slack under 1.3 kg), but big slow base moves keep their size
+def base_track(mood, secs=6.0):
+    b = Body(SimBackend(), wild=1.5, seed=1)
+    b._start_mood(mood, secs)
+    fr = [f[0] for f in run_frames(b, int(secs / 0.02))]
+    v = [fr[k + 1] - fr[k] for k in range(len(fr) - 1)]
+    rev = sum(1 for k in range(len(v) - 1) if v[k] * v[k + 1] < 0 and abs(v[k] - v[k + 1]) > 0.2) / secs
+    acc = max(abs(v[k + 1] - v[k]) for k in range(len(v) - 1))
+    return rev, max(fr) - min(fr), acc
+
+from cyph.body import BASE_ACCEL
+for mood in ("happy", "excited", "zoomies", "laugh"):
+    rev, swing, acc = base_track(mood)
+    fails += check(rev <= 2.5, f"{mood}: base sways, no shudder ({rev:.1f} reversals/s)")
+    fails += check(acc <= BASE_ACCEL + 1e-6, f"{mood}: base eases (worst {acc:.2f} deg/frame^2)")
+for mood, least in (("dance", 25.0), ("curious", 50.0), ("sniff", 60.0)):
+    rev, swing, acc = base_track(mood)
+    fails += check(swing >= least, f"{mood}: big base move keeps its size ({swing:.0f} deg)")
+
+# 1c. MANUAL holds dead still: no breathing creep. Creep slower than the servo deadband made loaded joints re-engage
+# every few frames (a load-dependent vibration on every joint but the gripper, which never breathed)
+b = Body(SimBackend(), wild=1.5, seed=1)
+b.set_idle(False)
+run_frames(b, 200)                                         # let the breathing fade out
+held = run_frames(b, 500)
+drift = max(max(f[j] for f in held) - min(f[j] for f in held) for j in range(6))
+fails += check(drift < 0.01, f"MANUAL holds every joint still: under one PWM step (0.068 deg) (moved {drift:.4f} deg in 10 s)")
+
+# 1d. no creeping: a loaded servo re-engages on every new target, and a target creeping slower than its deadband
+# (~0.27 deg/frame) did that on 41-78% of frames in the slow moods = the load-dependent vibration (MANUAL, which holds
+# still, showed none). A joint either holds (exactly the same pulse) or moves by a real step.
+from cyph.body import CREEP_DEG
+def creep_share(mood, secs=8.0):
+    b = Body(SimBackend(), wild=1.5, seed=1)
+    if mood != "rest":
+        b._start_mood(mood, secs)
+    fr = run_frames(b, int(secs / 0.02))
+    moving = creeping = 0
+    for j in range(5):                                   # every joint but the gripper (it carries nothing)
+        run = 0                                          # consecutive sub-deadband moves (one small landing step is fine)
+        for k in range(1, len(fr)):
+            d = abs(fr[k][j] - fr[k - 1][j])
+            if d > 1e-9:
+                moving += 1
+            if 1e-9 < d < CREEP_DEG:
+                run += 1
+                creeping += 3 if run == 3 else (1 if run > 3 else 0)
+            else:
+                run = 0
+    return creeping / max(1, moving)
+for mood in ("rest", "sleepy", "purr", "think", "yawn", "stretch", "curious", "happy", "excited"):
+    share = creep_share(mood)
+    fails += check(share <= 0.15, f"{mood}: joints hold or really move ({100 * share:.0f}% of moves are sub-deadband creep)")
+
+# 1e. dragging a slider is ~11 "go to X" commands a second, arriving unevenly. The base must turn in one continuous
+# motion, not sprint to each X and stop dead until the next (a go-stop-go at ~11 Hz under the whole arm's weight)
+import random as _random
+def drag_stops(rate_dps=30.0, secs=3.0, seed=3):
+    rng = _random.Random(seed)
+    b = Body(SimBackend(), wild=1.5, seed=1)
+    b.set_idle(False)
+    run_frames(b, 100)
+    tgt, nxt, frames = 135.0, 0.0, []
+    for k in range(int(secs / 0.02)):
+        t = k * 0.02
+        if t >= nxt:
+            tgt = 135.0 + rate_dps * t
+            b.move_joints({"base": tgt}, relative=False)
+            nxt = t + 0.09 + rng.uniform(-0.03, 0.04)        # the app's 90 ms throttle plus network jitter
+        frames += run_frames(b, 1)
+    v = [frames[k + 1][0] - frames[k][0] for k in range(len(frames) - 1)]
+    mid = v[len(v) // 4: 3 * len(v) // 4]                    # well inside the drag
+    return sum(1 for x in mid if abs(x) < 0.05), min(abs(x) for x in mid), max(abs(x) for x in mid)
+stops, slowest, fastest = drag_stops()
+fails += check(stops == 0, f"slider drag turns the base continuously ({stops} dead stops mid-drag, speed {slowest:.2f}-{fastest:.2f} deg/frame)")
+fails += check(fastest - slowest <= 0.6, f"... at an even speed, no surging ({slowest:.2f}-{fastest:.2f} deg/frame for a 0.6 deg/frame drag)")
+
+# 1b. no jolts: a joint's speed never changes by more than STEP_ACCEL in one frame (the stutter on the real arm was
+# the limiter itself adding 3-4 deg/frame^2 spikes to smooth moods), in every mood and while talking
+from cyph.body import STEP_ACCEL
+if STEP_ACCEL > 0:
+    b = Body(SimBackend(), wild=2.0, seed=1)
+    worst_acc, worst_mood = 0.0, ""
+    for mood in MOODS + ["(talking)"]:
+        if mood == "(talking)":
+            b.set_speaking(True)
+        else:
+            b.express(mood, 3.0)
+        fr = [b.frame] + run_frames(b, 160)
+        for k in range(2, len(fr)):
+            acc = max(abs((fr[k][j] - fr[k-1][j]) - (fr[k-1][j] - fr[k-2][j])) for j in range(6))
+            if acc > worst_acc:
+                worst_acc, worst_mood = acc, mood
+    b.set_speaking(False)
+    fails += check(worst_acc <= STEP_ACCEL + 1e-6,
+                   f"accel guard holds in every mood (worst {worst_acc:.2f} deg/frame^2 in {worst_mood})")
+
 # 2. moods end and return to rest; idle then starts a new one by itself
 b = Body(SimBackend(), seed=2)
 b.express("happy", 1.0)
@@ -318,6 +416,36 @@ run_frames(b, 2)
 fails += check(not b._is_calm(), "a conversation ends the calm mode")
 b.T += CALM_AFTER_S + 30
 fails += check(b._is_calm(), "and it comes back after another quiet 3 minutes")
+
+# MANUAL: the gripper never moves on its own (no talking flap, gesture or mood), and a held pose never times out
+from cyph.body import TASK_HOLD_S
+b = Body(SimBackend(), seed=40)
+b.set_idle(False)
+b.set_gripper("close", force="gentle")
+run_frames(b, 200)
+closed = b.frame[5]
+b.set_speaking(True)
+b.gesture("chomp")
+b.express(MOODS[0], 2.0)
+b.T += TASK_HOLD_S + 5                       # long past the hold timeout
+g = [f[5] for f in run_frames(b, 300)]
+fails += check(max(abs(v - closed) for v in g) < 0.5, f"manual: a closed gripper stays closed (moved {max(abs(v - closed) for v in g):.2f} deg)")
+b2 = Body(SimBackend(), seed=41)
+b2.set_idle(False)
+run_frames(b2, 50)
+start = b2.frame[5]
+b2.set_speaking(True)
+b2.express(MOODS[0], 2.0)
+g = [f[5] for f in run_frames(b2, 200)]
+fails += check(max(abs(v - start) for v in g) < 0.5, "manual: talking and moods do not move an untouched gripper")
+b2.set_speaking(False)
+r = b2.move_joints({"shoulder": 40}, relative=False, manual=True)
+fails += check(r["targets"]["shoulder"] == 40 and not r["clamped"], "manual slider: the shoulder goes below the 80 deg task floor")
+r = b2.move_joints({"shoulder": 40}, relative=False)
+fails += check(r["clamped"] == ["shoulder"], "tool moves keep the 80 deg task floor")
+b2.set_gripper("open")
+run_frames(b2, 200)
+fails += check(abs(b2.frame[5] - start) > 1.0, "manual: the gripper still opens when told to")
 
 print("\nALL BODY TESTS PASSED" if not fails else f"\n{fails} FAILURES")
 sys.exit(1 if fails else 0)

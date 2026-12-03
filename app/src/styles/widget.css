@@ -12,7 +12,7 @@
 .pg-widget .w.muted .zzz{opacity:1;animation:zz 3s ease-in-out infinite}
 @keyframes zz{0%{transform:translate(0,10px);opacity:0}30%{opacity:1}100%{transform:translate(12px,-26px);opacity:0}}
 .pg-widget .w.muted .cyw{filter:saturate(.45) brightness(.72)}
-.pg-widget .grip{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font:700 10px 'Pixelify Sans';letter-spacing:.2em;color:#9aa889;background:#0b0f08d9;padding:3px 10px;border-radius:10px;opacity:0;transition:.2s;white-space:nowrap}
+.pg-widget .grip{position:absolute;left:50%;top:-16px;transform:translateX(-50%);font:700 10px 'Pixelify Sans';letter-spacing:.2em;color:#9aa889;background:#0b0f08d9;padding:3px 10px;border-radius:10px;opacity:0;transition:.2s;white-space:nowrap}
 .pg-widget .cycol:hover .grip{opacity:1}
 
 .pg-widget .plinth{position:relative;z-index:2;width:calc(100% + 36px);min-width:340px;padding:11px 14px 12px;border-radius:12px;background:#0b130d;box-shadow:0 0 0 2px var(--ne),0 0 30px rgba(93,255,122,.2),0 12px 30px #000c;transition:.3s}
@@ -79,12 +79,30 @@
 /* ---- as a real window: it is exactly as big as what it shows, and the window follows ---- */
 html.widget-page,html.widget-page body{background:transparent!important;overflow:hidden}
 html.widget-page body:before,html.widget-page body:after{display:none}
-.pg-widget{display:inline-block;background:transparent}
-.pg-widget .w{position:relative;right:auto;bottom:auto;display:inline-flex;pointer-events:auto;padding:16px 18px 18px}
+.pg-widget{position:fixed;right:0;bottom:0;display:block;width:max-content;background:transparent}
+.pg-widget .w{position:relative;right:auto;bottom:auto;display:flex;width:max-content;pointer-events:auto;padding:28px 26px 26px}
+/* a definite width that does not depend on the window's (it used to: the layout and the window chased each other) */
+.pg-widget .cycol{width:376px;flex:none}
+.pg-widget .plinth{width:376px;min-width:0}
+.pg-widget .w.sz-s .plinth{width:340px}
+.pg-widget .cycol .rt-chip,.pg-widget .cycol .rt-line{width:100%;max-width:340px;min-width:0;box-sizing:border-box}
+.pg-widget .cycol .rt-line{display:block;height:calc(4 * 1.35em + 18px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+  -webkit-line-clamp:unset;-webkit-box-orient:unset;mask-image:linear-gradient(to bottom,transparent 0,#000 14px)}
+.pg-widget .cycol .rt-line::-webkit-scrollbar{display:none}
+.pg-widget .cycol .rt-line.empty{visibility:hidden}
+@keyframes rtIn{from{opacity:0;transform:translateY(6px)}}
+.pg-widget .cycol .rt-chip,.pg-widget .cycol .rt-line{animation:rtIn .25s ease .16s backwards}
+.pg-widget .bub .bd{max-height:8.6em;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+.pg-widget .bub .bd::-webkit-scrollbar{display:none}
+.pg-widget .w.menu-on .peek,.pg-widget .w.menu-on .bub{display:none}
 .pg-widget .w>*{pointer-events:auto}
 .pg-widget .float{margin-bottom:var(--lift,110px);width:310px}
-.pg-widget .w:not(.peek-on):not(.bub-on):not(.menu-on) .float{display:none}
-.pg-widget .w.menu-on .float{display:flex}
+.pg-widget .w:not(.fl-mount) .float{display:none}
+/* a fixed height while it is up, so swapping bubble / chat / menu never resizes the window; only coming and going does, and
+   that happens while it is invisible */
+.pg-widget .float{height:600px;justify-content:flex-end;pointer-events:none;opacity:0;transform:translateY(12px) scale(.98);transform-origin:100% 100%;
+  transition:opacity .2s ease,transform .24s cubic-bezier(.2,.8,.2,1)}
+.pg-widget .w.fl-in .float{opacity:1;transform:none}
 .pg-widget .plinth *{pointer-events:none}
 .pg-widget .ctx{position:static;display:none;z-index:auto;width:100%}
 .pg-widget .w.menu-on .ctx{display:block;pointer-events:auto}
@@ -99,3 +117,8 @@ html.widget-page body:before,html.widget-page body:after{display:none}
 
 /* the art is a bust (head and shoulders): do not let the card cover the shoulders */
 .pg-widget .cyw{margin-bottom:-4px}
+
+/* recording: hold him to talk */
+.pg-widget .w.rec .cyw canvas{filter:drop-shadow(0 0 26px rgba(240,138,115,.75)) drop-shadow(0 14px 0 rgba(0,0,0,.4))}
+.pg-widget .w.rec .cyw:before{content:"";position:absolute;inset:6% 4%;border:2px solid var(--co);border-radius:18px;opacity:.8;animation:recp 1.1s ease-in-out infinite;pointer-events:none}
+@keyframes recp{50%{opacity:.15;transform:scale(1.04)}}

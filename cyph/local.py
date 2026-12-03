@@ -464,12 +464,19 @@ LLM_PROFILES = {
                    mmproj=MODEL_DIR / "qwen35" / "mmproj-F16.gguf",
                    sampling=dict(temperature=0.7, top_p=0.8, top_k=20, presence_penalty=1.0),
                    args=["--reasoning", "off"]),
+    # LiquidAI's LFM3-VL-2B: text and images in one small model (needs llama.cpp build 11960 or newer). The vendor's
+    # sampling advice is temperature 0.1, top_k 50, repetition penalty 1.1; chat gets a little more temperature.
+    "lfm3": dict(label="lfm3-vl-2b", port=8093,
+                 gguf=MODEL_DIR / "lfm3" / "LFM3-VL-2B-Q4_K_M.gguf",
+                 mmproj=MODEL_DIR / "lfm3" / "mmproj-LFM3-VL-2B-Q8_0.gguf",
+                 sampling=dict(temperature=0.2, top_p=1.0, top_k=50, repeat_penalty=1.1),
+                 args=["--reasoning", "off"], image_tokens=640),
 }
 
 
 @dataclass
 class LocalConfig:
-    llm: str = "qwen35"                     # key of LLM_PROFILES
+    llm: str = "lfm3"                       # key of LLM_PROFILES
     gguf: str = ""                          # blank = the profile's file
     mmproj: str = ""
     sampling: dict = field(default_factory=dict)
@@ -491,12 +498,17 @@ class LocalConfig:
     sleep_after_s: float = 180.0           # no talking for this long -> asleep until "Hey Cyph" (0 = never)
 
     def __post_init__(self):
+        self.fell_back_from = ""
+        if self.llm == "lfm3" and not self.gguf and not self.mmproj and not all(
+                Path(LLM_PROFILES["lfm3"][k]).exists() for k in ("gguf", "mmproj")):
+            self.fell_back_from, self.llm = "lfm3", "qwen35"     # not downloaded yet (or llama.cpp too old): keep working
         prof = LLM_PROFILES[self.llm]
         self.gguf = self.gguf or str(prof["gguf"])
         self.mmproj = self.mmproj or str(prof["mmproj"])
         self.port = self.port or prof["port"]
         self.sampling = {**prof["sampling"], **self.sampling}
         self.extra_args = [*prof.get("args", []), *self.extra_args]
+        self.image_tokens = prof.get("image_tokens", self.image_tokens)
         self.label = prof["label"]
 
 
@@ -874,7 +886,8 @@ class LocalSession(VoiceSession):
             return
         from .bridge import BridgeServer
         try:
-            self._bridge = BridgeServer(self.ask_remote, info_path=self._bridge_info, log=self._log)
+            self._bridge = BridgeServer(self.ask_remote, info_path=self._bridge_info, log=self._log,
+                                        llm_url=lambda: self.server.url)
             port = self._bridge.start()
             if self.tunnel:
                 self.tunnel.start(port, self._bridge.token)

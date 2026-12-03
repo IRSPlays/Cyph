@@ -11,6 +11,8 @@ export interface Ipc {
   api<T>(method: string, path: string, body?: unknown): Promise<T>;
   chatConnect(): Promise<void>;
   chatSay(text: string, images?: Pic[], study?: { mode: "study"; subject: string }): Promise<void>;
+  /** a screenshot (base64 JPEG) of this PC when the words point at the screen and no private window is in front; else null */
+  screenFor(text: string): Promise<string | null>;
   chatDisconnect(): Promise<void>;
   onChat(cb: (e: ClientEvent) => void): Promise<() => void>;
   eventsConnect(): Promise<void>;
@@ -20,7 +22,10 @@ export interface Ipc {
   linkStatus(): Promise<{ chat: boolean; events: boolean }>;
   /** pull the arm's camera and call `cb` for each frame; the returned function stops it. Frames only exist while someone pulls. */
   armWatch(cb: (f: ArmFrame) => void): Promise<() => void>;
-  widgetFit(width: number, height: number): Promise<void>;
+  /** where the companion draws things ([l, t, r, b] in CSS px): the rest of its window lets the mouse through */
+  widgetHit(rects: number[][]): Promise<void>;
+  /** the mouse went onto / off what the companion draws */
+  onWidgetCursor(cb: (inside: boolean) => void): Promise<() => void>;
   widgetHide(): Promise<void>;
   /** bring the main window back, on `route` if given */
   showMain(route?: string): Promise<void>;
@@ -36,6 +41,7 @@ const real: Ipc = {
   api: (method, path, body) => invoke("api", { method, path, body }),
   chatConnect: () => invoke("chat_connect"),
   chatSay: (text, images, study) => invoke("chat_say", { text, images: (images ?? []).map(({ mime, data }) => ({ mime, data })), mode: study?.mode ?? null, subject: study?.subject ?? null }),
+  screenFor: (text) => invoke("screen_for", { text }),
   chatDisconnect: () => invoke("chat_disconnect"),
   onChat: (cb) => listen<ClientEvent>("chat", (e) => cb(e.payload)),
   eventsConnect: () => invoke("events_connect"),
@@ -50,7 +56,8 @@ const real: Ipc = {
       void invoke("arm_watch_stop");
     };
   },
-  widgetFit: (width, height) => invoke("widget_fit", { width, height }),
+  widgetHit: (rects) => invoke("widget_hit", { rects }),
+  onWidgetCursor: (cb) => listen<boolean>("widget-cursor", (e) => cb(e.payload)),
   widgetHide: () => invoke("widget_hide"),
   showMain: (route) => invoke("show_main", { route: route ?? null }),
   quitApp: () => invoke("quit_app"),

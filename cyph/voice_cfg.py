@@ -18,8 +18,8 @@ VOICE_IDS = {v[0] for v in VOICES}
 MODES = ("always", "ptt")                 # always: listens by itself (and sleeps until "Hey Cyph"); ptt: only while a key is held
 
 DEFAULTS = {
-    "on": True,                           # the mic is open
-    "mode": "always",
+    "on": False,                          # the mic is open all the time: never (it opens only while you talk)
+    "mode": "ptt",
     "barge_in": True,                     # talking over him stops him
     "sleep_after_min": 3,                 # quiet this long = asleep until "Hey Cyph" (0 = never)
     "volume": 0.9,
@@ -65,6 +65,8 @@ def check_change(change) -> dict:
             raise BadSetting(f"unknown setting {k!r}")
         if not CHECKS[k](v):
             raise BadSetting(f"bad value for {k}")
+        if (k == "on" and v) or (k == "mode" and v != "ptt"):
+            raise BadSetting("he only listens while you hold or tap Talk")
         out[k] = int(v) if k == "sleep_after_min" else (round(float(v), 2) if isinstance(v, float) else v)
     return out
 
@@ -76,4 +78,5 @@ def clean_stored(d) -> dict:
         for k, v in d.items():
             if k in CHECKS and CHECKS[k](v):
                 out[k] = int(v) if k == "sleep_after_min" else v
+    out["on"], out["mode"] = False, "ptt"        # hands-free listening is retired: a file from before cannot bring it back
     return out

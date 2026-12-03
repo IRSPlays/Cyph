@@ -1,5 +1,6 @@
 httpx
 google-genai
+anthropic[vertex]
 pillow
 fastapi
 uvicorn

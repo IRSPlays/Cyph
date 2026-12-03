@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cyph for iPad: mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ol:#10150e;--ol2:#0b0f08;--pn:#141a10;--pn2:#192014;--ln:#2c3820;--ln2:#3a4a2b;--ne:#5dff7a;--am:#d9984a;--cr:#f3ecb2;--tl:#2f9d8f;--bl:#5b9fb8;--co:#f08a73;--dim:#7d8c6f;--tx:#e6efd8;
+  --spring:cubic-bezier(.2,1.25,.35,1);--out:cubic-bezier(.2,.8,.25,1);--r:22px}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#050704;color:var(--tx);font:15px/1.5 "DM Mono",ui-monospace,monospace;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.bar{display:flex;gap:10px;align-items:center;justify-content:center;padding:14px;flex-wrap:wrap}
+.bar b{font:600 15px "Pixelify Sans";color:var(--ne);letter-spacing:.06em;margin-right:8px}
+.bar button{padding:7px 14px;border:1px solid var(--ln2);border-radius:99px;font-size:12px;color:var(--dim);transition:all .2s}
+.bar button.on{background:var(--ne);color:#0b1a0d;border-color:var(--ne)}
+.stage{display:flex;justify-content:center;padding:0 0 30px}
+.dev{width:1180px;height:820px;border-radius:38px;padding:14px;background:#1b1d1a;box-shadow:0 0 0 2px #2a2d27,0 40px 80px rgba(0,0,0,.6);transform-origin:top center;transition:width .6s var(--out),height .6s var(--out)}
+.dev.port{width:820px;height:1180px}
+.scr{position:relative;width:100%;height:100%;border-radius:26px;overflow:hidden;background:radial-gradient(1200px 600px at 70% -10%,#1a2a14 0,transparent 60%),var(--ol2);display:flex}
+.sb{font-size:11px;position:absolute;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-between;padding:6px 22px;color:var(--tx);opacity:.8;z-index:30;pointer-events:none}
+/* sidebar */
+.side{width:250px;flex:none;padding:40px 14px 18px;display:flex;flex-direction:column;gap:4px;background:rgba(14,19,11,.75);border-right:1px solid var(--ln);transition:width .45s var(--out),padding .45s var(--out)}
+.side h1{font:600 26px "Pixelify Sans";color:var(--ne);letter-spacing:.04em;padding:6px 10px 18px;display:flex;align-items:center;gap:10px}
+.side h1 small{font:12px "DM Mono";color:var(--dim)}
+.nav{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;font-size:15px;color:#b9c6ab;position:relative;transition:color .2s}
+.nav svg{width:20px;height:20px;flex:none}
+.nav .pill{position:absolute;inset:0;border-radius:14px;background:rgba(93,255,122,.12);box-shadow:inset 0 0 0 1px rgba(93,255,122,.35);opacity:0;transform:scale(.92);transition:all .35s var(--spring)}
+.nav.on{color:var(--ne)}.nav.on .pill{opacity:1;transform:none}
+.nav:active{transform:scale(.97)}
+.nav .badge{margin-left:auto;font-size:11px;background:var(--am);color:#2a1a05;border-radius:99px;padding:0 8px}
+.stat{margin-top:auto;border-top:1px solid var(--ln);padding:14px 10px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;font-size:11px;color:var(--dim)}
+.stat span{display:flex;gap:7px;align-items:center}.stat i{width:7px;height:7px;border-radius:50%;background:var(--ne);box-shadow:0 0 8px var(--ne)}
+.stat i.o{background:var(--am);box-shadow:0 0 8px var(--am)}
+.stat em{font-style:normal;color:var(--tx);margin-left:auto}
+.estop{margin-top:14px;padding:12px;border-radius:14px;background:#3a0f0c;color:#ff9b8a;border:1px solid #6a2018;font:600 14px "Pixelify Sans";letter-spacing:.08em}
+/* portrait: tab bar instead */
+.tabs{display:none}
+.dev.port .side{display:none}
+.dev.port .tabs{display:flex;position:absolute;left:50%;bottom:20px;transform:translateX(-50%);gap:4px;padding:6px;border-radius:24px;background:rgba(20,26,16,.86);backdrop-filter:blur(18px);border:1px solid var(--ln2);z-index:20;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.tabs .nav{flex-direction:column;gap:3px;padding:8px 16px;font-size:11px}
+/* main */
+.main{flex:1;min-width:0;position:relative;overflow:hidden}
+.page{position:absolute;inset:0;padding:44px 30px 30px;overflow:auto;scrollbar-width:none}
+.dev.port .page{padding-bottom:110px}
+.hd{display:flex;align-items:flex-end;gap:16px;margin-bottom:22px}
+.hd h2{font:400 46px/1 "Instrument Serif";letter-spacing:-.01em}
+.hd h2 i{color:var(--ne)}
+.hd p{color:var(--dim);font-size:13px;padding-bottom:6px}
+.hd .sp{flex:1}
+.chip{padding:9px 16px;border-radius:99px;border:1px solid var(--ln2);font-size:12px;color:#c7d3b9;transition:transform .2s var(--spring),background .2s}
+.chip:active{transform:scale(.94)}.chip.go{background:var(--ne);color:#0b1a0d;border-color:var(--ne)}
+.card{background:linear-gradient(180deg,var(--pn2),var(--pn));border:1px solid var(--ln);border-radius:var(--r);padding:20px}
+.lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:12px;display:flex;gap:8px;align-items:center}
+.lbl b{color:var(--ne);font-weight:500}
+.grid{display:grid;gap:16px}
+/* arrivals */
+.rise>*{animation:rise .6s var(--out) backwards}
+.rise>*:nth-child(2){animation-delay:.06s}.rise>*:nth-child(3){animation-delay:.12s}.rise>*:nth-child(4){animation-delay:.18s}.rise>*:nth-child(5){animation-delay:.24s}.rise>*:nth-child(6){animation-delay:.3s}
+@keyframes rise{from{opacity:0;transform:translateY(18px) scale(.98)}}
+.rows>*{animation:slide .5s var(--out) backwards}
+.rows>*:nth-child(2){animation-delay:.25s}.rows>*:nth-child(3){animation-delay:.3s}.rows>*:nth-child(4){animation-delay:.35s}.rows>*:nth-child(5){animation-delay:.4s}.rows>*:nth-child(n+6){animation-delay:.45s}.rows>*:nth-child(1){animation-delay:.2s}
+@keyframes slide{from{opacity:0;transform:translateX(-14px)}}
+/* home */
+.hero{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:center;padding:24px;position:relative;overflow:hidden;box-shadow:0 0 0 1px rgba(93,255,122,.35),0 0 40px rgba(93,255,122,.08);animation:rise .6s var(--out) backwards,breathe 5s ease-in-out 1s infinite}
+@keyframes breathe{50%{box-shadow:0 0 0 1px rgba(93,255,122,.55),0 0 56px rgba(93,255,122,.16)}}
+.face{width:200px;height:200px;border-radius:26px;background:#0d1a10;border:1px solid var(--ln2);position:relative;display:grid;place-items:center;animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-6px)}}
+.face .hd2{width:120px;height:104px;background:#2f9d8f;border-radius:22px 22px 30px 30px;position:relative;image-rendering:pixelated}
+.face .hd2:before,.face .hd2:after{content:"";position:absolute;top:-26px;width:34px;height:40px;background:#2f9d8f;clip-path:polygon(0 100%,50% 0,100% 100%)}
+.face .hd2:before{left:6px}.face .hd2:after{right:6px;background:linear-gradient(#f08a73 40%,#2f9d8f 40%)}
+.face .e{position:absolute;top:40px;width:14px;height:18px;background:#0b1a0d;border-radius:4px;animation:blink 4.5s infinite}
+.face .e:after{content:"";position:absolute;top:3px;left:3px;width:5px;height:5px;background:var(--ne)}
+.face .e.l{left:28px}.face .e.r{right:28px}
+.face .m{position:absolute;bottom:22px;left:50%;width:18px;height:8px;border:3px solid #0b1a0d;border-top:0;border-radius:0 0 10px 10px;transform:translateX(-50%)}
+@keyframes blink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.1)}}
+.hero q{font:italic 400 30px/1.25 "Instrument Serif";quotes:none;display:block;margin:6px 0 16px}
+.hero .now{display:flex;gap:10px;flex-wrap:wrap}
+.tl{position:relative;padding-left:22px}
+.tl:before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:2px;background:var(--ln2)}
+.ev{position:relative;display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;padding:11px 14px;border-radius:14px;margin-bottom:6px;transition:transform .2s var(--spring),background .2s}
+.ev:hover{background:rgba(255,255,255,.03);transform:translateX(4px)}
+.ev:before{content:"";position:absolute;left:-21px;width:10px;height:10px;border-radius:50%;background:var(--ol2);border:2px solid var(--c,var(--dim))}
+.ev.now{background:rgba(93,255,122,.07);box-shadow:inset 0 0 0 1px rgba(93,255,122,.3)}
+.ev.now:before{background:var(--ne);border-color:var(--ne);box-shadow:0 0 0 0 rgba(93,255,122,.6);animation:ping 2s infinite}
+@keyframes ping{to{box-shadow:0 0 0 10px rgba(93,255,122,0)}}
+.ev time{color:var(--dim);font-size:12px}.ev b{font-weight:500}.ev small{color:var(--dim);font-size:11px}
+.ev.done b{text-decoration:line-through;color:var(--dim)}
+.tag{font-size:10px;padding:3px 9px;border-radius:99px;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);letter-spacing:.06em}
+.ring{--p:68;width:120px;height:120px;border-radius:50%;background:conic-gradient(var(--ne) calc(var(--p)*1%),var(--ln) 0);display:grid;place-items:center;margin:4px auto 12px;animation:fill 1.2s var(--out) .3s backwards}
+@keyframes fill{from{--p:0}}
+@property --p{syntax:"<number>";inherits:false;initial-value:0}
+.ring div{width:96px;height:96px;border-radius:50%;background:var(--pn);display:grid;place-items:center;font:600 26px "Pixelify Sans";color:var(--ne)}
+.due{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--ln);font-size:13px}
+.due span{color:var(--dim)}
+.qa{display:flex;gap:10px;align-items:center;padding:12px 16px;border-radius:16px;border:1px dashed var(--ln2);color:var(--dim);font-size:13px}
+.qa kbd{margin-left:auto;font:11px "DM Mono";border:1px solid var(--ln2);border-radius:6px;padding:1px 6px}
+/* plan */
+.seg{display:inline-flex;padding:4px;border-radius:99px;background:var(--pn);border:1px solid var(--ln);position:relative}
+.seg button{padding:7px 16px;font-size:12px;border-radius:99px;color:var(--dim);position:relative;z-index:1;transition:color .2s}
+.seg button.on{color:#0b1a0d}
+.seg .thumb{position:absolute;top:4px;bottom:4px;border-radius:99px;background:var(--ne);transition:left .4s var(--spring),width .4s var(--spring)}
+.week{display:grid;grid-template-columns:54px repeat(7,1fr);height:560px;position:relative;overflow:hidden}
+.week .dh{text-align:center;padding:8px 0 12px;font-size:11px;color:var(--dim);border-bottom:1px solid var(--ln)}
+.week .dh b{display:block;font:400 30px "Instrument Serif";color:var(--tx)}
+.week .dh.tod b{width:46px;height:46px;line-height:46px;margin:2px auto 0;border-radius:50%;background:var(--ne);color:#0b1a0d}
+.col{position:relative;border-left:1px solid rgba(44,56,32,.6)}
+.hrs{position:relative}
+.hrs div{height:56px;font-size:10px;color:var(--dim);text-align:right;padding-right:8px;transform:translateY(-7px)}
+.blk{position:absolute;left:5px;right:5px;border-radius:12px;padding:8px 10px;font-size:11px;line-height:1.3;background:color-mix(in srgb,var(--c) 22%,#0e140b);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);color:#eaf3df;cursor:grab;transition:transform .25s var(--spring),box-shadow .25s;animation:pop .5s var(--spring) backwards}
+.blk b{display:block;font-weight:500;font-size:12px}
+.blk:hover{transform:scale(1.03);z-index:3;box-shadow:0 14px 30px rgba(0,0,0,.45)}
+.blk.drag{transform:scale(1.06) rotate(-1.5deg);box-shadow:0 24px 40px rgba(0,0,0,.6);z-index:5}
+@keyframes pop{from{opacity:0;transform:scale(.85)}}
+.nowl{position:absolute;left:0;right:0;height:2px;background:var(--co);z-index:4}
+.nowl:before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--co)}
+.sheet{position:absolute;right:24px;bottom:24px;width:340px;z-index:10;padding:20px;border-radius:24px;background:rgba(22,30,18,.92);backdrop-filter:blur(20px);border:1px solid var(--ln2);box-shadow:0 30px 60px rgba(0,0,0,.6);animation:sheet .55s var(--spring) .5s backwards}
+@keyframes sheet{from{opacity:0;transform:translateY(40px) scale(.96)}}
+.sheet h3{font:400 28px "Instrument Serif";margin-bottom:4px}
+.fld{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--ln);font-size:13px}.fld span{color:var(--dim)}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--ln2);margin:-6px auto 14px}
+/* study */
+.study{display:grid;grid-template-columns:1fr 330px;gap:16px;height:calc(100% - 80px)}
+.canvas{position:relative;border-radius:var(--r);background:#f4f1e4;overflow:hidden;background-image:linear-gradient(#e4e0cf 1px,transparent 1px);background-size:100% 34px}
+.canvas svg{position:absolute;inset:0;width:100%;height:100%}
+.hw{position:absolute;top:90px;left:60px;font:500 40px/68px Caveat,cursive;color:#1d2a6b}.hw p{width:max-content;clip-path:inset(0 100% 0 0);animation:write 1s ease var(--d) forwards}.hw p.x{text-decoration:line-through;text-decoration-color:#c0392b;opacity:.7}.hw p.r{color:#c0392b}@keyframes write{to{clip-path:inset(0 0 0 0)}}
+.canvas path{fill:none;stroke:#1d2a6b;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1400;stroke-dashoffset:1400;animation:ink 2.4s ease .4s forwards}
+.canvas path.r{stroke:#c0392b;animation-delay:2.2s}
+@keyframes ink{to{stroke-dashoffset:0}}
+.tools{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px;padding:8px;border-radius:20px;background:rgba(20,26,16,.9);border:1px solid var(--ln2)}
+.tools i{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-style:normal;color:#c7d3b9;font-size:13px}
+.tools i.on{background:var(--ne);color:#0b1a0d}
+.tools .dot{width:16px;height:16px;border-radius:50%;background:var(--c)}
+.q{position:absolute;top:16px;left:18px;right:18px;padding:12px 16px;border-radius:14px;background:rgba(16,21,14,.92);color:var(--tx);font-size:13px}
+.q b{color:var(--am);font-weight:500}
+.tutor{display:flex;flex-direction:column;gap:10px;padding:16px}
+.msg{padding:12px 14px;border-radius:16px;font-size:13px;max-width:92%}
+.msg.c{background:rgba(93,255,122,.08);border:1px solid rgba(93,255,122,.3);font:italic 400 18px/1.35 "Instrument Serif"}
+.msg.me{align-self:flex-end;background:var(--pn2);border:1px solid var(--ln2)}
+.mk{display:flex;gap:6px;flex-wrap:wrap}.mk span{font-size:10px;padding:3px 8px;border-radius:99px;border:1px solid var(--ln2);color:var(--dim)}
+.mk span.m{color:var(--am);border-color:var(--am)}.mk span.a{color:var(--ne);border-color:var(--ne)}
+.compose{margin-top:auto;display:flex;gap:8px;align-items:center;padding:6px 6px 6px 16px;border-radius:99px;background:var(--ol2);border:1px solid var(--ln2);font-size:12px;color:var(--dim)}
+.compose button{margin-left:auto;width:36px;height:36px;border-radius:50%;background:var(--ne);color:#0b1a0d;font-size:16px}
+/* memory */
+.mem{display:grid;grid-template-columns:280px 1fr;gap:16px;height:calc(100% - 80px)}
+.file{display:block;width:100%;text-align:left;padding:14px;border-radius:16px;margin-bottom:8px;border:1px solid transparent;transition:all .25s var(--out)}
+.file b{font:600 15px "Pixelify Sans";letter-spacing:.03em}.file p{font-size:11px;color:var(--dim);margin:2px 0 8px}
+.file.on{background:rgba(93,255,122,.08);border-color:rgba(93,255,122,.35)}
+.meter{height:5px;border-radius:9px;background:var(--ln);overflow:hidden}.meter i{display:block;height:100%;background:var(--ne);border-radius:9px;transform-origin:left;animation:grow 1s var(--out) .4s backwards}
+@keyframes grow{from{transform:scaleX(0)}}
+.ent{position:relative;border-radius:16px;margin-bottom:8px;overflow:hidden}
+.ent .acts{position:absolute;inset:0;display:flex;justify-content:flex-end}
+.ent .acts span{width:84px;display:grid;place-items:center;font-size:12px}
+.ent .acts .ed{background:#2b4a7a}.ent .acts .rm{background:#7a2b22}
+.ent .body{position:relative;background:var(--pn2);border:1px solid var(--ln);border-radius:16px;padding:14px 16px;font:400 18px/1.4 "Instrument Serif";transition:transform .45s var(--spring)}
+.ent .body small{display:block;font:11px "DM Mono";color:var(--dim);margin-top:6px}
+.ent.swiped .body{transform:translateX(-168px)}
+.prop{border:1px solid rgba(217,152,74,.5);background:rgba(217,152,74,.07);border-radius:18px;padding:14px 16px;margin-bottom:10px}
+.prop q{display:block;font:italic 400 19px/1.35 "Instrument Serif";quotes:none;margin:4px 0 10px}
+.prop .chip.go{background:var(--am);border-color:var(--am);color:#2a1a05}
+/* arm */
+.arm{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.cam{aspect-ratio:4/3;border-radius:var(--r);background:repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 2px,transparent 2px 4px),radial-gradient(circle at 40% 55%,#3b4a33,#121810);position:relative;overflow:hidden;border:1px solid var(--ln2)}
+.cam .box{position:absolute;left:34%;top:46%;width:22%;height:24%;border:2px solid var(--ne);border-radius:8px;animation:track 4s ease-in-out infinite}
+.cam .box:after{content:"red pen 0.94";position:absolute;top:-22px;left:-2px;font-size:10px;background:var(--ne);color:#0b1a0d;padding:1px 6px;border-radius:4px}
+@keyframes track{50%{transform:translate(8px,-6px)}}
+.cam .rec{position:absolute;top:14px;left:14px;font-size:11px;display:flex;gap:6px;align-items:center}.cam .rec i{width:8px;height:8px;border-radius:50%;background:var(--co);animation:ping 1.6s infinite}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big button{padding:22px 10px;border-radius:18px;background:var(--pn2);border:1px solid var(--ln2);font-size:13px;transition:transform .2s var(--spring)}
+.big button:active{transform:scale(.95)}
+.steps>div{display:flex;gap:10px;padding:9px 0;font-size:13px;border-bottom:1px solid var(--ln)}.steps i{font-style:normal;color:var(--ne)}
+/* settings */
+.set{max-width:680px}
+.grp{margin-bottom:22px}.grp h4{font-size:11px;letter-spacing:.14em;color:var(--dim);font-weight:400;text-transform:uppercase;margin:0 0 8px 14px}
+.grp .card{padding:0}
+.row{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--ln);font-size:14px}.row:last-child{border:0}
+.row span{margin-left:auto;color:var(--dim);font-size:12px}
+.tg{margin-left:auto;width:50px;height:30px;border-radius:99px;background:var(--ln2);position:relative;transition:background .3s}
+.tg:after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#e8eee0;transition:transform .35s var(--spring)}
+.tg.on{background:var(--ne)}.tg.on:after{transform:translateX(20px)}
+/* Cyph slide-over */
+.over{position:absolute;top:12px;right:12px;bottom:12px;width:370px;z-index:25;border-radius:28px;background:rgba(18,25,15,.9);backdrop-filter:blur(24px) saturate(1.3);border:1px solid var(--ln2);box-shadow:-20px 0 60px rgba(0,0,0,.55);display:flex;flex-direction:column;padding:18px;transform:translateX(calc(100% + 30px));transition:transform .6s var(--spring)}
+.over.open{transform:none}
+.over .top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.over .face{width:64px;height:64px;border-radius:18px;animation:none}
+.over .face .hd2{zoom:.4;margin-top:20px}
+.over h3{font:600 20px "Pixelify Sans";color:var(--ne)}.over .top small{display:block;font-size:11px;color:var(--dim)}
+.over .x{margin-left:auto;width:34px;height:34px;border-radius:50%;background:var(--pn2);border:1px solid var(--ln2)}
+.over .chat{flex:1;display:flex;flex-direction:column;gap:10px;overflow:auto;scrollbar-width:none}
+.over .talk{display:flex;gap:8px;margin-top:10px}
+.over .talk .mic{width:52px;height:52px;border-radius:50%;background:var(--ne);color:#0b1a0d;font-size:18px;box-shadow:0 0 0 0 rgba(93,255,122,.5);animation:ping 2.2s infinite}
+.handle{position:absolute;right:0;top:50%;width:8px;height:90px;border-radius:9px 0 0 9px;background:rgba(93,255,122,.45);transform:translateY(-50%);z-index:24;cursor:pointer;transition:width .2s}
+.handle:hover{width:12px}
+.fab{position:absolute;right:22px;bottom:22px;z-index:22;width:64px;height:64px;border-radius:22px;background:#0d1a10;border:1px solid rgba(93,255,122,.5);box-shadow:0 12px 30px rgba(0,0,0,.5),0 0 24px rgba(93,255,122,.2);display:grid;place-items:center;animation:float 4s ease-in-out infinite;overflow:hidden}
+.fab .hd2{zoom:.36;margin-top:22px}
+.dev.port .fab{bottom:104px}
+.dev.port .page .grid[style*="1.55fr"]{grid-template-columns:1fr!important}
+.dev.port .hero{grid-template-columns:140px 1fr}.dev.port .hero>.face{width:140px;height:140px}.dev.port .hero>.face .hd2{zoom:.7}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.35s}
+.notes{max-width:1180px;margin:0 auto 40px;color:var(--dim);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>CYPH / IPAD</b>
+  <button data-o="land" class="on">Landscape</button><button data-o="port">Portrait</button>
+  <span style="width:16px"></span>
+  <button id="cy">Cyph panel</button>
+</div>
+<div class="stage"><div class="dev" id="dev"><div class="scr">
+  <div class="sb"><span>14:08 Thu 3 Dec</span><span>wifi  82%</span></div>
+  <aside class="side" id="side"></aside>
+  <main class="main" id="main"></main>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="handle" id="handle" title="Pull Cyph in"></div>
+  <button class="fab" id="fab" aria-label="Open Cyph"><div class="face" style="width:64px;height:64px;border:0;background:none;animation:none"><div class="hd2"><i class="e l"></i><i class="e r"></i><i class="m"></i></div></div></button>
+  <section class="over" id="over">
+    <div class="top"><div class="face"><div class="hd2"><i class="e l"></i><i class="e r"></i><i class="m"></i></div></div><div><h3>Cyph</h3><small>NEMOTRON · listening on PC</small></div><button class="x" id="x">✕</button></div>
+    <div class="chat rows">
+      <div class="msg me">what do u notice about me lately</div>
+      <div class="msg c">You go quiet on Tuesdays. Parade days drain you more than you admit, then you overbuild at night to feel back in control.</div>
+      <div class="msg c">The Danky stuff, the late builds, the "pain first" line, it all points the same way. Want to talk about it, or should I just plan you a softer Wednesday?</div>
+      <div class="msg me">plan the wednesday</div>
+    </div>
+    <div class="talk"><div class="compose" style="flex:1;margin:0">Say something to Cyph…</div><button class="mic">●</button></div>
+  </section>
+</div></div></div>
+<p class="notes">Mockup only, not the real app. Tap the sidebar to switch pages, swipe a memory entry (click it), drag a plan block (click it), pull Cyph in from the right edge.</p>
+
+<script>
+const ico={
+ home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+ plan:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ study:'<path d="M4 19l4-1 11-11a2.1 2.1 0 0 0-3-3L5 15l-1 4z"/><path d="M14 6l3 3"/>',
+ memory:'<path d="M12 3a6 6 0 0 0-6 6c0 2 1 3.5 2 4.5V17h8v-3.5c1-1 2-2.5 2-4.5a6 6 0 0 0-6-6z"/><path d="M9 21h6"/>',
+ arm:'<path d="M5 20h8M9 20v-5l6-6M15 9l3-3M13 4l4 0 3 3 0 4"/><circle cx="15" cy="9" r="1.6"/>',
+ settings:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>'};
+const svg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ico[k]}</svg>`;
+const NAV=[["home","Home"],["plan","Plan"],["study","Study"],["memory","Memory","2"],["arm","Arm"],["settings","Settings"]];
+const face=`<div class="face"><div class="hd2"><i class="e l"></i><i class="e r"></i><i class="m"></i></div></div>`;
+const P={
+home:()=>`<div class="hd"><div><p>Thursday · 3 December</p><h2>Afternoon, <i>Haziq</i></h2></div><div class="sp"></div><button class="chip">+ Quick add</button><button class="chip go">Talk</button></div>
+<div class="grid rise" style="grid-template-columns:1.55fr 1fr">
+ <div class="card hero">${face}<div><div class="lbl"><b>● NOW</b> 14:00 – 15:30</div><q>Planner build is on. You said you'd finish the sidebar before parade, so let's not start a new feature, ok?</q><div class="now"><button class="chip go">Start focus</button><button class="chip">Push 30 min</button><button class="chip">Done</button></div></div></div>
+ <div class="card"><div class="lbl">Study today</div><div class="ring" style="--p:68"><div>68%</div></div><div class="due"><b>Chem: moles</b><span>12 cards</span></div><div class="due"><b>A-Maths quiz</b><span>Fri</span></div><div class="due"><b>Physics ws 4</b><span>due Mon</span></div></div>
+ <div class="card" style="grid-column:1/-1"><div class="lbl">Today</div><div class="tl rows">
+  <div class="ev done" style="--c:var(--bl)"><time>09:00</time><div><b>Telegram polish</b><small>Cyph</small></div><span class="tag">done</span></div>
+  <div class="ev now" style="--c:var(--ne)"><time>14:00</time><div><b>Planner build</b><small>until 15:30</small></div><span class="tag">now</span></div>
+  <div class="ev" style="--c:var(--am)"><time>16:00</time><div><b>Robotics CCA</b><small>Lab 2</small></div><span class="tag">school</span></div>
+  <div class="ev" style="--c:var(--tl)"><time>19:30</time><div><b>Study: Mamba paper</b><small>45 min</small></div><span class="tag">study</span></div>
+  <div class="ev" style="--c:var(--co)"><time>21:00</time><div><b>Minecraft with class</b><small>server up</small></div><span class="tag">fun</span></div>
+ </div></div>
+ <div class="qa" style="grid-column:1/-1">✎ plan friday afternoon: robotics then rest<kbd>⌘K</kbd></div>
+</div>`,
+plan:()=>{const days=["MON 30","TUE 1","WED 2","THU 3","FRI 4","SAT 5","SUN 6"];const ev=[[0,1,2,"Physics ws","var(--tl)"],[1,0,1.5,"Parade","var(--am)"],[2,3,2,"Robotics","var(--am)"],[3,1,1.5,"Telegram polish","var(--bl)"],[3,5,1.5,"Planner build","var(--ne)"],[3,7,1,"Robotics CCA","var(--am)"],[4,2,1,"A-Maths quiz","var(--co)"],[4,4,2.5,"Study: Mamba","var(--tl)"],[5,3,3,"Server night","var(--bl)"],[6,1,1.5,"Rest","var(--dim)"]];
+ return `<div class="hd"><div><p>Week 49</p><h2>30 – 6 <i>December</i></h2></div><div class="sp"></div><div class="seg" id="seg"><span class="thumb"></span><button>Day</button><button class="on">Week</button><button>Month</button></div><button class="chip go">+ New</button></div>
+<div class="card" style="padding:12px 12px 0;position:relative"><div class="week"><div></div>${days.map((d,i)=>`<div class="dh ${i==3?'tod':''}">${d.split(" ")[0]}<b>${d.split(" ")[1]}</b></div>`).join("")}
+<div class="hrs">${[9,10,11,12,13,14,15,16,17].map(h=>`<div>${h}:00</div>`).join("")}</div>
+${days.map((d,i)=>`<div class="col">${ev.filter(e=>e[0]==i).map((e,j)=>`<div class="blk" style="--c:${e[4]};top:${e[1]*56/1.0*0.98+4}px;height:${e[2]*56-6}px;animation-delay:${.15+i*.05+j*.04}s"><b>${e[3]}</b>${9+Math.floor(e[1])}:00</div>`).join("")}${i==3?'<div class="nowl" style="top:290px"></div>':''}</div>`).join("")}
+</div>
+<div class="sheet"><div class="grab"></div><div class="lbl"><b>●</b> Edit</div><h3>Planner build</h3><div class="fld"><span>When</span>Thu · 14:00 – 15:30</div><div class="fld"><span>Repeat</span>Never</div><div class="fld"><span>Tag</span>build</div><div style="display:flex;gap:8px;margin-top:14px"><button class="chip">Delete</button><span class="sp" style="flex:1"></span><button class="chip go">Save</button></div></div></div>`},
+study:()=>`<div class="hd"><div><p>Chemistry · O-Level</p><h2>The <i>mole</i></h2></div><div class="sp"></div><button class="chip">Cards 12</button><button class="chip">Practice</button><button class="chip go">Ask Cyph</button></div>
+<div class="study rise"><div class="canvas"><div class="q"><b>Q3.</b> How many moles are in 9.8 g of H₂SO₄? (Mr = 98)</div>
+<div class="hw"><p style="--d:.4s">n = m / Mr</p><p style="--d:1.3s">n = 9.8 / 98</p><p class="x" style="--d:2.2s">n = 1 mol</p><p class="r" style="--d:3.1s">= 0.100 mol  (3 s.f.)</p></div>
+<div class="tools"><i class="on">✎</i><i>⌫</i><i>⬚</i><i><span class="dot" style="--c:#1d2a6b"></span></i><i><span class="dot" style="--c:#c0392b"></span></i><i>↶</i></div></div>
+<div class="card tutor rows"><div class="lbl"><b>●</b> Tutor · hint 2 of 4</div>
+<div class="msg c">Nice, n = m ÷ Mr is the right move. Look again at your division: 9.8 ÷ 98.</div>
+<div class="mk"><span class="m">M1 formula</span><span>A1 answer</span><span>3 s.f.</span></div>
+<div class="msg me">oh its 0.1 not 1</div>
+<div class="msg c">There it is. 0.100 mol, 3 significant figures. That's the A mark.</div>
+<div class="compose">Ask about this step…<button>↑</button></div></div></div>`,
+memory:()=>`<div class="hd"><div><p>What Cyph knows</p><h2>About <i>you</i></h2></div><div class="sp"></div><button class="chip">Search</button><button class="chip go">+ Add</button></div>
+<div class="mem"><div class="rise"><button class="file on"><b>USER.md</b><p>who you are, what you like</p><div class="meter"><i style="width:20%"></i></div></button><button class="file"><b>MEMORY.md</b><p>decisions and quirks</p><div class="meter"><i style="width:4%"></i></div></button><button class="file"><b>people.md</b><p>friends, one card each</p><div class="meter"><i style="width:11%"></i></div></button>
+<div class="card" style="margin-top:14px;padding:14px"><div class="lbl">Notes</div><div class="due"><b>today</b><span>3 lines</span></div><div class="due"><b>sessions</b><span>413</span></div><div class="due"><b>snapshots</b><span>12</span></div></div></div>
+<div class="rows" style="overflow:auto;scrollbar-width:none">
+ <div class="prop"><div class="lbl" style="color:var(--am);margin:0">Cyph wants to remember</div><q>Parade is at 14:00 on Saturdays this term, not Tuesdays only.</q><div style="display:flex;gap:8px"><button class="chip go">Remember</button><button class="chip">Not that</button></div></div>
+ <div class="ent" onclick="this.classList.toggle('swiped')"><div class="acts"><span class="ed">Edit</span><span class="rm">Remove</span></div><div class="body">Haziq, Secondary 3, class Phoenix 1, Singapore.<small>user · tap to swipe</small></div></div>
+ <div class="ent swiped" onclick="this.classList.toggle('swiped')"><div class="acts"><span class="ed">Edit</span><span class="rm">Remove</span></div><div class="body">Wants brutal honesty. Hates glazing. Raw data and root causes over reassurance.<small>user</small></div></div>
+ <div class="ent" onclick="this.classList.toggle('swiped')"><div class="acts"><span class="ed">Edit</span><span class="rm">Remove</span></div><div class="body">Furry: his fursona is Cipher, a kemono. Cyph is allowed to joke about it.<small>user</small></div></div>
+ <div class="ent" onclick="this.classList.toggle('swiped')"><div class="acts"><span class="ed">Edit</span><span class="rm">Remove</span></div><div class="body">"Pain first, rest later." Treats losses as character renovation, not failure.<small>user</small></div></div>
+</div></div>`,
+arm:()=>`<div class="hd"><div><p>Desk arm · connected</p><h2>The <i>arm</i></h2></div><div class="sp"></div><button class="chip" style="color:#ff9b8a;border-color:#6a2018">E-stop</button></div>
+<div class="arm rise"><div class="cam"><div class="rec"><i></i> LIVE · wrist cam</div><div class="box"></div></div>
+<div class="grid" style="align-content:start"><div class="card"><div class="lbl"><b>●</b> Task</div><div style="font:italic 26px/1.2 'Instrument Serif';margin-bottom:12px">"pick up the red pen"</div><div class="steps rows"><div><i>✓</i> found red pen</div><div><i>✓</i> moved above it</div><div><i>●</i> closing gripper…</div><div style="color:var(--dim)"><i style="color:var(--dim)">○</i> hand it over</div></div></div>
+<div class="big"><button>Home pose</button><button>Wave</button><button>Hand me…</button><button>Stop task</button></div></div></div>`,
+settings:()=>`<div class="hd"><div><p>Cyph · v0.1</p><h2><i>Settings</i></h2></div></div>
+<div class="set rise"><div class="grp"><h4>Brain</h4><div class="card"><div class="row">Chat model<span>Nemotron (cloud) · LFM3 local</span></div><div class="row">Deep questions use all memory<div class="tg on"></div></div><div class="row">Realtime voice (Omni)<div class="tg"></div></div></div></div>
+<div class="grp"><h4>iPad</h4><div class="card"><div class="row">Pencil opens study canvas<div class="tg on"></div></div><div class="row">Keep Cyph pinned in landscape<div class="tg"></div></div><div class="row">Reduce motion<div class="tg"></div></div></div></div>
+<div class="grp"><h4>Connection</h4><div class="card"><div class="row">Server<span>hazserver · synced</span></div><div class="row">This device<span>Haziq's iPad</span></div></div></div></div>`};
+let cur="home";
+const side=document.getElementById("side"),tabs=document.getElementById("tabs"),main=document.getElementById("main");
+const navHtml=(full)=>NAV.map(([k,t,b])=>`<button class="nav ${k==cur?'on':''}" data-k="${k}"><span class="pill"></span>${svg(k)}<span style="position:relative">${t}</span>${b&&full?`<span class="badge">${b}</span>`:''}</button>`).join("");
+function chrome(){side.innerHTML=`<h1>Cyph <small>iPad</small></h1>${navHtml(true)}<div class="stat"><span><i></i>Server<em>synced</em></span><span><i></i>Brain<em>NEMO</em></span><span><i></i>Arm<em>live</em></span><span><i class="o"></i>Voice<em>PC</em></span></div><button class="estop">E-STOP</button>`;tabs.innerHTML=navHtml(false)}
+function render(){document.getElementById('fab').style.display=cur=='study'?'none':'';main.innerHTML=`<div class="page">${P[cur]()}</div>`;const s=document.getElementById("seg");if(s){const on=s.querySelector(".on"),t=s.querySelector(".thumb");const put=b=>{t.style.left=b.offsetLeft+"px";t.style.width=b.offsetWidth+"px"};put(on);s.querySelectorAll("button").forEach(b=>b.onclick=()=>{s.querySelector(".on").classList.remove("on");b.classList.add("on");put(b)})}
+ main.querySelectorAll(".blk").forEach(b=>b.onclick=()=>{b.classList.add("drag");b.style.transition="transform .25s,top .5s cubic-bezier(.2,1.25,.35,1)";setTimeout(()=>{b.style.top=(parseFloat(b.style.top)+56)+"px";b.classList.remove("drag")},350)})}
+function go(k){if(k==cur)return;cur=k;const f=()=>{chrome();render()};document.startViewTransition?document.startViewTransition(f):f()}
+document.addEventListener("click",e=>{const n=e.target.closest(".nav");if(n)go(n.dataset.k)});
+const over=document.getElementById("over"),cy=document.getElementById("cy");
+const tog=v=>{over.classList.toggle("open",v);cy.classList.toggle("on",v)};
+cy.onclick=()=>tog(!over.classList.contains("open"));document.getElementById("x").onclick=()=>tog(false);document.getElementById("fab").onclick=()=>tog(true);document.getElementById("handle").onclick=()=>tog(true);
+document.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-o]").forEach(x=>x.classList.toggle("on",x==b));document.getElementById("dev").classList.toggle("port",b.dataset.o=="port");render()});
+function fit(){const d=document.getElementById("dev"),w=d.classList.contains("port")?850:1210,s=Math.min(1,(innerWidth-20)/w);d.style.transform=`scale(${s})`;d.parentElement.style.height=(d.offsetHeight*s+30)+"px"}
+addEventListener("resize",fit);new MutationObserver(fit).observe(document.getElementById("dev"),{attributes:true});
+const q=new URLSearchParams(location.search);if(q.get("p"))cur=q.get("p");if(q.has("port"))document.querySelector('[data-o=port]').click();if(q.has("cyph"))setTimeout(()=>tog(true),600);
+chrome();render();fit();
+</script>
+</body>
+</html>

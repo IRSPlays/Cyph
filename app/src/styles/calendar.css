@@ -1,10 +1,10 @@
 
 .pg-calendar .page{grid-template-columns:318px minmax(0,1fr) 340px}
-.pg-calendar .rail{overflow:auto}
+.pg-calendar .prail{overflow:auto}
 .pg-calendar .pn.cal{padding:14px 16px 12px}
 .pg-calendar .dayhead .big{font-size:64px}
 
-.pg-calendar .rail{display:flex;flex-direction:column;gap:10px;min-height:0}
+.pg-calendar .prail{display:flex;flex-direction:column;gap:10px;min-height:0}
 .pg-calendar .mini{padding:12px}
 .pg-calendar .mh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font:italic 21px 'Instrument Serif';color:var(--cr)}
 .pg-calendar .mh span{font:11px 'DM Mono';color:var(--dim);font-style:normal;cursor:pointer}

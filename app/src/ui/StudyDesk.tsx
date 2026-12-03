@@ -6,8 +6,7 @@ import { useResource } from "../lib/store";
 import { toast } from "../lib/toast";
 import { errorLine } from "../lib/types";
 import type { DebriefOut, InboxItem, LibSubject, MarkPoint, Pic, SessionView, StepResult } from "../lib/types";
-import { isIPad } from "../lib/mobile";
-import { PencilPad, type PadHandle } from "./PencilPad";
+import { CyphPanel } from "./CyphPanel";
 import { Rich } from "./Rich";
 import { Boards } from "./StudyBoard";
 import { Notebooks } from "./StudyInk";
@@ -56,7 +55,7 @@ function DeskNow({ go, start, openTopic, resume }: { go: (v: DeskView) => void; 
   const prep = d.kind === "prep";
   const hw = async (id: string) => { try { await api.studyHomeworkDone(id); void now.refresh(); } catch (e) { toast(errText(e)); } };
   return (
-    <div className="dk-grid">
+    <div className="dk-grid cy3">
       <div className="dk-main">
         <div className={"dk-card dk-now" + (prep ? " am" : "")}>
           <div className="dk-ring"><div className="ring" style={{ "--p": 100, "--s": "96px" } as React.CSSProperties}><b>{d.minutes}<small>min</small></b></div></div>
@@ -93,6 +92,8 @@ function DeskNow({ go, start, openTopic, resume }: { go: (v: DeskView) => void; 
         </div>
         {d.homework.length > 0 && <div className="dk-card"><div className="lbl">Homework</div>{d.homework.map((h) => <div key={h.id} className="tr"><div>{h.title}<small>{h.subject} · due {h.due}</small></div><span /><button className="sp-tick" onClick={() => void hw(h.id)}>DONE</button></div>)}</div>}
       </div>
+      <div className="dk-cyhome"><CyphPanel big subject={d.weak[0]?.subject} topic={d.weak[0]?.name}
+        suggest={[...d.weak.slice(0, 2).map((w) => `Show me ${w.name}`), "How do I remember what I just learned?"]} /></div>
     </div>
   );
 }
@@ -102,72 +103,37 @@ function DeskSession({ view, onView, onExit, onMore }: { view: SessionView; onVi
   const [busy, setBusy] = useState(false);
   const flag = useRef<(() => void) | null>(null);
   const [stuck, setStuck] = useState<(() => void) | null>(null);
+  const [cy, setCy] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1500);
   const act = async (f: () => Promise<SessionView>) => { if (busy) return; setBusy(true); try { onView(await f()); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
   if (view.state !== "open") return <div className="dk-done"><div className="dk-card"><Done view={view} onExit={onExit} onMore={onMore} /></div></div>;
   const st = view.step;
   const next = () => void act(() => api.studyNext(view.id));
   const total = view.total;
+  const q = st?.q, card = st?.card;
+  const ctx = q ? { subject: q.subject, topic: q.topic, question: q.text }
+    : card ? { subject: card.subject, topic: card.topic, question: card.front }
+    : st?.lesson ? { subject: st.subject, topic: st.topic } : {};
   return (
-    <div className="dk-sess">
+    <div className={"dk-sess" + (cy ? " cy" : "")}>
+     <div className="dk-sess-main">
       <div className="dk-top">
         <div className="seg">{view.types.map((_, i) => <i key={i} className={i < view.pos ? "d" : i === view.pos ? "c" : ""} />)}</div>
         <span>step {view.pos + 1} of {total}</span>
         <button className="btn sm" onClick={() => flag.current?.()}>⚑ BAD QUESTION</button>
         {stuck && <button className="btn sm am" onClick={stuck}>STUCK?</button>}
+        <button className={"btn sm" + (cy ? " go" : "")} onClick={() => setCy((v) => !v)}>{cy ? "HIDE CYPH" : "ASK CYPH"}</button>
         <button className="btn sm" onClick={() => void act(() => api.studyEnd(view.id))}>END</button>
       </div>
-      {st && isIPad && st.type === "question" && st.q?.mode === "paragraph"
-        ? <IpadParagraph key={view.id + ":" + view.pos} sid={view.id} step={st} next={next} busy={busy} />
-        : st && (st.type === "question" && st.q?.mode === "full"
+      {st && (st.type === "question" && st.q?.mode === "full"
         ? <DeskQuestion key={view.id + ":" + view.pos} sid={view.id} step={st} next={next} busy={busy} reg={(f, s) => { flag.current = f; setStuck(() => s); }} />
         : <div className="dk-card dk-stepwrap"><StepView key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} reg={(f) => { flag.current = f; setStuck(null); }} /></div>)}
+     </div>
+     {cy && <div className="dk-cy"><CyphPanel key={view.id + ":" + view.pos} big {...ctx} onClose={() => setCy(false)} /></div>}
     </div>
   );
 }
 
 /** A question's diagram, fetched once as a data URL. */
-function useFigure(id: string | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    setUrl(null);
-    if (id) void api.studyFile(id).then((f) => live && setUrl(`data:${f.mime};base64,${f.data}`)).catch(() => {});
-    return () => { live = false; };
-  }, [id]);
-  return url;
-}
-
-/** The weekly paragraph on an iPad: the question as printed, the Pencil pad, and the checklist to tick yourself. */
-function IpadParagraph({ sid, step, next, busy }: { sid: string; step: NonNullable<SessionView["step"]>; next: () => void; busy: boolean }) {
-  const q = step.q!;
-  const list = q.checklist ?? [];
-  const [ticks, setTicks] = useState<boolean[]>([]);
-  const [res, setRes] = useState<StepResult | null>(step.result);
-  const [sending, setSending] = useState(false);
-  const fig = useFigure(q.figure);
-  const done = async () => {
-    setSending(true);
-    try { setRes(await api.studyStep(sid, { ticks: list.map((_, i) => !!ticks[i]), answer: "" })); } catch (e) { toast(errText(e)); } finally { setSending(false); }
-  };
-  return (
-    <div className="ip-split three">
-      <div className="dk-card ip-left">
-        <span className="sp-pill co">{q.subject} · weekly paragraph</span>
-        <h2 className="dk-qtext"><Rich text={q.text} /></h2>
-        {fig && <div className="ip-fig"><img src={fig} alt="source" /></div>}
-        <p className="sp-sub">{q.source ? `from ${q.source}${q.ref ? ", " + q.ref : ""}` : "Only real sources from your own papers. Cyph never makes one up."}</p>
-      </div>
-      <PencilPad disabled={!!res} />
-      <div className="dk-card ip-right">
-        <div className="lbl">Check it yourself</div>
-        {list.map((c, i) => <label key={i} className="ip-tick"><input type="checkbox" disabled={!!res} checked={!!ticks[i]} onChange={(e) => setTicks((t) => { const n = [...t]; n[i] = e.target.checked; return n; })} /><span><Rich text={c} inline /></span></label>)}
-        <p className="sp-sub">{res ? `${res.ticked} of ${res.of} ticked. ` : ""}Cyph does not give this a mark. When your teacher marks real work, tell Cyph the score in chat. That is the number he trusts.</p>
-        <div className="ip-go">{res ? <button className="btn go" disabled={busy} onClick={next}>NEXT</button> : <button className="btn go" disabled={sending} onClick={() => void done()}>DONE</button>}</div>
-      </div>
-    </div>
-  );
-}
-
 function DeskQuestion({ sid, step, next, busy, reg }: { sid: string; step: NonNullable<SessionView["step"]>; next: () => void; busy: boolean; reg: (f: (() => void) | null, stuck: (() => void) | null) => void }) {
   const q = step.q!;
   const [text, setText] = useState("");
@@ -180,11 +146,6 @@ function DeskQuestion({ sid, step, next, busy, reg }: { sid: string; step: NonNu
   const [flagged, setFlagged] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  const pad = useRef<PadHandle>(null);
-  const [inked, setInked] = useState(false);
-  const [typing, setTyping] = useState(false);
-  const fig = useFigure(q.figure);
-  const pen = isIPad && !typing;
   const hint = async () => { try { setHints((await api.studyHint(sid)).hints); } catch (e) { toast(errText(e)); } };
   const hintRef = useRef(hint);
   hintRef.current = hint;
@@ -192,8 +153,7 @@ function DeskQuestion({ sid, step, next, busy, reg }: { sid: string; step: NonNu
   const mark = async () => {
     setSending(true);
     try {
-      const ink = pen ? pad.current?.png() : null;
-      const images = [...pics.map(({ mime, data }) => ({ mime, data })), ...(ink ? [{ mime: "image/jpeg", data: ink }] : [])];
+      const images = pics.map(({ mime, data }) => ({ mime, data }));
       setRes(await api.studyStep(sid, { answer: text, images }));
     } catch (e) { toast(errText(e)); } finally { setSending(false); }
   };
@@ -228,27 +188,6 @@ function DeskQuestion({ sid, step, next, busy, reg }: { sid: string; step: NonNu
             {hints.map((h, i) => <div key={i} className="sp-hint"><div className="lbl" style={{ fontSize: 9.5 }}>{i + 1}</div><p><Rich text={h} inline /></p></div>)}
           </>}
       </div>
-  );
-  if (isIPad) return (
-    <div className="ip-split">
-      <div className="dk-card ip-left">
-        <span className="sp-pill co">{q.subject} · {q.topic}{q.marks > 1 ? ` · ${q.marks} marks` : ""}</span>
-        <h2 className="dk-qtext"><Rich text={q.text} /></h2>
-        {fig && <div className="ip-fig"><img src={fig} alt="diagram for this question" /></div>}
-        <p className="sp-sub">{source}</p>
-        {!res && <div className="ip-go">
-          <button className="btn go" disabled={sending || (pen ? !inked && !pics.length : !text.trim() && !pics.length)} onClick={() => void mark()}>{sending ? "MARKING…" : "CHECK MY ANSWER"}</button>
-          <button className="btn" onClick={() => setTyping((t) => !t)}>{typing ? "WRITE WITH PENCIL" : "TYPE INSTEAD"}</button>
-          <button className="btn sm" onClick={() => file.current?.click()}>ATTACH PHOTO{pics.length ? ` (${pics.length})` : ""}</button>
-          <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => void addPics(e.target.files)} />
-        </div>}
-      </div>
-      {res || flagged !== null || asking
-        ? markPanel
-        : typing
-          ? <div className="dk-card ip-right"><textarea className="f dk-work" style={{ flex: 1 }} placeholder="Show your working, one line per step" value={text} onChange={(e) => setText(e.target.value)} />{hints.length > 0 && markPanel}</div>
-          : <div className="ip-right"><PencilPad ref={pad} onInk={setInked} />{hints.length > 0 && markPanel}</div>}
-    </div>
   );
   return (
     <div className="dk-split">
@@ -389,6 +328,7 @@ function DeskLibrary({ subjects: _s, sel, setSel, start }: { subjects: { id: str
 function TopicPane({ id, subject, start }: { id: string; subject: string; start: (kind?: string, topic?: string) => void }) {
   const t = useResource(studyTopic(id));
   const [tab, setTab] = useState<"notes" | "cards" | "questions" | "pages" | "board">("notes");
+  const [cy, setCy] = useState(false);
   const d = t.data;
   if (!d) return <div className="dk-card"><Failed res={t} /></div>;
   const TABS: ["notes" | "cards" | "questions" | "pages" | "board", string][] = [["notes", "NOTES"], ["cards", `${d.card_list.length} CARDS`], ["questions", `${d.question_list.length} QUESTIONS`], ["pages", "MY PAGES"], ["board", "BOARD"]];
@@ -404,8 +344,10 @@ function TopicPane({ id, subject, start }: { id: string; subject: string; start:
           {tab === "board" && <Boards subject={subject} />}
         </div>
       </div>
+      {cy ? <div className="dk-cylib"><CyphPanel key={id} big subject={d.subject} topic={d.name} seed={`Show me ${d.name}`} onClose={() => setCy(false)} /></div> : <>
       <div className="dk-card">
-        <div className="lbl">How you are doing<span className={"s-" + d.label}>{WORD[d.label]}</span></div>
+        <button className="btn go" onClick={() => setCy(true)}>I FORGOT THIS · SHOW ME</button>
+        <div className="lbl" style={{ marginTop: 8 }}>How you are doing<span className={"s-" + d.label}>{WORD[d.label]}</span></div>
         {(d.record || d.slip) && <p className={"sp-sub " + (d.label === "weak" ? "co" : "")}>{d.record}{d.slip ? ` Usual slip: ${d.slip}` : ""}</p>}
       {errorLine(d.errors) && <p className="sp-sub">Where marks went: {errorLine(d.errors)}.</p>}
         <p className="sp-sub">{d.card_list.filter((c) => c.state === "approved" && c.due <= new Date().toISOString().slice(0, 10)).length} cards due</p>
@@ -414,6 +356,7 @@ function TopicPane({ id, subject, start }: { id: string; subject: string; start:
         {d.rules.length > 0 && <><div className="lbl" style={{ marginTop: 10 }}>What I learned about you here</div>{d.rules.map((r, i) => <p key={i} className="sp-sub">{r}</p>)}</>}
         <button className="btn go" style={{ marginTop: 12 }} onClick={() => start("topic", id)}>PRACTISE THIS NOW</button>
       </div>
+      </>}
     </>
   );
 }

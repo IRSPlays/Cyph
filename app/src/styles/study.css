@@ -167,7 +167,7 @@
 .pg-study .dot{width:22px;height:22px;border-radius:50%;border:0;cursor:pointer;box-shadow:inset 0 0 0 2px #0008;padding:0}.pg-study .dot.on{box-shadow:0 0 0 2px var(--cr)}
 .pg-study .pagesbar{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .pg-study .board{position:relative;overflow:auto;flex:1;min-height:0;border-radius:10px;background:#0a110c;background-image:radial-gradient(#1f3326 1.2px,transparent 1.4px);background-size:28px 28px;box-shadow:inset 0 0 0 1px #1d2815}
-.pg-study .board .sheet{position:relative;width:2400px;height:1600px}
+.pg-study .board .sheet{position:relative;width:100%;height:100%;max-height:none;overflow:visible;padding:0;display:block;background:none;border-radius:0;box-shadow:none;touch-action:none}   /* the Pencil writes in every mode (fingers pan in code); the rest undoes the phone's bottom-sheet .sheet (same class name) */
 .pg-study .bi{position:absolute;box-sizing:border-box;cursor:grab;user-select:none}
 .pg-study .bi.sel{outline:2px solid var(--ne);outline-offset:2px}
 .pg-study .bi.sticky{background:#e0c36a;color:#2a2410;border-radius:4px;padding:8px 10px;font:italic 20px/1.15 'Instrument Serif';box-shadow:0 6px 14px #0008}

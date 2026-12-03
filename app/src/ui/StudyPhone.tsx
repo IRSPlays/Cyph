@@ -7,6 +7,7 @@ import { toast } from "../lib/toast";
 import { errorLine } from "../lib/types";
 import type { DebriefOut, InboxItem, MarkPoint, Pic, SessionStep, SessionView, StepResult, Strength } from "../lib/types";
 import { CyphCanvas } from "./CyphCanvas";
+import { CyphFab, CyphSheet } from "./CyphSheet";
 import { Rich } from "./Rich";
 import { errText, Failed } from "./StudyParts";
 
@@ -71,6 +72,7 @@ function Home({ go, onStart }: { go: (v: View, topic?: string) => void; onStart:
   const right = d.state === "empty" ? "" : prep && test ? (test.days <= 0 ? "today" : test.days === 1 ? "tomorrow" : `in ${test.days} days`) : `${d.minutes} min${test ? ` · ${test.subject} test in ${test.days} days` : ""}`;
   return (
     <div className="mpage sp-home">
+      <CyphFab subject={d.weak?.[0]?.subject} topic={d.weak?.[0]?.name} suggest={[...(d.weak ?? []).slice(0, 2).map((w) => `Show me ${w.name}`), "How do I remember what I just learned?"]} />
       <div className={"mcard now sp-now" + (prep ? " am" : "")}>
         <div className="lbl">{eyebrow}<span>{right}</span></div>
         <h5>{d.headline}</h5>
@@ -136,8 +138,13 @@ function Session({ view, onView, onExit, onMore }: { view: SessionView; onView: 
   const next = () => void act(() => api.studyNext(view.id));
   if (view.state !== "open") return <Done view={view} onExit={onExit} onMore={onMore} />;
   const st = view.step;
+  const q = st?.q, card = st?.card;
+  const ctx = q ? { subject: q.subject, topic: q.topic, question: q.text }
+    : card ? { subject: card.subject, topic: card.topic, question: card.front }
+    : st?.lesson ? { subject: st.subject, topic: st.topic } : {};
   return (
     <div className="sr">
+      <CyphFab key={view.pos} {...ctx} />
       <div className="sr-top">
         <div className="seg" aria-label={`step ${view.pos + 1} of ${view.total}`}>{view.types.map((_, i) => <i key={i} className={i < view.pos ? "d" : i === view.pos ? "c" : ""} />)}</div>
         <button aria-label="flag this" onClick={() => flag.current?.()}>⚑</button>
@@ -525,6 +532,7 @@ function Topic({ id, back, onStart }: { id: string; back: () => void; onStart: (
   const t = useResource(studyTopic(id));
   const d = t.data;
   const [more, setMore] = useState<"notes" | "cards" | "questions" | null>(null);
+  const [cy, setCy] = useState(false);
   if (!d) return <Screen title="TOPIC" foot={<Btn onClick={back}>‹ BACK</Btn>}><Failed res={t} /></Screen>;
   const start = async () => { try { onStart(await api.studyStart("phone", "topic", id)); } catch (e) { toast(errText(e)); } };
   const row = (k: "notes" | "cards" | "questions", label: string, sub?: string) => (
@@ -533,6 +541,8 @@ function Topic({ id, back, onStart }: { id: string; back: () => void; onStart: (
   return (
     <Screen title={d.subject.toUpperCase()} right={<span className={"s-" + d.label}>{WORD[d.label]}</span>} foot={<><Btn onClick={back}>‹ BACK</Btn><Btn on onClick={() => void start()}>PRACTISE THIS</Btn></>}>
       <div className="sp-big">{d.name}</div>
+      <button className="btn go" onClick={() => setCy(true)}>I FORGOT THIS · SHOW ME</button>
+      <CyphSheet open={cy} onClose={() => setCy(false)} subject={d.subject} topic={d.name} seed={`Show me ${d.name}`} />
       {(d.record || d.slip) && <p className={"sp-sub " + (d.label === "weak" ? "co" : "")}>{d.record}{d.slip ? ` Usual slip: ${d.slip}` : ""}</p>}
       {errorLine(d.errors) && <p className="sp-sub">Where marks went: {errorLine(d.errors)}.</p>}
       {d.why && <p className="sp-why">{d.why}</p>}

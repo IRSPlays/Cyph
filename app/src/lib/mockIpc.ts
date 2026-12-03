@@ -20,6 +20,7 @@ export function mockIpc(): Ipc {
     api: async <T,>(method: string, path: string, body?: unknown) => (await server.handle(method, path, body)) as T,
     chatConnect: async () => void setTimeout(() => emit({ type: "ready", device: "Mock PC" }), 200),
     chatSay: async (text) => server.chat(text, (e) => emit(e as ClientEvent)),
+    screenFor: async () => null,
     chatDisconnect: async () => {},
     onChat: async (cb) => (chatSubs.add(cb), () => void chatSubs.delete(cb)),
     eventsConnect: async () => {},
@@ -56,7 +57,8 @@ export function mockIpc(): Ipc {
       }, 120);
       return () => clearInterval(id);
     },
-    widgetFit: async () => {},
+    widgetHit: async () => {},
+    onWidgetCursor: async () => () => {},
     widgetHide: async () => {},
     showMain: async (route) => void (route && (location.hash = "/" + route)),
     quitApp: async () => {},

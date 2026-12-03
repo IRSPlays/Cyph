@@ -141,14 +141,65 @@ pub async fn chat_connect(app: AppHandle, state: State<'_, AppState>) -> Result<
 }
 
 #[tauri::command]
-pub async fn chat_say(window: WebviewWindow, state: State<'_, AppState>, text: String, images: Option<Vec<serde_json::Value>>, mode: Option<String>, subject: Option<String>) -> Result<(), ApiError> {
+pub async fn chat_say(app: AppHandle, window: WebviewWindow, state: State<'_, AppState>, text: String, images: Option<Vec<serde_json::Value>>, mode: Option<String>, subject: Option<String>) -> Result<(), ApiError> {
+    let from = window.label().to_string();
     if let Ok(mut g) = state.say_from.lock() {
-        *g = window.label().to_string();
+        *g = from.clone();
     }
-    let frame = serde_json::json!({"type": "say", "text": text, "images": images.unwrap_or_default(), "mode": mode.unwrap_or_default(), "subject": subject.unwrap_or_default()}).to_string();
-    match state.chat.lock().await.as_ref() {
+    let images = images.unwrap_or_default();
+    let n = images.len();
+    let frame = serde_json::json!({"type": "say", "text": text, "images": images, "mode": mode.unwrap_or_default(), "subject": subject.unwrap_or_default()}).to_string();
+    let sent = match state.chat.lock().await.as_ref() {
         Some(h) => h.tx.send(frame).map_err(|_| fail("the chat is not connected")),
         None => Err(fail("the chat is not connected")),
+    };
+    if sent.is_ok() {
+        // The server does not echo a turn back to the device that started it, and the main window and the companion window
+        // are one device: tell the other window, so it knows a turn is in flight and whose answer it is about to see.
+        let _ = app.emit_filter("chat", serde_json::json!({"type": "mirror", "text": text, "images": n}), move |t| {
+            !matches!(t, tauri::EventTarget::WebviewWindow { label } if *label == from)
+        });
+    }
+    sent
+}
+
+/// A screenshot of this PC for a message that points at the screen ("what does this error mean"). Python decides whether the
+/// words do, skips private windows (password managers, banks) and takes the picture; the text goes in on stdin, not on the
+/// command line. Returns the JPEG as base64, or None when no picture should go. Nothing is written to disk.
+#[tauri::command]
+pub async fn screen_for(text: String) -> Result<Option<String>, ApiError> {
+    #[cfg(not(desktop))]
+    {
+        let _ = text;
+        return Ok(None);
+    }
+    #[cfg(desktop)]
+    {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        if !root.join("cyph").join("screen.py").exists() {
+            return Ok(None);
+        }
+        let python = std::env::var("CYPH_PYTHON").unwrap_or_else(|_| "python".into());
+        let job = tokio::task::spawn_blocking(move || -> Option<String> {
+            let mut cmd = Command::new(python);
+            cmd.args(["-I", "-m", "cyph.screen"]).current_dir(&root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            }
+            let mut child = cmd.spawn().ok()?;
+            child.stdin.take()?.write_all(text.as_bytes()).ok()?;
+            let out = child.wait_with_output().ok()?;
+            let v: Value = serde_json::from_slice(&out.stdout).ok()?;
+            v["data"].as_str().map(|s| s.to_string())
+        });
+        match tokio::time::timeout(std::time::Duration::from_secs(10), job).await {
+            Ok(Ok(r)) => Ok(r),
+            _ => Ok(None),
+        }
     }
 }
 

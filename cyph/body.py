@@ -16,7 +16,9 @@ Joints: 1 base, 2 shoulder, 3 elbow, 4 wrist (gripper up/down),
 """
 from __future__ import annotations
 
+import bisect
 import math
+import os
 import queue
 import random
 import sys
@@ -37,9 +39,31 @@ DT = ex.DT_MS / 1000.0
 CENTER = list(ex.CENTER)
 JOINT_NAMES = ["base", "shoulder", "elbow", "wrist", "pivot", "grabber"]
 LIMITS = [(15.0, 225.0)] + [(15.0, 255.0)] * 5   # conservative software joint limits (the base only reaches 225)
-MAX_STEP = 8.0                         # deg/frame hard guard (servo ~7.5)
-BUFFER_FRAMES = 3                      # frames kept queued in the STM32
+# Soft motion limits: on a small supply, six servos that start, stop and move together pull current spikes that sag the
+# rail (stutter, dropouts). These cap speed, acceleration and the total movement per frame without any hardware change.
+# CYPH_MOTION=full restores the old behaviour (hard 8 deg/frame guard only).
+_FULL = os.environ.get("CYPH_MOTION", "soft").strip().lower() == "full"
+MAX_STEP = 8.0 if _FULL else 4.0       # deg/frame per joint (servo ~7.5; 4 = 200 deg/s)
+STEP_ACCEL = 0.0 if _FULL else 0.7     # deg/frame^2: how fast a joint may speed up or brake (0 = no limit)
+TOTAL_STEP = 0.0 if _FULL else 11.0    # deg/frame summed over all joints (0 = no limit): bounds the peak current
+BASE_ACCEL = 0.35                      # deg/frame^2 for the base alone: it swings the whole 1.3 kg arm
+BASE_SWAY_HZ = 1.7                     # moods move the base no quicker than this (fast wiggles stay in the wrist and roll):
+                                       # a base reversing 4-9 times a second clunked its gear slack = the shudder
+BUFFER_FRAMES = 8                      # frames kept queued in the STM32: 160 ms of cushion for PC hiccups (6 still ran dry in sim)
 STREAM_SLOTS = 32
+CREEP_DEG = 0.27                       # per frame: slower than this, a servo's deadband (~2 us) ignores each step
+GATE_DEG = 0.6                         # a creeping joint holds still until its target is this far away, then glides there
+PACE_GAIN = 0.25                       # how hard the send rate steers the arm's queue back to BUFFER_FRAMES
+
+
+def pace(next_t, queued, real=True):
+    """When the next frame should go out. On the real arm the gap stretches or shrinks (at most by half) with how far
+    the queue is from BUFFER_FRAMES, so it settles there whatever the PC's timer and the STM32's crystal disagree on.
+    Topping up early without this only borrowed time: the queue drifted down to empty and the arm stopped (stutter)."""
+    if not real:
+        return next_t + DT
+    err = queued - BUFFER_FRAMES
+    return next_t + DT * (1.0 + max(-0.5, min(0.5, PACE_GAIN * err)))
 
 MOODS = list(ex.EXPRESSIONS)           # happy excited curious sniff ...
 PASSIVE = [n for n, (_, _, p) in ex.EXPRESSIONS.items() if p]
@@ -57,6 +81,8 @@ MAX_TASK_SPEED = 120.0  # deg/s ceiling (servo ~375, but keep it gentle)
 MAX_MOVE = 90.0         # biggest single relative move, degrees
 MIN_MOVE = 15.0         # tool moves smaller than this are raised to it (unless fine=true)
 DEFAULT_MOVE = 30.0     # how far "move the base" goes when no amount is given
+TASK_FOLLOW_S = 0.18    # the last stretch of a commanded move eases in over about this long: a stream of slider
+                        # targets (~11 a second) becomes one continuous motion instead of sprint-and-stop at each
 TASK_HOLD_S = 45.0      # a held pose is released after this long with no command
 
 # Gripper angles are UNVERIFIED: calibrate with `/joint grabber <deg> abs` in the UI
@@ -126,9 +152,96 @@ def _hold(u, vec):
     return [v * s for v in vec]
 
 
+def groove_hit(beats, pattern, n0):
+    """0..1 at beat position `beats` for a 16-slot pattern whose slot 0 is on beat n0 (and every 4 beats after): a
+    smooth bump of HIT_W beats around each slot, as tall as that slot's hit; the strongest one nearby wins."""
+    x = (beats - n0) * 4.0                  # in 16ths
+    j0 = math.floor(x)
+    best = 0.0
+    for j in range(j0 - 1, j0 + 3):
+        dt = abs(x - j) / 4.0               # beats from that slot
+        if dt < HIT_W:
+            best = max(best, pattern[j % 16] * (0.5 + 0.5 * math.cos(math.pi * dt / HIT_W)))
+    return best
+
+
 def _smooth(x):
     x = max(0.0, min(1.0, x))
     return x * x * (3 - 2 * x)
+
+
+# ---- dance mode --------------------------------------------------------------
+
+DANCE_KEEPALIVE_S = 12.0     # the app re-sends "dance on" every few seconds; silence this long = it is gone, stop
+DANCE_MUSIC_STALE_S = 3.0    # no beat from the PC's music this long: keep its tempo, on the built-in clock
+SONG_STALE_S = 10.0          # song mode: the app says where the song is every few seconds; silence this long = it stopped
+DANCE_PHRASE = 8             # beats in a phrase; the routine changes move every phrase
+DANCE_ROUTINE = ("groove", "headbang", "sway", "wiggle", "groove", "spin", "bounce", "wave")
+# While dancing (blended in with the dance itself) the soft motion limits open up, or the limiter shrinks every move
+# to a twitch: faster, harder, more in total, and the base's sway filter lets quicker swings through.
+DANCE_STEP = 6.5             # deg/frame per joint (soft: 4.0)
+DANCE_ACCEL = 1.6            # deg/frame^2 (soft: 0.7)
+DANCE_TOTAL = 20.0           # deg/frame over all joints (soft: 11.0)
+DANCE_BASE_ACCEL = 0.9       # (soft: 0.35)
+DANCE_SWAY_HZ = 4.0          # (soft: 1.7)
+# How big the moves are: the poses are the full size, for a hard song (phonk, heavy bass); a light, funky one gets
+# DANCE_SOFT of that, the built-in beat (no music) DANCE_BEAT. FEVER is always full size.
+DANCE_SOFT = 0.45
+# The song's sections, from the music's punch (kicks now vs the last 8 s) and level (loudness, the same):
+CHILL_PUNCH = 0.45           # kicks this far under the usual: an intro or a breakdown, sway gently
+CHILL_LEVEL = 0.75
+CHILL_SIZE = 0.55            # how big the chill sway is, of the song's normal size
+DROP_PUNCH = 0.75            # ... and back up past this after at least DROP_AFTER beats of chill: the drop
+DROP_AFTER = 4.0
+BUILD_ROLL = 1.0             # snare/clap hits per beat (and rising) that mean a build-up
+BUILD_BRIGHT = 0.4           # ... or this much brighter than two bars ago (a riser)
+BUILD_LOUDER = 1.25          # ... or this much louder
+FAST_ROLL = 3.0              # hits per beat: a 16th-note roll, the build's last bars: the drop is at most 4 bars off
+DROP_BEATS = 16              # headbang this long on the drop, full size, then back to the routine
+HIT_W = 0.45                 # beats: half a hit (down, then back). Under half a beat so 8th-note hits stay apart;
+                             # much shorter and the servos (DANCE_ACCEL) cannot get there and back in time
+DANCE_BEAT = 0.65
+DANCE_MOVES = ("wiggle", "spin", "headbang", "wave", "boop", "freeze", "fever", "groove", "sway", "bounce")
+
+
+def dance_pose(b, name, dip=None, snap=None):
+    """Joint offsets (deg) for beat position b (0..8 in a phrase) of one dance move. `dip` is 1 on every beat and 0
+    half-way between, so the hits land on the beat; every slower sweep is back at 0 on the phrase boundary (sin of a
+    whole number of half-turns), so phrases chain without a jump. Speeds stay inside the limiter's, so the shapes
+    survive it. Order: base, shoulder, elbow, wrist, pivot, grabber."""
+    if dip is None:                         # no music: a hit on every beat
+        dip = 0.5 + 0.5 * math.cos(TAU * b)
+    if snap is None:
+        snap = dip
+
+    def s(beats, ph=0.0):                   # half a turn every `beats` beats
+        return math.sin(math.pi * b / beats + ph)
+    # Every move works all six motors. On-beat hits (dip) stay within ~40 deg, since at 124 BPM that is about what
+    # the dance limits (DANCE_ACCEL, DANCE_STEP) let a joint go out and back in one beat; the big swings are the slow
+    # ones (2-8 beats), where there is time for them.
+    if name == "headbang":
+        return [25 * s(4), 20 * dip, -24 * dip, -42 * dip + 16, 22 * s(1), 45 * snap]
+    if name == "sway":
+        return [70 * s(4), 22 * s(2), -26 * s(2), 32 * s(2, 0.6), 50 * s(4), 28 * snap]
+    if name == "wiggle":
+        return [30 * s(2), 14 * dip, -14 * dip, 20 * s(0.5), 50 * s(1), 40 * snap]
+    if name == "spin":
+        return [85 * s(8), 16 * dip, -18 * dip, 28 * s(1), 60 * s(2), 35 * snap]
+    if name == "bounce":
+        return [22 * s(2), 28 * dip, -34 * dip, -28 * dip, 28 * s(2), 50 * snap]
+    if name == "wave":
+        up = _smooth(b / 1.0) * _smooth((DANCE_PHRASE - b) / 1.0)
+        return [35 * s(4), 32 * up, -26 * up, 30 * s(1, 1.0) * up, 60 * s(1) * up,
+                45 * (0.5 + 0.5 * math.sin(TAU * b)) * up]
+    if name == "boop":
+        return [40 * s(4), 26 * dip, -26 * dip, -32 * dip, 22 * s(1), 40 * snap]
+    if name == "freeze":                    # strike a pose and hold it
+        k = _smooth(b / 0.5) * _smooth((DANCE_PHRASE - b) / 0.5)
+        return [45 * k, 30 * k, -20 * k, 40 * k, 60 * k, 50 * k]
+    if name == "fever":
+        return [90 * s(4), 28 * dip, -30 * dip, -42 * dip + 16, 70 * s(1), 55 * snap]
+    # groove: the default bob
+    return [40 * s(2), 20 * dip, -22 * dip, 26 * s(1), 36 * s(2, 1.0), 38 * snap]
 
 
 # ---- backends --------------------------------------------------------------
@@ -174,8 +287,12 @@ class SerialBackend:
         self.arm = None
         self.queued = 0
         self.resets = 0
+        self.glitches = 0                # single lost replies from a controller that was still running
+        self._sent = 0
+        self.starved = 0                 # sends that found the arm's queue already empty: the arm had stopped and waited
         self._uptime = 0
-        self._io = threading.Lock()      # one serial request at a time (stream loop vs. report)
+        self._io = threading.RLock()     # one serial request at a time, from every thread (stream loop, agent, reconnect):
+                                         # overlapping requests ate each other's replies and crashed pyserial
         self.ok = True                   # False while the arm is unplugged / not answering and we are trying to get it back
         self.reconnected = False         # set when a lost arm came back; the Body turns torque on and clears it
         self.RETRY_S = 2.0
@@ -231,12 +348,13 @@ class SerialBackend:
     def _lost(self, e):
         """The port went away (USB pulled, a glitch, the controller rebooting): drop the handle and say so. The next sends
         try to open it again, every RETRY_S, until it answers."""
-        try:
-            if self.arm is not None:
-                self.arm.close()
-        except Exception:
-            pass
-        self.arm, self.ok, self.queued = None, False, 0
+        with self._io:
+            try:
+                if self.arm is not None:
+                    self.arm.close()
+            except Exception:
+                pass
+            self.arm, self.ok, self.queued = None, False, 0
         self._last_try = time.monotonic()
         debuglog.warn("serial %s LOST: %s: %s", self.port, type(e).__name__, e)
         raise BackendError(f"arm disconnected ({type(e).__name__}): trying to reconnect")
@@ -245,7 +363,8 @@ class SerialBackend:
         if time.monotonic() - self._last_try < self.RETRY_S:
             raise BackendError("arm disconnected: waiting to retry")
         self._last_try = time.monotonic()
-        self._connect(tries=2)                       # BackendError when it is still not there
+        with self._io:
+            self._connect(tries=2)                   # BackendError when it is still not there
         self.ok, self.reconnected = True, True
         debuglog.info("serial %s reconnected (controller uptime %s ms)", self.port, self._uptime)
 
@@ -257,6 +376,9 @@ class SerialBackend:
                 with self._io:
                     free = self.arm.stream_point(frame, ex.DT_MS)
                 self.queued = STREAM_SLOTS - free
+                if self.queued <= 1 and self._sent > BUFFER_FRAMES:
+                    self.starved += 1
+                self._sent += 1
                 return
             except ProtocolError as e:
                 if "FULL" in str(e):
@@ -264,32 +386,49 @@ class SerialBackend:
                     continue
                 raise BackendError(str(e))
             except TimeoutError_:
+                try:                                 # one lost reply (USB, noise)? if it still answers, carry on: no
+                    with self._io:                   # 1.5 s back-off, and no BackendError (that snaps the arm to centre)
+                        self.arm.ping()
+                    self.glitches += 1
+                    debuglog.warn("serial %s: one reply lost, controller still answering (glitch #%d)", self.port, self.glitches)
+                    return
+                except Exception:
+                    pass
                 self.resets += 1
-                debuglog.warn("serial %s: controller timed out (dropout #%d, uptime was %s ms)", self.port, self.resets, self._uptime)
-                self.arm.close()
+                before = self._uptime
+                debuglog.warn("serial %s: controller timed out (dropout #%d, uptime was %s ms)", self.port, self.resets, before)
+                with self._io:
+                    try:
+                        self.arm.close()
+                    except Exception:
+                        pass
+                    self.arm = None                  # other threads see "disconnected" while we wait, never a dead handle
                 time.sleep(1.5)
-                self._connect()
-                raise BackendError(
-                    f"controller dropped out and reconnected "
-                    f"(uptime {self._uptime} ms - low means it reset: check supply)")
+                with self._io:
+                    self._connect()
+                why = "it RESET (supply dip?)" if self._uptime < before else "it kept running: a lost reply, not a reset"
+                raise BackendError(f"controller dropped out and reconnected ({why})")
             except BackendError:
                 raise
             except Exception as e:                   # SerialException, PermissionError, a closed handle ...
                 self._lost(e)
 
     def stop(self):
-        if self.arm is None:
-            raise BackendError("arm disconnected")
-        self.arm.stop()
+        with self._io:
+            if self.arm is None:
+                raise BackendError("arm disconnected")
+            self.arm.stop()
 
     def torque(self, on):
-        if self.arm is None:
-            raise BackendError("arm disconnected")
-        self.arm.torque(on)
+        with self._io:
+            if self.arm is None:
+                raise BackendError("arm disconnected")
+            self.arm.torque(on)
 
     def close(self):
         try:
-            self.arm.close()
+            with self._io:
+                self.arm.close()
         except Exception:
             pass
 
@@ -388,6 +527,11 @@ class Body:
         self._home = list(CENTER)
         self.tracking = False
         self.track_gain = TRACK_GAIN
+        self._clock = time.monotonic   # dance timing (tests swap in simulated time)
+        self._dance = None             # dance mode state (dict) or None
+        self._dw = 0.0                 # dance blend weight (eased)
+        self._dsize = DANCE_BEAT       # how big the moves are now (eased toward the song's energy)
+        self._dlast = [0.0] * 6        # the last dance offsets, faded out after it stops
         self.hfov = CAMERA_HFOV
         self.vfov = CAMERA_VFOV
         self.arm_offset = (0.0, 0.0)   # arm base position in camera coords (x right, z forward, m)
@@ -408,6 +552,11 @@ class Body:
         self._last_backend_err, self._last_backend_err_t = "", 0.0
         self.T = 0.0
         self.frame = list(CENTER)
+        self._vel = [0.0] * 6                 # last step per joint, for the acceleration limit
+        self._bf = [[CENTER[0], 0.0], [CENTER[0], 0.0]]   # the base's two low-pass stages (position, speed)
+        self._hold = list(CENTER)             # creep gate: what each joint is told while its target only creeps
+        self._gmove = [False] * 6             # ... and whether it is following a real (fast enough) move
+        self._gprev = list(CENTER)
         self.fps = 0.0
         self.events: queue.SimpleQueue = queue.SimpleQueue()
         self._cmds: queue.SimpleQueue = queue.SimpleQueue()
@@ -503,7 +652,7 @@ class Body:
 
     # -- direct joint control (used by Gemini tools, tracking and the UI) -----
 
-    def move_joints(self, targets, relative=True, secs=None):
+    def move_joints(self, targets, relative=True, secs=None, manual=False):
         """Drive named joints to targets and HOLD them (overrides moods) until
         release_task(), stop(), or TASK_HOLD_S without a new command.
 
@@ -524,7 +673,7 @@ class Body:
                 deg = float(deg)
                 cur = float(self._task_tgt[j] if self._task_tgt[j] is not None else self.frame[j])
                 tgt = cur + max(-MAX_MOVE, min(MAX_MOVE, deg)) if relative else deg
-                lo, hi = TASK_LIMITS[j]
+                lo, hi = (LIMITS if manual else TASK_LIMITS)[j]   # a hand on the slider gets the full range
                 if j == 0 and self.base_max is not None:
                     hi = min(hi, self.base_max)
                 c = max(lo, min(hi, tgt))
@@ -538,7 +687,7 @@ class Body:
                 spd = max(8.0, min(MAX_TASK_SPEED, spd))
                 self._task_tgt[j] = c
                 self._task_spd[j] = spd
-                eta = max(eta, dist / spd)
+                eta = max(eta, dist / spd + 3 * TASK_FOLLOW_S)   # + the eased landing
                 out[name] = round(c, 1)
             self._task_last = self.T
         self._log("mood", "move " + ", ".join(f"{n}->{v:g}" for n, v in out.items()))
@@ -808,6 +957,8 @@ class Body:
             "queued": self.backend.queued,
             "uptime_ms": self.backend.uptime_ms,
             "resets": getattr(self.backend, "resets", 0),
+            "starved": getattr(self.backend, "starved", 0),
+            "dance": self._dance_status(),
             "arm_ok": getattr(self.backend, "ok", True),
             "T": self.T,
         }
@@ -919,6 +1070,9 @@ class Body:
             self._task_pos = [None] * 6
             self._task_w = [0.0] * 6
         self.estopped = True
+        if self._dance is not None:
+            self._dance = None
+            self.mood = "rest"
         self.idle = False
         try:
             self.backend.stop()
@@ -939,6 +1093,8 @@ class Body:
         self.estopped = False
         self.player = ex.Player(self.player.wild)
         self.frame = list(CENTER)
+        self._vel = [0.0] * 6                        # starts from standstill, not with the speed it had before the E-STOP
+        self._hold, self._gprev, self._gmove = list(CENTER), list(CENTER), [False] * 6
         self.mood = "rest"
         self._log("info", "released: torque on, at rest")
         self.sfx_play("release")
@@ -993,7 +1149,7 @@ class Body:
             self._grip_relax_at = None
         if self.tracking:
             self._track_update()
-        elif (not self.working and any(t is not None for t in self._task_tgt)
+        elif (not self.working and self.idle and any(t is not None for t in self._task_tgt)   # MANUAL holds forever
               and self.T - self._task_last > TASK_HOLD_S):
             self._task_tgt = [None] * 6
             self._log("info", "held pose timed out, back to moods")
@@ -1007,9 +1163,11 @@ class Body:
             if tgt is not None:
                 if self._task_pos[j] is None:
                     self._task_pos[j] = free                  # start from where we are
-                step = self._task_spd[j] * DT
                 pos = self._task_pos[j]
+                step = min(self._task_spd[j] * DT, abs(tgt - pos) * DT / TASK_FOLLOW_S)   # full speed far off, easing in near
                 self._task_pos[j] = pos + max(-step, min(step, tgt - pos))
+                if abs(tgt - self._task_pos[j]) < 0.05:
+                    self._task_pos[j] = tgt                   # land exactly (the creep gate holds the last fraction anyway)
                 w += (1.0 - w) * 0.2
                 if j in around:
                     self._home[j] = self._task_pos[j]         # remember where the arm was taken
@@ -1025,6 +1183,353 @@ class Body:
                 p[j] = free
         return p
 
+    def _sway_base(self, target):
+        """Two critically damped low-pass stages at BASE_SWAY_HZ on the base's mood target: slow sweeps pass,
+        fast back-and-forth wiggles (3 Hz and up) fade out almost completely instead of becoming a smaller shudder."""
+        w = TAU * (BASE_SWAY_HZ + (DANCE_SWAY_HZ - BASE_SWAY_HZ) * self._dw)
+        x = target
+        for st in self._bf:
+            st[1] += (w * w * (x - st[0]) - 2.0 * w * st[1]) * DT
+            st[0] += st[1] * DT
+            x = st[0]
+        return x
+
+    # ---- dance mode ----------------------------------------------------------
+
+    def dance(self, on, bpm=124.0, wait=False):
+        """Dance mode on (also the app's keepalive: re-send it every few seconds) or off. bpm drives the built-in
+        beat until the PC's music gives a clock (dance_clock). wait: no built-in beat, stand still until music plays."""
+        if on and self.estopped:
+            raise ValueError("e-stop active: release first")
+        if on and self.working:
+            raise ValueError("busy with a task")
+        bpm = max(60.0, min(200.0, float(bpm)))
+        wait = bool(wait)
+        self._cmds.put(lambda: self._do_dance(on, bpm, wait))
+
+    def dance_song(self, song, t0=None):
+        """Song mode: dance off a song's map (song_map.py: every beat's time, the drop, the groove) instead of
+        listening. t0 = the time.monotonic() the song's 0:00 is heard at; send it again as the app reports where it
+        is. song None = back to listening."""
+        if song is not None:
+            beats = [float(b) for b in song["beats"]]
+            if len(beats) < 8 or any(b2 <= b1 for b1, b2 in zip(beats, beats[1:])):
+                raise ValueError("a song map needs 8+ rising beat times")
+            song = dict(song, beats=beats)
+            t0 = float(t0)
+        self._cmds.put(lambda: self._do_dance_song(song, t0))
+
+    def dance_clock(self, bpm, beat_at, energy=None, kick=None, snap=None, level=None, punch=None, cues=None):
+        """The PC's music: its tempo, the time.monotonic() of one of its beats, how hard it is (0..1), and its groove:
+        where in the bar the kicks and the snares/hats hit (16 strengths, slot 0 on beat_at), and how loud this part is
+        against the last few bars (level: < 1 in a breakdown, > 1 on the drop)."""
+        bpm = float(bpm)
+        if 60.0 <= bpm <= 200.0:
+            self._cmds.put(lambda: self._do_dance_clock(bpm, float(beat_at), energy, kick, snap, level, punch, cues))
+
+    def dance_move(self, name):
+        """Play one move for a phrase (8 beats), then back to the routine."""
+        if name not in DANCE_MOVES:
+            raise ValueError("unknown dance move %r; moves: %s" % (name, ", ".join(DANCE_MOVES)))
+        self._cmds.put(lambda: self._do_dance_move(name))
+
+    def _do_dance(self, on, bpm, wait=False):
+        now = self._clock()
+        if not on:
+            if self._dance is not None:
+                self._dance = None
+                self.mood = "rest"
+                self._log("info", "dance: stopped")
+            return
+        if self.estopped or self.working:
+            return
+        d = self._dance
+        if d is None:
+            self._dance = {"bpm": bpm, "beat_at": now, "src": "wait" if wait else "beat", "until": now + DANCE_KEEPALIVE_S,
+                           "start": now, "move": None, "move_start": 0.0, "move_end": 0.0, "music_t": 0.0, "wait": wait}
+            self._mood_until = None
+            self.mood = "dance"
+            self._log("mood", "dance: on, waiting for music" if wait else "dance: on (%.0f BPM)" % bpm)
+            self.sfx_play("happy")
+            return
+        d["until"] = now + DANCE_KEEPALIVE_S
+        d["wait"] = wait
+        if d["src"] == "wait" and not wait:              # the built-in beat was switched on: dance to it
+            d["src"], d["start"] = "beat", now
+        elif d["src"] == "beat" and wait:
+            d["src"] = "wait"
+        if d["src"] in ("beat", "wait") and abs(bpm - d["bpm"]) > 0.01:
+            self._retempo(d, bpm, now)
+
+    def _do_dance_song(self, song, t0):
+        d = self._dance
+        if d is None:
+            return
+        old = d.get("song")
+        if song is None:
+            if old is not None:
+                d["song"] = None
+                d["src"] = "wait" if d.get("wait") else "beat"
+                d["section"], d["drop_at"], d["groove"] = "groove", None, None
+                self._log("info", "dance: song mode off")
+            return
+        if old is None or old.get("name") != song.get("name"):
+            d["start"] = self._clock()
+            d["move"], d["drop_at"], d["section"] = None, None, "groove"
+            k, s = song.get("kick"), song.get("snap")
+            d["groove"] = ({"kick": [max(0.0, min(1.0, float(v))) for v in k], "n0": 0,
+                            "snap": [max(0.0, min(1.0, float(v))) for v in (s if s and len(s) == 16 else k)]}
+                           if k and len(k) == 16 else None)
+            if song.get("energy") is not None:
+                d["energy"] = max(0.0, min(1.0, float(song["energy"])))
+            self._log("mood", "dance: song mode, %s (drop at %.2f s)" % (song.get("name", "?"), song["drop"]))
+        d["song"] = dict(song, t0=t0, seen=self._clock())
+        d["src"], d["music_t"] = "music", self._clock()
+
+    def _song_sync(self, d, t):
+        """Song mode, every frame: our beat count and tempo straight from the map at monotonic time t (the beat
+        between two mapped beats is linear, so a drummer's drift is followed exactly), and the song's parts."""
+        sg = d["song"]
+        bs, i_drop = sg["beats"], int(sg["drop_index"])
+        pos = t - sg["t0"]
+        i = bisect.bisect_right(bs, pos) - 1
+        i = max(0, min(len(bs) - 2, i))
+        ibi = bs[i + 1] - bs[i]
+        n = i + (pos - bs[i]) / ibi                              # the song's beat number (fractional)
+        shift = float(sg.get("drop_beat", 64)) - i_drop          # the drop lands on a phrase line of our count
+        bpm = 60.0 / ibi
+        d["bpm"] = bpm
+        d["beat_at"] = t - (n + shift) * ibi
+        d["music_t"] = self._clock()
+        k, kd = n + shift, i_drop + shift
+        if k < kd:                                               # before the drop: the build-up, drop called exactly
+            if d.get("section") != "build" or d.get("drop_at") != kd:
+                d["section"], d["drop_at"], d["build_at"] = "build", kd, k
+        elif d.get("section") == "build" and k > kd + 1.0:       # joined (or seeked) after the drop: just groove
+            d["section"], d["drop_at"] = "groove", None
+        if pos > bs[-1] + 2.0:                                   # the song is over: back to listening
+            self._do_dance_song(None, None)
+
+    @staticmethod
+    def _retempo(d, bpm, now):
+        """Change tempo without a jump: the beat count at `now` stays the same."""
+        beats = (now - d["beat_at"]) * d["bpm"] / 60.0
+        d["bpm"] = bpm
+        d["beat_at"] = now - beats * 60.0 / bpm
+
+    def _do_dance_clock(self, bpm, beat_at, energy=None, kick=None, snap=None, level=None, punch=None, cues=None):
+        d = self._dance
+        if d is None or d.get("song") is not None:               # song mode: the map is the clock, not our ears
+            return
+        now = self._clock()
+        if d["src"] == "wait":                                   # the music started: off we go, grown in from still
+            d["start"] = now
+        if d.get("section") in ("chill", "build") and d["src"] == "music":
+            # no kicks to follow: the tempo it hears drifts. Hold the grid the drums set (the song keeps it too), so
+            # the bars to the drop can be counted; only keep the music marked as playing
+            d["music_t"] = now
+            if level is not None:
+                d["level"] = max(0.3, min(1.5, float(level)))
+            if punch is not None:
+                self._sections(d, float(punch), d.get("level", 1.0), (now - d["beat_at"]) * d["bpm"] / 60.0, cues)
+            return
+        # keep counting beats where we are; just slide onto the music's grid (at most half a beat either way)
+        beats = (now - d["beat_at"]) * d["bpm"] / 60.0
+        music = (now - beat_at) * bpm / 60.0
+        frac = (music - beats) % 1.0
+        frac = frac - 1.0 if frac > 0.5 else frac
+        d["bpm"], d["src"], d["music_t"] = bpm, "music", now
+        if energy is not None:
+            d["energy"] = max(0.0, min(1.0, float(energy)))
+        d["beat_at"] = now - (beats + frac) * 60.0 / bpm
+        if kick is not None and len(kick) == 16:
+            n0 = round((beat_at - d["beat_at"]) * bpm / 60.0)       # the music's beat_at, as one of our beats
+            snap = snap if snap is not None and len(snap) == 16 else kick
+            d["groove"] = {"kick": [max(0.0, min(1.0, float(v))) for v in kick],
+                           "snap": [max(0.0, min(1.0, float(v))) for v in snap], "n0": n0}
+        if level is not None:
+            d["level"] = max(0.3, min(1.5, float(level)))
+        if punch is not None:
+            self._sections(d, float(punch), d.get("level", 1.0), (now - d["beat_at"]) * bpm / 60.0, cues)
+
+    def _sections(self, d, punch, level, beats, cues=None):
+        """The song's parts, and the drop called AHEAD of time. Research on EDM structure: drops land on phrase
+        boundaries (4, 8 or 16 bars after the breakdown starts), after a build-up that gets denser (a snare roll
+        speeding up), brighter (a riser, a filter opening) and louder, often with a short silence just before.
+          groove -> chill   the kicks drop out: the breakdown starts on the beat after the last kick
+          chill  -> build   the build-up cues show
+          build             drop predicted on the next phrase boundary (or the next bar line after the silence);
+                            the arm starts the headbang ON that beat (_dance_layer), then checks the kick came
+          chill/build -> groove  the kicks came back without being called: drop now (late, but still a drop)"""
+        bpm = d["bpm"]
+
+        def at(t):                              # a time.monotonic() as our beat count
+            return (t - d["beat_at"]) * bpm / 60.0
+        cues = cues or {}
+        lk = cues.get("last_kick")
+        if d["move"] == "drop" and beats < d["move_end"]:
+            chk = d.get("drop_check")
+            if chk is not None and beats >= chk:            # we called it: did the kick come?
+                d["drop_check"] = None
+                if punch > 0.6 or (lk is not None and at(lk) >= d["move_start"] - 0.25):
+                    self._log("mood", "dance: called the drop on the beat")
+                else:
+                    d["move"], d["section"], d["drop_at"] = None, "build", None
+                    d["build_at"] = beats
+                    self._log("info", "dance: false alarm, the drop is later")
+            return
+        sec = d.get("section") or "groove"
+        if sec == "groove":
+            if punch < CHILL_PUNCH or level < CHILL_LEVEL:
+                first = math.floor(at(lk) + 0.25) + 1 if lk is not None else math.floor(beats)
+                d.update(section="chill", chill_at=beats, break_start=min(first, math.floor(beats) + 1), drop_at=None)
+            return
+        if punch > DROP_PUNCH and level >= CHILL_LEVEL:     # the kicks are back and we did not call it
+            d["section"], d["drop_at"] = "groove", None
+            if beats - d["chill_at"] >= DROP_AFTER:
+                st = math.floor(beats + 0.5)
+                d["move"], d["move_start"], d["move_end"] = "drop", st, st + DROP_BEATS
+                d["drop_check"] = None
+                self._log("mood", "dance: the beat DROPPED (did not see it coming)")
+            return
+        roll, before = cues.get("roll", 0.0), cues.get("roll_before", 0.0)
+        building = ((roll >= BUILD_ROLL and roll >= before + 0.5) or cues.get("bright", 0.0) > BUILD_BRIGHT
+                    or cues.get("louder", 1.0) > BUILD_LOUDER)
+        if sec == "chill" and building and beats - d["chill_at"] >= 1.0:
+            d["section"], d["build_at"] = "build", beats
+            self._log("info", "dance: build-up, the drop is coming")
+        if d.get("section") != "build":
+            return
+        b0 = d["break_start"]
+        ga = cues.get("gap_at")
+        if ga is not None and at(ga) > b0 + 2 and beats - at(ga) < 2.0:
+            p = b0 + 4 * math.ceil((at(ga) - b0 + 0.05) / 4)            # the silence: the drop is on the next bar line
+        else:
+            step = 16 if roll >= FAST_ROLL else 32                       # a 16th-note roll: the last bars of a build
+            p = b0 + step * math.ceil((beats + 0.5 - b0) / step)
+        old = d.get("drop_at")
+        if old is not None and 0.0 < old - beats <= 4.0 and p > old:
+            p = old                                                      # the last bar: locked in, never pushed back
+        d["drop_at"] = p
+
+    def _do_dance_move(self, name):
+        d = self._dance
+        if d is None:
+            return
+        beats = (self._clock() - d["beat_at"]) * d["bpm"] / 60.0
+        start = math.floor(beats + 0.5)          # on the nearest beat, so the move's own sweeps line up with it
+        d["move"], d["move_start"], d["move_end"] = name, start, start + DANCE_PHRASE
+
+    def _dance_status(self):
+        d = self._dance
+        if d is None:
+            return {"on": False}
+        beats = (self._clock() - d["beat_at"]) * d["bpm"] / 60.0
+        move = d["move"] if d["move"] and beats < d["move_end"] else None
+        return {"on": True, "bpm": round(d["bpm"], 2), "src": d["src"], "beats": round(beats, 3), "move": move,
+                "energy": round(d["energy"], 2) if d.get("energy") is not None else None,
+                "section": d.get("section") or "groove",
+                "drop_in": round(d["drop_at"] - beats, 2) if d.get("drop_at") is not None and d.get("section") == "build"
+                else None,
+                "song": d["song"].get("name") if d.get("song") is not None else None}
+
+    def _dance_layer(self, p):
+        """Blend the dance over whatever the moods are doing (eased in and out)."""
+        d = self._dance
+        now = self._clock()
+        if d is not None:
+            if now > d["until"]:
+                self._dance = d = None
+                self.mood = "rest"
+                self._log("warn", "dance: no word from the app, stopped")
+            elif d.get("song") is not None and now - d["song"]["seen"] > SONG_STALE_S:
+                self._do_dance_song(None, None)         # the app stopped saying where the song is
+            elif d["src"] == "music" and d.get("song") is None and now - d["music_t"] > DANCE_MUSIC_STALE_S:
+                # the music went quiet: stand still and wait for more, or (built-in beat on) same tempo, own clock
+                d["src"] = "wait" if d.get("wait") else "beat"
+        self._dw += ((1.0 if d is not None else 0.0) - self._dw) * 0.06
+        if self._dw < 1e-3 and d is None:
+            self._dw = 0.0
+            return p
+        if d is not None:
+            lead = getattr(self.backend, "queued", 0) * DT        # this frame plays after the ones already queued
+            if d.get("song") is not None:
+                self._song_sync(d, now + lead)
+        if d is not None and d["src"] == "wait":                   # no music yet: stand ready, perfectly still
+            self._dlast = [o * 0.9 for o in self._dlast]
+            d = None
+            target = [c + o for c, o in zip(CENTER, self._dlast)]
+            return [v * (1.0 - self._dw) + t * self._dw for v, t in zip(p, target)]
+        if d is not None:
+            lead = getattr(self.backend, "queued", 0) * DT
+            beats = (now + lead - d["beat_at"]) * d["bpm"] / 60.0
+            music = d["src"] == "music"
+            pa = d.get("drop_at")
+            if pa is not None and beats >= pa and d.get("section") == "build":   # the called drop: start ON its beat
+                d["move"], d["move_start"], d["move_end"] = "drop", pa, pa + DROP_BEATS
+                d["section"], d["drop_at"], d["drop_check"] = "groove", None, pa + 1.5
+                self._log("mood", "dance: DROP (called it)")
+            if d["move"] and beats < d["move_end"]:
+                name, local = d["move"], (beats - d["move_start"]) % DANCE_PHRASE
+            else:
+                d["move"] = None
+                if music and d.get("section") == "chill":
+                    name = "sway"
+                elif music and d.get("section") == "build":
+                    name = "build"
+                else:
+                    name = DANCE_ROUTINE[int(beats // DANCE_PHRASE) % len(DANCE_ROUTINE)]
+                local = beats % DANCE_PHRASE
+            intro = _smooth((now - d["start"]) * d["bpm"] / 60.0 / 2.0)      # grows in over two beats
+            e = d.get("energy")
+            want = 1.0 if name in ("fever", "drop") else (DANCE_BEAT if e is None or not music
+                                                else DANCE_SOFT + (1.0 - DANCE_SOFT) * e)
+            if music and name not in ("fever", "drop"):                      # breakdown: smaller; the drop: bigger
+                want = min(1.0, want * max(0.5, min(1.3, d.get("level", 1.0))))
+                if d.get("section") in ("chill", "build"):
+                    want *= CHILL_SIZE
+            self._dsize += (want - self._dsize) * 0.03                       # eases over ~1 s: no lurch when it changes
+            g = d.get("groove") if music else None
+            if g is not None and name not in ("fever", "drop"):                            # hit on the song's own kicks and snares
+                dip, snap = groove_hit(beats, g["kick"], g["n0"]), groove_hit(beats, g["snap"], g["n0"])
+            else:                                                            # on every beat (no music, or FEVER)
+                dip = snap = 0.5 + 0.5 * math.cos(TAU * beats)
+            if name == "drop":                                               # the drop: a big headbang, every beat
+                self._dsize = max(self._dsize, 0.9)                          # no ease-in: it has to hit NOW
+                pose = dance_pose(local, "headbang", dip, snap)
+            elif name == "build":                                            # rising tension, then a wind-up
+                pa = d.get("drop_at")
+                b0 = d.get("build_at", beats)
+                u = _smooth((beats - b0) / max(4.0, (pa - b0) if pa is not None else 16.0))
+                crouch = _smooth(beats - (pa - 1.0)) if pa is not None else 0.0   # the beat before: wind up
+                pose = [20 * math.sin(math.pi * beats / 4) * (1 - u),
+                        -16 * u + 22 * crouch, 16 * u - 18 * crouch, 34 * u - 50 * crouch,
+                        (10 + 30 * u) * (2 * snap - 1) * (1 - crouch), 25 + 25 * snap * u]
+            else:
+                pose = dance_pose(local, name, dip, snap)
+            self._dlast = [o * intro * self._dsize for o in pose]
+        target = [c + o for c, o in zip(CENTER, self._dlast)]
+        return [v * (1.0 - self._dw) + t * self._dw for v, t in zip(p, target)]
+
+    def _gate(self, p):
+        """Hold a joint perfectly still while its target creeps slower than a servo can follow (CREEP_DEG a frame),
+        and send it on in one real glide once the target is GATE_DEG away. Every tiny new target made a servo under
+        load re-engage: the load-dependent vibration (MANUAL, holding still, had none). Fast moves pass untouched.
+        The gripper is left alone: it carries nothing."""
+        out = list(p)
+        for j in range(5):
+            fast = abs(p[j] - self._gprev[j]) >= CREEP_DEG
+            if self._gmove[j] and not fast:
+                self._gmove[j] = False            # the move slowed to a creep: hold here
+            elif not self._gmove[j] and (fast or abs(p[j] - self._hold[j]) >= GATE_DEG):
+                self._gmove[j] = fast             # a real move starts, or a creep has built up a step worth taking
+                self._hold[j] = p[j]
+            if self._gmove[j]:
+                self._hold[j] = p[j]
+            out[j] = self._hold[j]
+        self._gprev = list(p)
+        return out
+
     def _compose(self):
         if self._mood_until is not None and self.T >= self._mood_until:
             self._end_mood()
@@ -1038,10 +1543,15 @@ class Body:
 
         # alive layer fades back while a big mood is playing
         a_target = 1.0 if self.mood in ("rest", *PASSIVE) else 0.25
+        if not self.idle:
+            a_target = 0.0                     # MANUAL: no breathing creep, the arm holds dead still where it was put
         self._aw += (a_target - self._aw) * 0.05
+        if self._aw < 1e-3 and a_target == 0.0:
+            self._aw = 0.0                     # the fade ends exactly at zero, not in endless sub-0.001 deg nudges
         al = self.alive.offset(self.T)
         if not self.working:
             p = [v + o * self._aw for v, o in zip(p, al)]
+        p = self._dance_layer(p)
         if self.still:
             p = list(CENTER)
 
@@ -1063,6 +1573,8 @@ class Body:
             p[3] += self._lw * 5.0
             p[0] += self._lw * -4.0
 
+        if not self.idle and not self.working and self._task_tgt[5] is None and self._dw < 0.01:
+            p[5] = CENTER[5]                   # MANUAL: no mood or talking flap opens the gripper; asked-for gestures still play
         if self._gestures:
             keep = []
             for t0, dur, fn in self._gestures:
@@ -1073,17 +1585,35 @@ class Body:
                     keep.append((t0, dur, fn))
             self._gestures = keep
 
+        p[0] = self._sway_base(p[0])          # moods only: tasks and tracking below keep their full speed
         with self._tlock:
             p = self._apply_task(p)
+        p = self._gate(p)
 
-        # safety: joint limits, then per-frame speed guard
-        out = []
+        # safety: joint limits, then per-frame speed guard (opened up while dancing, see DANCE_STEP)
+        k = self._dw if not _FULL else 0.0
+        max_step = MAX_STEP + (DANCE_STEP - MAX_STEP) * k
+        step_acc = STEP_ACCEL + (DANCE_ACCEL - STEP_ACCEL) * k
+        base_acc = BASE_ACCEL + (DANCE_BASE_ACCEL - BASE_ACCEL) * k
+        total = TOTAL_STEP + (DANCE_TOTAL - TOTAL_STEP) * k
+        steps = []
         for i, v in enumerate(p):
             lo, hi = LIMITS[i]
-            v = max(lo, min(hi, v))
-            prev = self.frame[i]
-            out.append(prev + max(-MAX_STEP, min(MAX_STEP, v - prev)))
-        return out
+            want = max(lo, min(hi, v)) - self.frame[i]
+            lim = max_step
+            acc = base_acc if i == 0 else step_acc
+            if STEP_ACCEL > 0.0:
+                lim = min(lim, math.sqrt(2.0 * acc * abs(want)))   # the speed it can still brake from in time
+            steps.append(max(-lim, min(lim, want)))
+        if TOTAL_STEP > 0.0:                         # peak-current cap on the WANTED speeds (scaling after the accel cap
+            tot = sum(abs(d) for d in steps)         # below is what jolted every joint each frame it switched on/off)
+            if tot > total:
+                steps = [d * total / tot for d in steps]
+        if STEP_ACCEL > 0.0:                         # last and with no exceptions: speed never jumps by more than this
+            accs = [base_acc] + [step_acc] * 5
+            steps = [max(u - a, min(u + a, d)) for d, u, a in zip(steps, self._vel, accs)]
+        self._vel = steps
+        return [self.frame[i] + steps[i] for i in range(6)]
 
     def _loop(self):
         # pre-roll: fill the STM32 queue a little so jitter never starves it
@@ -1126,6 +1656,8 @@ class Body:
                     self._log("error", msg)            # once, not fifty times a second
                 self.player.reset_to_center()
                 frame = list(CENTER)
+                self._vel = [0.0] * 6
+                self._hold, self._gprev, self._gmove = list(CENTER), list(CENTER), [False] * 6
                 next_t = time.perf_counter()
                 if not getattr(self.backend, "ok", True):
                     time.sleep(0.1)
@@ -1143,10 +1675,8 @@ class Body:
                 self.fps = n / (now - last_fps_t)
                 n, last_fps_t = 0, now
 
-            # hold cadence, but run BUFFER_FRAMES ahead on real hardware
-            next_t += DT
-            if self.backend.queued < BUFFER_FRAMES and self.backend.is_real:
-                continue                      # top up the queue without waiting
+            # hold cadence; on real hardware steer the arm's queue to BUFFER_FRAMES ahead
+            next_t = pace(next_t, self.backend.queued, self.backend.is_real)
             while True:
                 delay = next_t - time.perf_counter()
                 if delay <= 0:

@@ -9,9 +9,12 @@ import threading
 import time
 from pathlib import Path
 
-from ..memory import FILES, MAX_ENTRY, MemoryStore, Rejected
+from ..memory import ENTRY_MAX, FILES, MAX_ENTRY, MemoryStore, Rejected
 
 MAX_PENDING = 20
+# What a proposal is ABOUT decides the file, so the model cannot file a person under him by mistake.
+ABOUT = {"him": "user", "project": "user", "place": "user", "person": "people", "pet": "people", "cyph": "memory"}
+DEFAULT_ABOUT = {"user": "him", "people": "person", "memory": "cyph"}
 
 
 class Proposals:
@@ -35,20 +38,33 @@ class Proposals:
     def list(self) -> list[dict]:
         return self._read()
 
-    def add(self, file: str, text: str, why: str = "") -> dict:
-        """Raises Rejected for a file that does not exist, or text the memory would refuse anyway (too long, a secret...)."""
-        if file not in FILES:
+    def add(self, file: str = "", text: str = "", why: str = "", about: str = "", who: str = "") -> dict:
+        """`about` (him, person, pet, project, place or cyph) picks the file; an old-style call with only `file` still works.
+        `who` is the person's or pet's name. Raises Rejected for an unknown subject, or text the memory would refuse anyway
+        (too long, a secret...)."""
+        about = str(about or "").strip().lower()
+        if about:
+            if about not in ABOUT:
+                raise Rejected(f"unknown subject {about!r}: use one of {', '.join(ABOUT)}")
+            file = ABOUT[about]
+        elif file in FILES:
+            about = DEFAULT_ABOUT[file]
+        else:
             raise Rejected(f"unknown file {file!r}")
         clean = MemoryStore.clean(text)
         if len(clean) > MAX_ENTRY:
             raise Rejected("too long")
+        who = " ".join(str(who or "").split())[:60]
+        if not who and file == "people" and ":" in clean[:41]:
+            who = clean.split(":", 1)[0].strip()              # "Adam: ..." names its person
         with self.lock:
             items = self._read()
             if any(p["file"] == file and p["text"].lower() == clean.lower() for p in items):
                 raise Rejected("already waiting")
             if len(items) >= MAX_PENDING:
                 raise Rejected("too many are waiting for an answer")
-            item = {"id": secrets.token_hex(4), "file": file, "text": clean, "why": " ".join(str(why or "").split())[:200], "t": time.time()}
+            item = {"id": secrets.token_hex(4), "file": file, "about": about, "who": who, "text": clean,
+                    "why": " ".join(str(why or "").split())[:200], "t": time.time()}
             self._write(items + [item])
         return item
 
@@ -59,3 +75,19 @@ class Proposals:
             if hit:
                 self._write([p for p in items if p["id"] != pid])
             return hit
+
+
+def accept(store: MemoryStore, item: dict, source: str) -> dict:
+    """Put an accepted proposal into memory. A person who already has a card ("Adam: ...") gets the new detail added to
+    that card instead of a loose second line, as long as the card stays under the card limit (ENTRY_MAX)."""
+    file, text, who = item["file"], item["text"], (item.get("who") or "").strip()
+    if file == "people" and who:
+        lead = f"{who}:"
+        body = text[len(lead):].strip() if text.lower().startswith(lead.lower()) else text
+        card = next((e for e in store.entries("people") if e.lower().startswith(lead.lower())), None)
+        if card:
+            merged = card.rstrip(" .") + ". " + body[:1].upper() + body[1:]
+            if len(merged) <= ENTRY_MAX["people"]:
+                return store.apply([{"file": "people", "action": "replace", "match": card, "text": merged}], source)
+        text = f"{lead} {body}"
+    return store.apply([{"file": file, "action": "add", "text": text}], source)

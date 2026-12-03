@@ -13,6 +13,7 @@ import base64
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -57,7 +58,8 @@ class SharedChat:
         return 0.0
 
     def append(self, role: str, text: str, src: str = ""):
-        text = " ".join((text or "").split())
+        # whitespace is tidied per line: the paragraph breaks of a long answer must survive (the apps redraw from this copy)
+        text = re.sub(r"\n{3,}", "\n\n", "\n".join(" ".join(ln.split()) for ln in (text or "").splitlines())).strip()
         if not text:
             return
         with self.lock:
@@ -70,10 +72,15 @@ class SharedChat:
 
 
 class BridgeServer:
-    """ask(text) -> reply runs on a worker thread of this server (it may take many seconds)."""
+    """ask(text) -> reply runs on a worker thread of this server (it may take many seconds).
 
-    def __init__(self, ask, info_path=None, log=lambda *_: None, timeout: float = 120.0):
-        self.ask, self.log, self.timeout = ask, log, timeout
+    llm_url() -> the base URL of this PC's local model server (or None). When given, the 24/7 server can use that model
+    for its own chats: POST /llm streams one chat completion through, GET /llm/health says whether the model is up. The
+    same token and the same loopback-only socket protect it; only the one OpenAI chat route is forwarded."""
+
+    def __init__(self, ask, info_path=None, log=lambda *_: None, timeout: float = 120.0, llm_url=None, session=True):
+        self.ask, self.log, self.timeout, self.llm_url = ask, log, timeout, llm_url
+        self.session = session          # False: only the model is offered (no live voice session, arm or camera behind /say)
         self.info_path = Path(info_path) if info_path else INFO
         self.token = secrets.token_urlsafe(24)
         self.httpd = None
@@ -100,11 +107,47 @@ class BridgeServer:
             def do_GET(self):
                 if not self._authed():
                     return self._send(401, {"error": "unauthorized"})
-                self._send(200, {"ok": True}) if self.path == "/ping" else self._send(404, {"error": "no"})
+                if self.path == "/llm/health":
+                    return self._send(200, {"ok": True}) if outer.llm_ready() else self._send(503, {"error": "model not running"})
+                self._send(200, {"ok": True, "session": outer.session}) if self.path == "/ping" else self._send(404, {"error": "no"})
+
+            def _llm(self):
+                """Forward one chat completion to the local model and stream its answer straight back."""
+                import httpx
+                base = outer.llm_url() if outer.llm_url else None
+                if not base:
+                    return self._send(503, {"error": "no local model"})
+                try:
+                    n = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < n <= MAX_BODY:
+                        return self._send(413, {"error": "bad size"})
+                    body = json.loads(self.rfile.read(n))
+                    if not isinstance(body, dict):
+                        raise ValueError
+                except (ValueError, TypeError):
+                    return self._send(400, {"error": "bad request"})
+                try:
+                    with httpx.stream("POST", base + "/v1/chat/completions", json=body,
+                                      timeout=httpx.Timeout(None, connect=3.0)) as r:
+                        if r.status_code != 200:
+                            return self._send(502, {"error": f"model HTTP {r.status_code}"})
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.end_headers()                        # no length: the connection closing ends the stream
+                        for chunk in r.iter_raw():
+                            self.wfile.write(chunk)
+                            self.wfile.flush()
+                except (httpx.HTTPError, OSError):
+                    try:
+                        self._send(503, {"error": "model unreachable"})
+                    except OSError:
+                        pass
 
             def do_POST(self):
                 if not self._authed():
                     return self._send(401, {"error": "unauthorized"})
+                if self.path == "/llm":
+                    return self._llm()
                 if self.path != "/say":
                     return self._send(404, {"error": "no"})
                 try:
@@ -133,6 +176,16 @@ class BridgeServer:
         threading.Thread(target=self.httpd.serve_forever, name="cyph-bridge", daemon=True).start()
         self.log("info", f"phone bridge: listening on 127.0.0.1:{port} (Telegram messages reach this session)")
         return port
+
+    def llm_ready(self) -> bool:
+        base = self.llm_url() if self.llm_url else None
+        if not base:
+            return False
+        import httpx
+        try:
+            return httpx.get(base + "/health", timeout=1.5).status_code == 200
+        except Exception:
+            return False
 
     def stop(self):
         if self.httpd:
@@ -165,7 +218,8 @@ def desktop_alive(info_path=None) -> bool:
     if not info:
         return False
     try:
-        return _call(info, "GET", "/ping", 1.5).status_code == 200
+        r = _call(info, "GET", "/ping", 1.5)
+        return r.status_code == 200 and r.json().get("session", True) is not False
     except Exception:
         return False
 

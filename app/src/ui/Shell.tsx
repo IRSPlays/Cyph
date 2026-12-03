@@ -1,19 +1,54 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { parseMood } from "../lib/chat";
-import { useArm } from "../lib/armStore";
+import { armCommand, useArm } from "../lib/armStore";
+import { useBrain } from "../lib/brain";
 import { onServerMessage, useChatState } from "../lib/chatStore";
+import { usePaced } from "../lib/pace";
 import { isMuted, usePrefs } from "../lib/prefs";
 import { PAGES, SOON, type PageKey } from "../lib/route";
 import { useSync } from "../lib/sync";
-import { TALK_KEY, useVoice, voice } from "../lib/voiceStore";
+import { TALK_KEY, useVoice } from "../lib/voiceStore";
 import { toast, useToast } from "../lib/toast";
 import type { ClientEvent } from "../lib/types";
 import { CyphCanvas } from "./CyphCanvas";
+
+/** The stop that is always on screen while an arm is there: the Arm page's own button scrolls out of small windows.
+ *  Ctrl+Shift+E stops from the keyboard on any page. The keyboard only ever stops; releasing is a deliberate click. */
+function EStop() {
+  const arm = useArm();
+  const [pending, setPending] = useState(false);
+  const on = arm.present;
+  const stopped = !!arm.state.estop;
+  const go = async (want: boolean) => {
+    setPending(true);
+    const err = await armCommand({ cmd: "estop", on: want });
+    setPending(false);
+    if (err) toast(err);
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "e" && on && !stopped) {
+        e.preventDefault();
+        void go(true);
+      }
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  });
+  if (!on) return null;
+  return (
+    <button className={"bar-estop" + (stopped ? " rel" : "")} disabled={pending} onClick={() => void go(!stopped)}
+      title={stopped ? "The arm is stopped. Click to release it." : "Stop the arm at once (Ctrl+Shift+E)"}>
+      {stopped ? "■ STOPPED · RELEASE" : "■ E-STOP"}
+    </button>
+  );
+}
 
 export function Bar({ page }: { page: PageKey }) {
   const sync = useSync();
   const arm = useArm();
   const vc = useVoice();
+  const brain = useBrain();
   return (
     <div className="bar">
       <div className="logo">CYPH<em>/</em>{page.toUpperCase()}</div>
@@ -25,27 +60,26 @@ export function Bar({ page }: { page: PageKey }) {
         ))}
       </div>
       <div className="leds">
+        <EStop />
         <div><i className={sync.connected ? "" : "x"} />SERVER <b>{sync.connected ? "SYNCED" : "OFFLINE"}</b></div>
+        <div title={brain.title}><i className={brain.tone} />BRAIN <b>{brain.label}</b></div>
         <div><i className={arm.present ? (arm.state.estop || arm.state.arm_ok === false ? "o" : "") : "x"} />ARM <b>{arm.present ? (arm.state.estop ? "E-STOP" : arm.state.arm_ok === false ? "RECONNECTING" : "LIVE") : "OFFLINE"}</b></div>
-        <div style={{ cursor: vc.available ? "pointer" : "default" }} role="button" aria-label="turn the microphone on or off" tabIndex={0}
-          title={vc.available ? `Click to turn the microphone ${vc.v.on ? "off" : "on"}. Hold ${TALK_KEY} to talk.` : "Voice is not running on your PC"}
-          onClick={() => vc.available && void voice.on(!vc.v.on)} onKeyDown={(e) => e.key === "Enter" && vc.available && void voice.on(!vc.v.on)}>
+        <div title={vc.available ? `${vc.engine} The microphone is closed until you press Talk (or hold ${TALK_KEY}).` : vc.engine}>
           <i className={vc.tone} />VOICE <b>{vc.label}</b></div>
       </div>
     </div>
   );
 }
 
-/** The small Cyph in the bottom-right of every page except Home. That corner is his: pages reserve the space, and his
- *  latest line pops out to his left. */
 export function Buddy() {
   const chat = useChatState();
   const prefs = usePrefs();
   const muted = isMuted(prefs);
   // Only a reply to the latest thing said counts; an older one must not pop up again after a history reload.
-  const lastUser = chat.messages.findLastIndex((m) => m.role === "user");
-  const lastCyph = chat.messages.findLastIndex((m) => m.role === "cyph");
-  const last = lastCyph > lastUser ? chat.messages[lastCyph] : undefined;
+  const msgs = usePaced(chat.messages);
+  const lastUser = msgs.findLastIndex((m) => m.role === "user");
+  const lastCyph = msgs.findLastIndex((m) => m.role === "cyph");
+  const last = lastCyph > lastUser ? msgs[lastCyph] : undefined;
   const streaming = !!last?.streaming;
   const [shown, setShown] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

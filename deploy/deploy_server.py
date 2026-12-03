@@ -32,6 +32,9 @@ if not CFG:
     raise SystemExit("no data/server.json (host, user, key)")
 REMOTE = CFG.get("remote", "~/cyph-server")
 SECRETS = ("GEMINI_API_KEY", "TELEGRAM_BOT_TOKEN")
+OPTIONAL_SECRETS = ("CARTESIA_API_KEY", "CYPH_VERTEX_API_KEY", "CYPH_VERTEX_PROJECT", "CYPH_VERTEX_REGION", "CYPH_STUDY_MODEL", "CYPH_CHAT_MODEL", "ANTHROPIC_API_KEY",
+                    "CYPH_MEMORY_RETRIEVAL", "CYPH_EMBED",
+                    "OPENROUTER_KEY", "OPENROUTER_API_KEY", "CYPH_OR_CHAT_MODELS", "CYPH_OR_LIGHT_MODELS")      # CARTESIA: the phone voice (501 without it). The rest: Claude on Vertex for Study (Gemini without them)
 UNIT = """[Unit]
 Description=Cyph - Telegram service (24/7)
 After=network-online.target
@@ -77,19 +80,23 @@ def code():
     env = {}
     for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
         k, _, v = line.partition("=")
-        if k.strip() in SECRETS and v.strip():
+        if k.strip() in SECRETS + OPTIONAL_SECRETS and v.strip():
             env[k.strip()] = v.strip()
     missing = [k for k in SECRETS if k not in env]
     if missing:
         raise SystemExit("missing in cyph/.env: " + ", ".join(missing))
-    body = "".join(f"{k}={env[k]}\n" for k in SECRETS).encode()
+    body = "".join(f"{k}={env[k]}\n" for k in SECRETS + OPTIONAL_SECRETS if k in env).encode()
     ssh(f"umask 077 && cat > {REMOTE}/app/.env && chmod 600 {REMOTE}/app/.env", body)
-    print(f"uploaded {len(files)} modules and the 2 secrets (not shown)")
+    sa = ROOT / "vertex-sa.json"                       # Claude on Vertex needs a service account (an API key is refused)
+    if sa.exists():
+        ssh(f"umask 077 && cat > {REMOTE}/app/vertex-sa.json && chmod 600 {REMOTE}/app/vertex-sa.json", sa.read_bytes())
+        print("uploaded vertex-sa.json (not shown)")
+    print(f"uploaded {len(files)} modules and {len(body.splitlines())} secrets (not shown)")
 
 
 def venv():
     out = ssh(f"cd {REMOTE} && (test -x venv/bin/python || python3 -m venv venv) && "
-              f"venv/bin/pip install --quiet --disable-pip-version-check httpx google-genai pillow fastapi uvicorn cryptography && echo installed",
+              f"venv/bin/pip install --quiet --disable-pip-version-check httpx google-genai 'anthropic[vertex]' pillow fastapi uvicorn cryptography && echo installed",
               timeout=900)
     print(out.strip()[-600:])
 

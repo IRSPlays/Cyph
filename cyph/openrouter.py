@@ -1,0 +1,256 @@
+"""OpenRouter's free models in place of Gemini for chat and the background jobs (memory, summary, planner, Study).
+
+OpenRouter speaks the OpenAI chat format, which is what Cyph's messages already are, so nothing is converted except
+PDF parts. The free models have platform limits (checked 2026-12-02, openrouter.ai/docs/api/reference/limits):
+20 requests a minute, and 50 a day for an account that never bought credits, 1000 a day once it bought 10 credits.
+The daily count is shared by ALL free models, so trying another free model never gets round it; it only helps when
+one provider is busy. When the day's requests are used up Cyph says so instead of answering with nothing.
+
+The key is OPENROUTER_API_KEY (environment or cyph/.env). It is never logged."""
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timezone
+
+from .keys import env_get
+
+URL = "https://openrouter.ai/api/v1"
+# Vision + tools first; Gemma 4 31B (also vision + tools) when NVIDIA's endpoint is busy or down.
+CHAT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"]
+LIGHT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free"]
+ASK_TIMEOUT_S = 90.0
+OUT_OF_REQUESTS = ("[sad] I have used up today's free thinking on OpenRouter, so I cannot answer until it resets "
+                   "(8 am Singapore time). Nothing is lost: ask me again then.")
+BLOCKED = ("[confused] The model's filter refused that message, so I have no answer. It is usually a false alarm "
+           "on the wording: say it a different way and I will reply.")
+
+
+SHORT_NAMES = {"nvidia/nemotron-3.5-super-vl": "Nemotron 3.5 VL", "google/gemma-4-31b-it": "Gemma 4 31B",
+               "google/gemma-4-26b-a4b-it": "Gemma 4 26B"}
+
+
+def short_name(model_id: str) -> str:
+    """"nvidia/nemotron-3.5-super-vl:free" -> "Nemotron 3.5 VL", for the status lights. Unknown ids keep their own name."""
+    base = (model_id or "").split(":")[0]
+    if base in SHORT_NAMES:
+        return SHORT_NAMES[base]
+    return base.split("/")[-1].replace("-", " ").title() if base else ""
+
+
+def load_key() -> str:
+    return env_get("OPENROUTER_API_KEY") or env_get("OPENROUTER_KEY")
+
+
+def models_from_env(name: str, default: list[str]) -> list[str]:
+    """CYPH_OR_CHAT_MODELS / CYPH_OR_LIGHT_MODELS: a comma-separated list overrides the defaults."""
+    raw = env_get(name)
+    return [m.strip() for m in raw.split(",") if m.strip()] if raw else list(default)
+
+
+class OutOfRequests(RuntimeError):
+    """A 429 from OpenRouter: the free per-minute or per-day limit."""
+
+
+class _Limit:
+    """Remembers a daily-limit 429 until OpenRouter's reset (00:00 UTC), so Cyph does not hammer it all day."""
+
+    def __init__(self):
+        self.until, self.daily = 0.0, False
+
+    def hit(self, reset_ms: str | None, daily: bool):
+        self.daily = daily
+        if reset_ms and reset_ms.isdigit():
+            self.until = int(reset_ms) / 1000.0
+        elif daily:
+            now = datetime.now(timezone.utc)
+            self.until = datetime(now.year, now.month, now.day, tzinfo=timezone.utc).timestamp() + 86400
+        else:
+            self.until = time.time() + 30
+
+    def blocked(self) -> bool:
+        return time.time() < self.until
+
+
+LIMIT = _Limit()                     # one per process: every client shares the account's limit
+
+
+def to_openrouter(messages: list[dict]) -> list[dict]:
+    """Cyph's messages are OpenAI-style already; only its PDF parts ({"type": "file", "mime", "data"}) change shape."""
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, list):
+            parts = []
+            for p in c:
+                if p.get("type") == "file" and "data" in p:
+                    parts.append({"type": "file", "file": {"filename": p.get("name") or "file.pdf",
+                                  "file_data": f"data:{p.get('mime', 'application/pdf')};base64,{p['data']}"}})
+                else:
+                    parts.append(p)
+            m = dict(m, content=parts)
+        out.append(m)
+    return out
+
+
+def _headers(key: str) -> dict:
+    return {"Authorization": "Bearer " + key, "Content-Type": "application/json", "X-Title": "Cyph"}
+
+
+def _raise_for(r, body_text: str = ""):
+    if r.status_code == 429:
+        daily = "per-day" in body_text or "per day" in body_text or "free-models-per-day" in body_text
+        LIMIT.hit(r.headers.get("X-RateLimit-Reset"), daily)
+        raise OutOfRequests(f"openrouter 429 ({'daily' if daily else 'per-minute'} limit)")
+    if r.status_code != 200:
+        raise RuntimeError(f"openrouter HTTP {r.status_code}")
+
+
+class OpenRouterClient:
+    """Streams like router.GeminiClient: yields ("text", str) pieces and finally ("tools", [calls])."""
+
+    def __init__(self, models: list[str] | None = None, max_tokens: int = 2500, key: str | None = None,
+                 reasoning: bool = False, transport=None):
+        self.models = models or models_from_env("CYPH_OR_CHAT_MODELS", CHAT_MODELS)
+        self.model = self.models[0]
+        self.max_tokens, self._key, self.reasoning = max_tokens, key, reasoning
+        self.transport = transport                 # tests pass an httpx.MockTransport
+        self.sigs: dict = {}                       # unused; GeminiClient callers read it
+        self.last_blocked = ""
+        self.last_model = ""
+
+    def key(self) -> str:
+        return self._key or load_key()
+
+    def available(self) -> bool:
+        return bool(self.key()) and not (LIMIT.blocked() and LIMIT.daily)
+
+    def body(self, messages, tools, stream: bool = True) -> dict:
+        b = {"model": self.models[0], "messages": to_openrouter(messages), "stream": stream,
+             "max_tokens": self.max_tokens}
+        if len(self.models) > 1:
+            b["models"] = self.models              # OpenRouter's own fallback: the next model if the first fails
+        if tools:
+            b["tools"] = tools
+        if not self.reasoning:                     # Nemotron thinks by default: seconds Cyph's chat does not need
+            b["reasoning"] = {"enabled": False}
+        return b
+
+    async def stream(self, messages, tools):
+        import httpx
+        key = self.key()
+        if not key:
+            raise RuntimeError("no OPENROUTER_API_KEY (environment or cyph/.env)")
+        if LIMIT.blocked() and LIMIT.daily:
+            yield "text", OUT_OF_REQUESTS
+            yield "tools", []
+            return
+        calls: dict[int, dict] = {}
+        said, finish = False, ""
+        kw = {"transport": self.transport} if self.transport else {}
+        async with httpx.AsyncClient(timeout=httpx.Timeout(ASK_TIMEOUT_S, connect=8.0), **kw) as cl:
+            async with cl.stream("POST", URL + "/chat/completions", json=self.body(messages, tools),
+                                 headers=_headers(key)) as r:
+                if r.status_code != 200:
+                    text = (await r.aread()).decode("utf-8", "replace")
+                    try:
+                        _raise_for(r, text)
+                    except OutOfRequests:
+                        if not LIMIT.daily:        # a per-minute limit: let the caller retry or fall back
+                            raise
+                        yield "text", OUT_OF_REQUESTS
+                        yield "tools", []
+                        return
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError:
+                        continue
+                    if chunk.get("error"):         # an error after the stream started (provider died mid-answer)
+                        if said:
+                            break
+                        raise RuntimeError(f"openrouter error {chunk['error'].get('code', '')}")
+                    self.last_model = chunk.get("model") or self.last_model
+                    for ch in chunk.get("choices") or []:
+                        finish = ch.get("finish_reason") or finish
+                        delta = ch.get("delta") or {}
+                        if delta.get("content"):
+                            said = True
+                            yield "text", delta["content"]
+                        for tc in delta.get("tool_calls") or []:
+                            slot = calls.setdefault(tc.get("index", 0), {"id": tc.get("id"), "name": "", "arguments": ""})
+                            fn = tc.get("function") or {}
+                            slot["id"] = tc.get("id") or slot["id"]
+                            slot["name"] += fn.get("name") or ""
+                            slot["arguments"] += fn.get("arguments") or ""
+        out = []
+        for i in sorted(calls):
+            c = calls[i]
+            if c["name"]:
+                c["id"] = c["id"] or f"orcall_{time.time_ns()}_{i}"
+                out.append(c)
+        if not said and not out and finish == "content_filter":
+            self.last_blocked = finish
+            yield "text", BLOCKED
+        yield "tools", out
+
+
+def openrouter_generate(models: list[str] | None = None, json_mode: bool = True, max_tokens: int = 4096,
+                        key: str | None = None, transport=None):
+    """generate(prompt) -> text, like memory.gemini_generate, for the background jobs (memory, summary, planner)."""
+    import httpx
+    models = models or models_from_env("CYPH_OR_LIGHT_MODELS", LIGHT_MODELS)
+
+    def generate(prompt: str, system: str = "", parts=()) -> str:
+        k = key or load_key()
+        if not k:
+            raise RuntimeError("no OPENROUTER_API_KEY (environment or cyph/.env)")
+        if LIMIT.blocked() and LIMIT.daily:
+            raise OutOfRequests("openrouter: today's free requests are used up")
+        content = [{"type": "text", "text": prompt}] + list(parts) if parts else prompt
+        msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
+        body = {"model": models[0], "messages": to_openrouter(msgs), "max_tokens": max_tokens, "temperature": 0.2,
+                "reasoning": {"enabled": False}}
+        if len(models) > 1:
+            body["models"] = models
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
+        kw = {"transport": transport} if transport else {}
+        last = None
+        for attempt in range(3):                   # a busy provider or a per-minute limit is retried
+            try:
+                with httpx.Client(timeout=ASK_TIMEOUT_S, **kw) as cl:
+                    r = cl.post(URL + "/chat/completions", json=body, headers=_headers(k))
+                if r.status_code == 400 and "response_format" in body:
+                    body.pop("response_format")    # a model that cannot promise JSON: the prompt still asks for it
+                    continue
+                _raise_for(r, r.text)
+                ch = (r.json().get("choices") or [{}])[0]
+                return ((ch.get("message") or {}).get("content") or "").strip()
+            except OutOfRequests as e:
+                last = e
+                if LIMIT.daily:
+                    raise
+            except (httpx.HTTPError, RuntimeError, ValueError) as e:
+                last = e
+            time.sleep(3 * (attempt + 1))
+        raise last or RuntimeError("openrouter failed")
+    return generate
+
+
+def usage(key: str | None = None) -> dict:
+    """Today's free-model requests from OpenRouter itself: {"used", "limit", "remaining"} (empty if unknown)."""
+    import httpx
+    k = key or load_key()
+    if not k:
+        return {}
+    try:
+        r = httpx.get(URL + "/key", headers=_headers(k), timeout=10.0)
+        return (r.json().get("data") or {}).get("free_model_daily_requests") or {}
+    except Exception:
+        return {}

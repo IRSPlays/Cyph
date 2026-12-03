@@ -12,6 +12,15 @@ import android.graphics.RectF
  *  top centre, clockwise, for the fraction `p`. A launcher cannot draw a custom stroke, so it is painted into a bitmap
  *  the size of the widget and laid under the content. */
 object Edge {
+    /** The widget's real size in dp. A launcher reports a min and a max for each side; which pair is the current one depends on
+     *  how the phone is held. Using the wrong pair stretches the bitmap and the outline goes soft and uneven. */
+    fun dims(ctx: Context, o: android.os.Bundle, defW: Int, defH: Int): Pair<Int, Int> {
+        val land = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val w = o.getInt(if (land) android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val h = o.getInt(if (land) android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        return Pair(if (w > 0) w else defW, if (h > 0) h else defH)
+    }
+
     fun draw(ctx: Context, wDp: Int, hDp: Int, p: Float, color: Int): Bitmap {
         val d = ctx.resources.displayMetrics.density
         val s = minOf(d, 560f / maxOf(wDp, hDp, 1)) // keep the bitmap small: it travels inside the widget update
@@ -20,8 +29,10 @@ object Edge {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val sw = 3.5f * s
-        val inset = sw * 1.9f
+        val inset = sw / 2f                              // the stroke sits on the boundary, so the glow is flush with the widget
         val path = perimeter(inset, inset, w - inset, h - inset, 28f * s - inset)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; this.color = ctx.getColor(R.color.cy_panel) }
+        c.drawPath(path, fill)                           // the panel is painted here, inside the outline, so nothing dark shows outside it
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = sw; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         paint.color = color
         paint.alpha = 48

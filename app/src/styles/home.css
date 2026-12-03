@@ -40,7 +40,8 @@
 .home .msg.u{grid-template-columns:1fr}
 .home .msg.u .us{justify-self:end;max-width:86%;font:13.5px/1.4 'DM Mono';color:#cfe3f2;background:#15222d;border-radius:12px 12px 2px 12px;padding:8px 13px;box-shadow:inset 0 0 0 1px #20384a}
 .home .msg.u .us small{display:block;font:9.5px 'DM Mono';color:#5a7b92;text-align:right;margin-top:3px}
-.home .msg.c .tx{font:italic 400 clamp(22px,1.55vw,28px)/1.2 'Instrument Serif';color:#e3dca5}
+.home .msg.c .tx{font:italic 400 clamp(22px,1.55vw,28px)/1.2 'Instrument Serif';color:#e3dca5;white-space:pre-line;overflow-wrap:anywhere}
+.home .msg.c .tx.long{font-size:clamp(18px,1.2vw,22px);line-height:1.32}
 .home .msg.c .mt{display:block;font:700 9px 'Pixelify Sans';letter-spacing:.18em;color:var(--ne);margin-bottom:3px;font-style:normal;text-transform:uppercase}
 .home .msg.c.old .tx{color:#d6d0a0}
 .home .msg .ev{padding:0;font-size:10.5px;margin-bottom:4px;display:block}
@@ -53,7 +54,8 @@
 .home .bub .hd{display:flex;align-items:center;gap:6px;padding:6px 11px;background:#0f1e14;border-bottom:1px solid #1d3a26;font:600 10px 'Pixelify Sans';letter-spacing:.16em;color:var(--ne)}
 .home .bub .hd i{width:8px;height:8px;border-radius:50%;background:#2b3d30}.home .bub .hd i:first-child{background:var(--co)}.home .bub .hd i:nth-child(2){background:var(--am)}.home .bub .hd i:nth-child(3){background:var(--ne)}
 .home .bub .hd b{margin-left:auto;color:var(--dim);font-weight:400;font-family:'DM Mono';letter-spacing:.04em}
-.home .bub .bd{padding:13px 18px 16px;font:italic 400 clamp(25px,2vw,34px)/1.16 'Instrument Serif';color:var(--cr)}
+.home .bub .bd{padding:13px 18px 16px;font:italic 400 clamp(25px,2vw,34px)/1.16 'Instrument Serif';color:var(--cr);white-space:pre-line;overflow-wrap:anywhere}
+.home .bub .bd.long{font-size:clamp(19px,1.35vw,24px);line-height:1.3}
 .home .bub .bd:before{content:"$ cyph says";display:block;font:400 11px 'DM Mono';color:var(--dim);font-style:normal;margin-bottom:6px}
 .home .caret{display:inline-block;width:.45em;height:.85em;background:var(--ne);margin-left:3px;vertical-align:-.1em;animation:bl .8s steps(1) infinite}
 .home .dots{display:inline-flex;gap:6px;padding:6px 0}.home .dots i{width:9px;height:9px;border-radius:50%;background:var(--ne);animation:dp 1s infinite}.home .dots i:nth-child(2){animation-delay:.18s}.home .dots i:nth-child(3){animation-delay:.36s}

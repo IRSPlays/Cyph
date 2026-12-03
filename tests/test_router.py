@@ -103,6 +103,35 @@ check("".join(v for k, v in out if k == "text") == "Hello there.", "text is stre
 check(out[-1][0] == "tools" and out[-1][1][0]["name"] == "see" and g.sigs.get(out[-1][1][0]["id"]) == b"s",
       "tool calls come back, with their signature kept")
 check(models.args[0] == "gemini-3.8-flash" and bud.used() == 1, "uses Gemini 3.8 Flash and counts the call")
+
+# Google's filter refusing a message: an explanation, never an empty answer
+class BlockedModels:
+    def __init__(self, chunks):
+        self.chunks = chunks
+
+    async def generate_content_stream(self, model, contents, config):
+        async def gen():
+            for c in self.chunks:
+                yield c
+        return gen()
+
+
+async def collect(client):
+    got = []
+    async for kind, val in client.stream([{"role": "user", "content": "x"}], None):
+        got.append((kind, val))
+    return got
+
+for label, chunks in [
+        ("a blocked prompt", [NS(candidates=None, prompt_feedback=NS(block_reason=NS(name="PROHIBITED_CONTENT")))]),
+        ("a blocked answer", [NS(candidates=[NS(finish_reason=NS(name="SAFETY"), content=None)])])]:
+    gb = R.GeminiClient(client=NS(aio=NS(models=BlockedModels(chunks))))
+    got = asyncio.run(collect(gb))
+    check([v for k, v in got if k == "text"] == [R.BLOCKED_REPLY] and got[-1] == ("tools", []),
+          f"{label} says Google's filter blocked it")
+gb = R.GeminiClient(client=NS(aio=NS(models=BlockedModels(
+    [NS(candidates=[NS(finish_reason=NS(name="STOP"), content=NS(parts=[NS(text="ok", thought=False, function_call=None)]))])]))))
+check([v for k, v in asyncio.run(collect(gb)) if k == "text"] == ["ok"], "a normal answer is untouched")
 check(not R.GeminiClient(client=NS(), budget=R.Budget(p, 0)).available(), "over the cap: not available")
 
 # ---- the async client is tied to one event loop: a new loop (each phone reply) needs a fresh client -------------

@@ -26,6 +26,10 @@ body{background:#080b06;color:var(--tx);font:13px/1.45 'DM Mono',monospace;overf
 .leds i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--ne);box-shadow:0 0 8px var(--ne)}
 .leds i.o{background:var(--am);box-shadow:0 0 8px var(--am)}.leds i.x{background:#3b432b;box-shadow:none}
 .leds b{font-weight:400;color:var(--cr)}
+.bar-estop{border:0;cursor:pointer;border-radius:6px;padding:3px 12px;font:700 11px 'Pixelify Sans';letter-spacing:.14em;color:#fff;background:radial-gradient(circle at 50% 30%,#d9453a,#8a1f17);box-shadow:0 2px 0 #4a0f0a,0 0 14px rgba(217,69,58,.4)}
+.bar-estop:active{transform:translateY(2px);box-shadow:none}.bar-estop:disabled{opacity:.5;cursor:default}
+.bar-estop.rel{background:radial-gradient(circle at 50% 30%,#ffb02e,#b36b00);box-shadow:0 2px 0 #5a3500,0 0 14px rgba(255,176,46,.4);animation:estoppulse 1.2s ease-in-out infinite}
+@keyframes estoppulse{50%{filter:brightness(1.25)}}
 .pn{background:var(--pn);border-radius:8px;box-shadow:inset 0 2px 7px #000c,0 1px 0 #ffffff12;padding:12px;position:relative;min-height:0}
 .lbl{font:600 11px 'Pixelify Sans';letter-spacing:.22em;color:var(--am);text-transform:uppercase;margin-bottom:9px;display:flex;justify-content:space-between;align-items:center}
 .lbl b{color:var(--dim);font-weight:400;letter-spacing:.08em;font-family:'DM Mono'}
@@ -70,4 +74,9 @@ body{background:#080b06;color:var(--tx);font:13px/1.45 'DM Mono',monospace;overf
 .dbg{position:fixed;left:14px;bottom:10px;z-index:99;font:10px 'DM Mono';color:#7d8d6c;background:#0b0f08cc;padding:4px 9px;border-radius:5px;pointer-events:none}
 .dbg b{color:var(--ne);font-weight:500}
 .key.mic.hot{background:var(--co);color:#1a0b08;box-shadow:0 0 calc(6px + 18px * var(--lvl,0)) rgba(240,138,115,.7)}
+.key.mic.muted{background:#2c2410;color:var(--am);box-shadow:inset 0 0 0 1px #5a4510}
 .key.mic:disabled{opacity:.45}
+
+/* typing: the picture / Talk / Live buttons slide away so the box gets the room */
+.cmd-acts{display:flex;gap:8px;align-items:center;overflow:hidden;max-width:420px;transition:max-width .24s ease,opacity .16s ease,margin .24s ease}
+.cmd.typing .cmd-acts{max-width:0;opacity:0;margin-left:-8px;pointer-events:none}

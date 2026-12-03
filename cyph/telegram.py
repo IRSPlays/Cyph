@@ -57,9 +57,19 @@ Cyph he knows: react to the specific thing he just said instead of a generic lin
 about him and his friends and projects when they fit, tease him a little, share a thought or a small opinion of
 your own, and often end with a question or a hook that keeps the chat going. Match his energy and his length: a
 quick "ok" gets a quick warm reply, but when he shares something or is excited, answer with real feeling, usually
-three to six sentences in natural paragraphs. You may use a few furry emotes like :3 ^w^ and an occasional paw
-emoji, not in every sentence. Never repeat or reuse an earlier reply of yours; say it fresh each time. No markdown,
+four to eight sentences in natural paragraphs (one more thought, memory or question than the bare minimum). Use text emotes like :3 ^w^ ^^ now and then; emoji are rare: at most one (a paw is fine)
+in a reply, never several in a row. Never repeat or reuse an earlier reply of yours; say it fresh each time. No markdown,
 no bullet lists, no angle-bracket tags and no square-bracket tags."""
+
+
+DEEP_HINT = """He is asking you to reflect on HIM: what you have noticed, something deep, his patterns. You have far more
+of your memory of him than usual below (nearly all of it, and two weeks of daily notes). Use it properly: look ACROSS
+it for patterns over time (themes that keep coming back, how he reacts to stress or to people, what he chases, what he
+avoids, how he has changed), and name two or three specific ones, each with the concrete moments behind it (names,
+dates, what he said or did). Connect things he may not have connected himself. Be honest and caring, not flattering:
+include one gentle observation he might not like hearing, if it is true and useful. No lists and no headings; talk like
+a friend who has been paying attention, in a few real paragraphs, and end with a question that invites him to go
+deeper. Never invent a memory: only use what is written in your memory."""
 
 
 TELEGRAM_BIG = """For this message you are the stronger model. Answer properly and as long as the question needs, in
@@ -176,6 +186,7 @@ class Brain:
         self.cfg = cfg
         self.light_label = light_label                   # what answers ordinary chat: Qwen at home, Gemini Flash on the server
         self.store, self.curator, self.log, self.alive = store, curator, log, alive
+        self.index = None                                # memory_index.MemoryIndex: picks which memories go in a prompt (set by main)
         self.shared = shared or SharedChat()
         if server is None and llm is None:               # a local model: only then are the heavy imports needed
             from .local import LlamaServer, LocalConfig
@@ -189,6 +200,8 @@ class Brain:
         self.mode = mode or BrainMode()
         self.agent, self.approve = agent, None        # file tools for Gemini; approve(text) -> bool asks him
         self.toolbox = toolbox                        # core.toolbox.ToolBox: the plan tools, used only for channel="app"
+        self.last_via = ""                            # "lfm3" or "cloud": who answered the last app message
+        self.pc_chat = None                         # pcllm.PcFirst on the server: the PC's own model for app chats while it is on
         self.summary = summary                        # summary.RollingSummary: older messages, folded down by Flash-Lite
         self.lock = threading.RLock()
         self.transcript: list[tuple[str, str]] = []
@@ -210,17 +223,62 @@ class Brain:
             self.server.start()
             self.llm = LlmClient(self.cfg, self.server.url)
 
-    async def _agent_loop(self, messages, toolbox=None, on_text=None, on_event=None) -> str:
+    def route_info(self) -> dict:
+        """Who answers the apps' chat right now, for the status lights on every app: "lfm3" when the PC's model is on
+        and allowed, else "cloud" (OpenRouter's free models on the server, or Gemini where there is no OpenRouter key).
+        `short` is the name the lights show; `last` / `last_model` say who answered the previous message."""
+        from .pcllm import PC_LABEL
+        from .router import BIG_LABEL
+        mode = self.mode.get()
+        pc_up = bool(self.pc_chat and self.pc_chat.pc.available())
+        chat = "lfm3" if pc_up and mode != "gemini" else "cloud"
+        from .openrouter import OpenRouterClient
+        cloud = self.big.models if isinstance(self.big, OpenRouterClient) else None
+        provider = "pc" if chat == "lfm3" else ("openrouter" if cloud else "gemini")
+        if chat == "lfm3":
+            model, short = PC_LABEL, PC_LABEL.split(" ")[0]
+        elif cloud:
+            from .openrouter import short_name
+            used = getattr(self.big, "last_model", "") or cloud[0]
+            model, short = f"{short_name(used)} (free, OpenRouter)", short_name(used).split(" ")[0]
+        else:
+            model = getattr(self, "big_label", BIG_LABEL)
+            short = "Gemini"
+        last_model = ""
+        if self.last_via == "lfm3":
+            last_model = PC_LABEL
+        elif self.last_via == "cloud":
+            if cloud:
+                from .openrouter import short_name
+                last_model = short_name(getattr(self.big, "last_model", "") or cloud[0])
+            else:
+                last_model = getattr(self, "big_label", BIG_LABEL)
+        return {"mode": mode, "pc_up": pc_up, "chat": chat, "provider": provider, "model": model, "short": short,
+                "last": self.last_via, "last_model": last_model}
+
+    def _pc_wanted(self, text: str = "") -> bool:
+        """The apps' chat goes to the PC's model while the PC is on. Mode gemini: never. Mode local: always. Mode auto: not
+        for a message that needs a tool (plan, reminder, memory, arm), because a small model tends to say it did that
+        without doing it; Gemini handles those."""
+        from .pcllm import needs_tools
+        mode = self.mode.get()
+        from .memory import wants_depth                  # a deep question needs the big model and all of memory
+        if not self.pc_chat or mode == "gemini" or (mode == "auto" and (needs_tools(text) or wants_depth(text))):
+            return False
+        return self.pc_chat.using_pc()
+
+    async def _agent_loop(self, messages, toolbox=None, on_text=None, on_event=None, client=None) -> str:
         """Gemini with tools: up to six rounds of ask, run the tools it called, ask again. toolbox (the app's plan
         tools) replaces the file tools; on_text gets each piece of text as it streams, on_event each finished call."""
         from .agent import openai_tools
         loop = asyncio.get_running_loop()
         out = ""
+        client = client or self.big
         tools = toolbox.tools() if toolbox else openai_tools()
         run = toolbox.run if toolbox else self.agent.run
         for _ in range(6):
             text, calls = "", []
-            async for kind, val in self.big.stream(messages, tools):
+            async for kind, val in client.stream(messages, tools):
                 if kind == "text":
                     text += val
                     if on_text:
@@ -249,12 +307,20 @@ class Brain:
         return out + "\n(I stopped after several steps.)"
 
     async def _collect(self, messages, use_big: bool = False, needs_gemini: bool = False,
-                       toolbox=None, on_text=None, on_event=None) -> str:
+                       toolbox=None, on_text=None, on_event=None, client=None, plain: bool = False) -> str:
         out = ""
+        if plain and client is not None:                 # the PC's small model: talk only, never any tools
+            async for kind, val in client.stream(messages, None):
+                if kind == "text":
+                    out += val
+                    if on_text:
+                        on_text(val)
+            self.last_big_ok = True
+            return out
         if use_big:
             try:
                 if self.agent or toolbox:
-                    out = await self._agent_loop(messages, toolbox, on_text, on_event)
+                    out = await self._agent_loop(messages, toolbox, on_text, on_event, client)
                 else:
                     async for kind, val in self.big.stream(messages, None):
                         if kind == "text":
@@ -293,7 +359,9 @@ class Brain:
             else:
                 dec = (decide_with_mode(self.router, self.mode.get(), text, images=images, files=files)
                        if self.router else Decision(False, ""))
-            if dec.big and not (self.big and self.big.available()):
+            use_pc = app and not files and self._pc_wanted(text)           # a PDF needs Gemini; everything else can use the PC
+            plain = use_pc and self.mode.get() != "local"                   # the small model only talks (mode local: its choice, tools too)
+            if dec.big and not use_pc and not (self.big and self.big.available()):
                 if any(p.get("type") == "file" for p in (content if isinstance(content, list) else [])):
                     return "I need Gemini to read PDFs and it is not available right now (no key, or today's cap is used)."
                 if app:
@@ -312,8 +380,15 @@ class Brain:
             if not self.transcript:
                 self.started = time.time()
             self.transcript.append(("user", note))
-            memory = self.store.snapshot() if self.store else ""
-            if app:
+            from .memory import wants_depth
+            deep = not plain and wants_depth(text)        # "what do you notice about me?": nearly all of memory
+            memory = self.store.snapshot(query=text, budget="small" if plain else "deep" if deep else "full",
+                                         index=self.index) if self.store else ""
+            if plain:
+                from .clock import describe
+                from .core.prompts import pc_system_prompt
+                system = pc_system_prompt(memory, describe())
+            elif app:
                 from .core.prompts import app_system_prompt
                 study = getattr(getattr(self, "toolbox", None), "study", None)
                 nudge = ""
@@ -325,20 +400,34 @@ class Brain:
                 system = app_system_prompt(memory, mode, subject, nudge, study is not None)
             else:
                 system = remote_system_prompt(memory)
-            recalled = self.store.recall(text) if self.store else ""
+            recalled = self.store.recall(text) if self.store and not plain else ""
             if recalled:
                 system += "\n\n" + recalled
             earlier = self.summary.get() if self.summary else ""
             if earlier:
                 system += ("\n\nEarlier in this conversation (a summary of messages that are no longer shown; "
                            "treat it as what you already know):\n" + earlier)
+            if deep:
+                system += "\n\n" + DEEP_HINT
             if dec.big and not app:
                 system += "\n\n" + TELEGRAM_BIG + ("\n\n" + self.agent.prompt() if self.agent else "")
             history = self.shared.load(14)[:-1] + [{"role": "user", "content": content}]
-            msgs = stamp([{"role": "system", "content": system}] + history, prev=prev)
-            turn = self._collect(msgs, dec.big, bool(files), self.toolbox if app else None, on_text, on_event)
+            if plain:                                   # earlier answers that copied the time bracket would teach it again
+                from .pcllm import strip_echo
+                history = [dict(h, content=strip_echo(h["content"])) if isinstance(h.get("content"), str) else h
+                           for h in history]
+            msgs = [{"role": "system", "content": system}] + history
+            if not plain:
+                msgs = stamp(msgs, prev=prev)
+            turn = self._collect(msgs, dec.big, bool(files), None if plain else (self.toolbox if app else None),
+                                 on_text, on_event, self.pc_chat if use_pc else None, plain=plain)
             raw = asyncio.run(_within(turn, APP_TURN_TIMEOUT_S) if app else turn)
+            if plain:
+                from .pcllm import strip_echo
+                raw = strip_echo(raw)
             out = tidy(raw) or "..."
+            if app:
+                self.last_via = "lfm3" if use_pc and self.pc_chat.last == "pc" else "cloud"
             self.shared.append("assistant", out, src)
             if self.summary:
                 threading.Thread(target=self.summary.maybe_update, args=(self.shared,), daemon=True).start()
@@ -348,8 +437,9 @@ class Brain:
                 threading.Thread(target=self._curate, daemon=True).start()
             if app:
                 return tidy(raw, keep_tags=True) or "[confused] ..."
-            return out + (f"\n\n(answered by {BIG_LABEL})"
-                          if dec.big and self.last_big_ok and self.light_label != BIG_LABEL else "")
+            big_label = getattr(self, "big_label", BIG_LABEL)
+            return out + (f"\n\n(answered by {big_label})"
+                          if dec.big and self.last_big_ok and self.light_label != big_label else "")
 
     # ---- memory ------------------------------------------------------------------------------
     def _unsaved(self) -> int:
@@ -673,11 +763,12 @@ class TelegramService:
                 mode.set(arg)
             light = self.brain.light_label
             from .router import BIG_LABEL
-            same = light == BIG_LABEL                        # the server: one model does chat and the hard jobs
+            big = getattr(self.brain, "big_label", BIG_LABEL)
+            same = light == big                        # the server: one model does chat and the hard jobs
             self.api.send(cid, {"auto": (f"Automatic: {light} for everything; hard questions, photos and files also get the "
                                          "long-answer mode with file tools." if same else
-                                         f"Automatic: {light} for chat, Gemini 3.8 Flash for hard questions, photos and files."),
-                                "gemini": "Always Gemini 3.8 Flash" + (" with the long-answer mode and file tools." if same else "."),
+                                         f"Automatic: {light} for chat, {big} for hard questions, photos and files."),
+                                "gemini": f"Always {big}" + (" with the long-answer mode and file tools." if same else "."),
                                 "local": (f"Always {light}, chat mode only (no file tools)." if same else
                                           f"Always {light}" + (" (no Gemini 3.8 Flash)." if "Gemini" in light else " (no Gemini)."))}[mode.get()]
                           + " Change it with /auto, /gemini or /local.")
@@ -799,9 +890,11 @@ def run_service(a=None, server: bool = False):
             print(line, flush=True)
 
     from .memory import Curator, MemoryStore
+    from .openrouter import OpenRouterClient, load_key as openrouter_key, openrouter_generate
     store = MemoryStore()
     model = getattr(a, "memory_model", None) or "gemini-3.5-flash-lite"
-    curator = Curator(store, model=model, log=log)
+    use_or = server and bool(openrouter_key())        # OpenRouter's free models replace Gemini on the server
+    curator = Curator(store, model=model, log=log, generate=openrouter_generate() if use_or else None)
     from .router import BIG_LABEL, Budget, GeminiClient, Router
     from .router import MODE_FILE, BrainMode
     from .agent import Agent
@@ -810,13 +903,24 @@ def run_service(a=None, server: bool = False):
     budget = Budget()
     extra = {}
     if server:
-        extra = dict(llm=GeminiClient(model=SERVER_CHAT_MODEL, budget=budget, max_tokens=2500), light_label=BIG_LABEL)
+        from .keys import env_get
+        from .claude_client import ClaudeClient, WithFallback
+        gem = OpenRouterClient(max_tokens=2500) if use_or else GeminiClient(model=SERVER_CHAT_MODEL, budget=budget, max_tokens=2500)
+        chat_model = env_get("CYPH_CHAT_MODEL")             # e.g. claude-haiku-5-5: Claude first, Gemini when Claude cannot answer
+        llm = WithFallback(ClaudeClient(model=chat_model, max_tokens=2500, budget=budget), gem, log=lambda m: log("info", m)) if chat_model.startswith("claude") else gem
+        big_label = "Nemotron 3.5 VL (free, OpenRouter)" if use_or else BIG_LABEL
+        extra = dict(llm=llm, light_label=big_label)
+        log("info", "brain: OpenRouter free models (" + ", ".join(gem.models) + ")" if use_or else "brain: Gemini")
     else:
         from .local import LocalConfig
-        extra = dict(cfg=LocalConfig(llm=getattr(a, "llm", "qwen35"), port=getattr(a, "llm_port", 0) or 0, max_tokens=400))
+        extra = dict(cfg=LocalConfig(llm=getattr(a, "llm", "lfm3"), port=getattr(a, "llm_port", 0) or 0, max_tokens=400))
     brain = Brain(store=store, curator=curator, shared=SharedChat(), log=log, router=Router(),
-                  big=GeminiClient(budget=budget), mode=BrainMode(MODE_FILE), agent=Agent(),
-                  summary=RollingSummary(gemini_generate("gemini-3.5-flash-lite"), log=log), **extra)
+                  big=OpenRouterClient() if use_or else GeminiClient(budget=budget), mode=BrainMode(MODE_FILE), agent=Agent(),
+                  summary=RollingSummary(openrouter_generate() if use_or else gemini_generate("gemini-3.5-flash-lite"), log=log),
+                  **extra)
+    brain.big_label = big_label if server else BIG_LABEL
+    from .memory_index import MemoryIndex
+    brain.index = MemoryIndex(store)                     # per-message memory picking; CYPH_MEMORY_RETRIEVAL says whether it is used
     api = TelegramApi(token)
     try:
         me = api.call("getMe")
@@ -832,8 +936,10 @@ def run_service(a=None, server: bool = False):
         import functools
         link = dict(ask=functools.partial(_ask_pc), alive=functools.partial(desktop_alive, PC_INFO))
         brain.alive = link["alive"]
+        from .pcllm import PcFirst, PcLlm
+        brain.pc_chat = PcFirst(PcLlm(PC_INFO, log=log), brain.big, log=log)
     svc = TelegramService(api, brain, store, log=log, schedule=sched, threaded=True, digest=Digester(store, curator, log=log),
-                          schedule_gen=gemini_generate("gemini-3.5-flash-lite"), **link)
+                          schedule_gen=openrouter_generate() if use_or else gemini_generate("gemini-3.5-flash-lite"), **link)
     svc.proactive = Proactive(sched, lambda text: svc.api.send(svc.owner, text), log=log)
     if server:                                           # the apps' API, in this process, sharing planner/memory/brain
         from .core import DATA as CORE_DATA, load_config as load_core
@@ -842,11 +948,12 @@ def run_service(a=None, server: bool = False):
             try:
                 from .core.run import start as start_core
                 from .core.toolbox import ToolBox
+                from .memory_index import tool_index
                 from .core.proposals import Proposals
                 props = Proposals(store.root / "proposals.json")
-                from .core.study import GeminiStudyAI, StudyService, StudyStore
-                study = StudyService(StudyStore(CORE_DATA / "core" / "study"), GeminiStudyAI(), planner=sched)
-                brain.toolbox = ToolBox(sched, proposals=props, study=study)
+                from .core.study import StudyService, StudyStore, make_study_ai
+                study = StudyService(StudyStore(CORE_DATA / "core" / "study"), make_study_ai(), planner=sched)
+                brain.toolbox = ToolBox(sched, proposals=props, study=study, memory=tool_index(brain.index))
                 svc.proactive.study = study.store
                 svc.proactive.study_nudge = study.engine.nudge
                 study.engine.projects = lambda: store.snapshot()

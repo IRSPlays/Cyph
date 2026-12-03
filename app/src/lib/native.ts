@@ -15,6 +15,28 @@ interface Bridge {
   openServiceChannel(): void;
   listenState(): boolean;
   setListen(on: boolean): void;
+  /** Talk (the microphone is open only between micStart and micStop) */
+  micState(): string;
+  askMic(): void;
+  micStart(): boolean;
+  /** what was said, as base64 16 kHz mono 16-bit audio; "" when nothing usable */
+  micStop(): string;
+  micLevel(): number;
+  /** queue one sentence of his voice (base64 WAV); returns its number, -1 if unusable */
+  enqueue(wavBase64: string): number;
+  /** how many queued sentences have begun playing / finished (start again from 0 after stopPlay) */
+  started(): number;
+  finished(): number;
+  stopPlay(): void;
+  speaking(): boolean;
+  /** Realtime Mode (a build without it has none of these): start returns false when it cannot, status is one JSON line */
+  liveStart?(): boolean;
+  liveStop?(): void;
+  liveMute?(on: boolean): void;
+  liveStatus?(): string;
+  /** home-screen widgets: how many of a kind are placed; ask the launcher to place one (false: it cannot, add it by hand) */
+  widgetCount?(name: string): number;
+  pinWidget?(name: string): boolean;
 }
 export const native = (window as unknown as { CyphNative?: Bridge }).CyphNative;
 export const hasNative = !!native;

@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cyph for phone: mockup v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ---- the same tokens as the PC and the iPad: one Cyph, three shapes ---- */
+:root{--ol:#10150e;--ol2:#0b0f08;--pn:#141a10;--pn2:#192014;--ln:#2c3820;--ln2:#3a4a2b;--ne:#5dff7a;--am:#d9984a;--cr:#f3ecb2;--tl:#2f9d8f;--bl:#5b9fb8;--co:#f08a73;--dim:#8a9a7b;--tx:#e6efd8;--red:#ff6b57;
+  --spring:cubic-bezier(.2,1.25,.35,1);--out:cubic-bezier(.2,.8,.25,1)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%;background:#050704;color:var(--tx);font:14px/1.5 "DM Mono",ui-monospace,monospace;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+canvas[data-face]{image-rendering:pixelated;display:block;cursor:pointer}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none!important}
+
+/* ---- presentation chrome (not part of the app) ---- */
+.stage{display:flex;gap:36px;justify-content:center;align-items:flex-start;padding:24px 20px 40px}
+.why{width:340px;color:#b9c6ab;font-size:12.5px;line-height:1.6;position:sticky;top:20px}
+.why .brand{font:600 15px "Pixelify Sans";color:var(--ne);letter-spacing:.06em}
+.why h3{font:400 30px/1.1 "Instrument Serif";color:var(--tx);margin:10px 0}.why h3 i{color:var(--ne)}
+.why h4{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ne);font-weight:500;margin:16px 0 6px}
+.why li{margin:0 0 7px 16px}.why li b{color:var(--tx);font-weight:500}
+.jump{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.jump button{padding:5px 10px;border:1px solid var(--ln2);border-radius:99px;font-size:11px;color:var(--dim)}
+.jump button.on{background:var(--ne);color:#0b1a0d;border-color:var(--ne)}
+
+/* ---- the phone ---- */
+.dev{width:421px;height:918px;border-radius:40px;padding:7px;background:#1b1d1a;box-shadow:0 0 0 2px #2a2d27,0 40px 80px rgba(0,0,0,.6);flex:none}
+.ph{position:relative;width:100%;height:100%;border-radius:34px;overflow:hidden;background:radial-gradient(500px 360px at 80% -6%,#1a2a14 0,transparent 65%),var(--ol2)}
+.sb{position:absolute;top:0;left:0;right:0;height:34px;display:flex;justify-content:space-between;align-items:center;padding:2px 22px 0 24px;font-size:12.5px;font-weight:500;letter-spacing:.01em;z-index:80;pointer-events:none;font-variant-numeric:tabular-nums}
+.sb:after{content:"";position:absolute;left:50%;top:10px;width:12px;height:12px;border-radius:50%;background:#000;box-shadow:0 0 0 1.5px #101210;transform:translateX(-50%)}
+.sb .sbl,.sb .sbr{display:flex;align-items:center;gap:6px}
+.sb .sbr svg{display:block}.sb .sbr b{font-weight:500;font-size:11.5px}
+.gest{position:absolute;bottom:7px;left:50%;width:120px;height:4px;border-radius:9px;background:rgba(230,239,216,.5);transform:translateX(-50%);z-index:150;pointer-events:none}
+
+/* screens: one shown at a time, each scrolls on its own */
+.pg{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateX(18px);transition:opacity .22s var(--out),transform .3s var(--out)}
+.pg.on{opacity:1;pointer-events:auto;transform:none}
+.pg.back{transform:translateX(-18px)}
+.ab{flex:none;padding:40px 16px 8px;display:flex;align-items:center;gap:6px;min-height:92px;z-index:5}
+.ab h1{font:400 34px/1 "Instrument Serif";flex:1;min-width:0}.ab h1 i{color:var(--ne)}
+.ab h1 small{display:block;font:11px "DM Mono";letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+.ab.sm{min-height:0;padding:40px 10px 6px}.ab.sm h1{font-size:24px}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--tx);flex:none;transition:background .15s,transform .15s}
+.ib:active{background:var(--pn2);transform:scale(.92)}.ib.on{color:var(--ne)}
+.bd{flex:1;overflow:auto;padding:4px 16px 120px;scrollbar-width:none;overscroll-behavior:contain}.bd::-webkit-scrollbar{display:none}
+.pg.sub .bd{padding-bottom:40px}
+
+/* building blocks */
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:22px;padding:16px;margin-bottom:12px}
+.lbl{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:18px 4px 8px;display:flex;justify-content:space-between;align-items:center}
+.lbl button{letter-spacing:0;text-transform:none;color:var(--ne);font-size:12px;padding:6px 0}
+.btn{height:44px;padding:0 18px;border-radius:99px;background:var(--pn2);border:1px solid var(--ln2);display:inline-flex;align-items:center;gap:8px;font-size:13px;transition:transform .15s var(--spring)}
+.btn:active{transform:scale(.95)}.btn.go{background:var(--ne);color:#0b1a0d;border-color:var(--ne);font-weight:500}
+.btn.bad{color:var(--red);border-color:#5a2a22;background:#1d100c}
+.btn.sm{height:36px;padding:0 14px;font-size:12px}
+.btn:disabled{opacity:.4}
+.row{display:flex;gap:8px;align-items:center}.sp{flex:1}
+.chips{display:flex;gap:6px;overflow:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:34px;padding:0 13px;border-radius:99px;border:1px solid var(--ln2);font-size:12px;color:var(--dim);display:inline-flex;align-items:center;gap:6px}
+.chip.on{background:var(--tx);color:var(--ol2);border-color:var(--tx)}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--ne))}
+.seg{display:flex;background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:3px;position:relative;margin-bottom:12px}
+.seg button{flex:1;height:36px;border-radius:11px;font-size:12px;color:var(--dim);position:relative;z-index:1;transition:color .2s}
+.seg button.on{color:var(--ol2)}
+.seg .th{position:absolute;top:3px;bottom:3px;border-radius:11px;background:var(--tx);transition:left .35s var(--spring),width .35s var(--spring)}
+.list .it{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:56px;border-bottom:1px solid var(--ln);width:100%;text-align:left}
+.list .it:last-child{border:0}.list .it:active{background:var(--pn2)}
+.list .it .ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--pn2);color:var(--c,var(--ne));flex:none}
+.list .it b{font-weight:500;display:block}.list .it small{color:var(--dim);font-size:11.5px}
+.list .it .chev{color:var(--ln2)}
+.card.list{padding:0;overflow:hidden}
+.tog{width:46px;height:28px;border-radius:99px;background:var(--ln2);position:relative;flex:none;transition:background .2s}
+.tog:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--tx);transition:transform .3s var(--spring)}
+.tog.on{background:var(--ne)}.tog.on:after{transform:translateX(18px);background:#0b1a0d}
+.bar{height:6px;border-radius:9px;background:var(--ln);overflow:hidden}.bar i{display:block;height:100%;background:var(--c,var(--ne));border-radius:9px;transition:width .5s var(--out)}
+.inp{width:100%;min-height:48px;border-radius:14px;background:var(--ol2);border:1px solid var(--ln2);padding:12px 14px;outline:0;resize:none}
+.inp:focus{border-color:var(--ne)}
+.serif{font-family:"Instrument Serif";font-weight:400}
+.empty{text-align:center;color:var(--dim);padding:40px 20px;font-size:13px}
+.empty .serif{font-size:26px;color:var(--tx);display:block;margin-bottom:4px}
+
+/* tab bar with Cyph in the middle */
+.tabs{position:absolute;left:0;right:0;bottom:0;height:92px;padding:0 10px 18px;display:flex;align-items:flex-end;background:linear-gradient(transparent,var(--ol2) 38%);z-index:40;transition:transform .35s var(--out)}
+.tabs.hide{transform:translateY(110%)}
+.tabs>button{flex:1;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;color:var(--dim);position:relative}
+.tabs>button.on{color:var(--ne)}
+.tabs>button.on svg{filter:drop-shadow(0 0 6px rgba(93,255,122,.5))}
+.tabs .orb{flex:none;width:72px;height:72px;margin:0 6px 4px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#1f3a1f,#0e180c);border:2px solid var(--ln2);display:grid;place-items:center;position:relative;overflow:hidden;transition:transform .25s var(--spring),border-color .2s;touch-action:none}
+.tabs .orb:active{transform:scale(.92)}
+.tabs .orb canvas{width:54px;height:60px;margin-top:8px}
+.bdg{position:absolute;top:6px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;background:var(--co);color:#200;font-size:10px;display:grid;place-items:center;padding:0 4px}
+
+/* sheet + snackbar */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .25s;z-index:100}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:86%;overflow:auto;background:var(--pn);border-radius:28px 28px 0 0;border-top:1px solid var(--ln2);padding:10px 18px 34px;transform:translateY(105%);transition:transform .4s var(--out);z-index:101;scrollbar-width:none}
+.sheet.on{transform:none}
+.sheet:before{content:"";display:block;width:40px;height:4px;border-radius:9px;background:var(--ln2);margin:0 auto 14px}
+.sheet h3{font:400 26px "Instrument Serif";margin-bottom:12px}
+.sheet .f{margin-bottom:12px}.sheet .f>span{display:block;font-size:11px;color:var(--dim);margin:0 0 6px 4px;letter-spacing:.08em;text-transform:uppercase}
+.snack{position:absolute;left:14px;right:14px;bottom:104px;background:var(--tx);color:var(--ol2);border-radius:16px;padding:0 6px 0 16px;min-height:50px;display:flex;align-items:center;gap:8px;font-size:13px;z-index:145;transform:translateY(20px);opacity:0;pointer-events:none;transition:all .3s var(--spring)}
+.snack.on{transform:none;opacity:1;pointer-events:auto}
+.snack span{flex:1;padding:8px 0}.snack button{color:#1b6b2b;font-weight:600;padding:0 12px;height:40px}
+
+/* ---- Today ---- */
+.hero{display:flex;gap:12px;align-items:flex-end;padding:14px 14px 0;overflow:hidden;background:radial-gradient(240px 160px at 20% 100%,rgba(93,255,122,.12),transparent),var(--pn)}
+.hero canvas{flex:none;margin-bottom:-4px}
+.say{flex:1;margin-bottom:16px;background:var(--pn2);border:1px solid var(--ln2);border-radius:18px 18px 18px 4px;padding:12px 14px;font-size:13px}
+.say .row{margin-top:10px;flex-wrap:wrap}
+.now{position:relative;overflow:hidden}
+.now .k{font-size:10.5px;letter-spacing:.14em;color:var(--ne);text-transform:uppercase}
+.now h2{font:400 28px/1.1 "Instrument Serif";margin:4px 0 2px;padding-right:44px}
+.now .m{color:var(--dim);font-size:12px;margin-bottom:12px}
+.now .chk{position:absolute;top:14px;right:14px}
+.qa{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.qa button{background:var(--pn);border:1px solid var(--ln);border-radius:18px;height:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:11px;color:var(--dim);transition:transform .15s var(--spring)}
+.qa button svg{color:var(--c,var(--ne))}.qa button:active{transform:scale(.94)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.duo .card{margin:0;text-align:left;display:block;width:100%}
+.big{font:400 40px/1 "Instrument Serif"}.big small{font:12px "DM Mono";color:var(--dim)}
+.armst{display:flex;gap:10px;align-items:center}
+.armst .dotc{width:10px;height:10px;border-radius:50%;background:var(--ne);box-shadow:0 0 10px var(--ne);flex:none}
+.armst.stop .dotc{background:var(--red);box-shadow:0 0 10px var(--red)}
+
+/* ---- Chat ---- */
+.chathd{flex:none;padding:40px 6px 8px 4px;display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--ln);background:var(--ol2);z-index:5}
+.chathd .av{width:42px;height:42px;border-radius:50%;background:var(--pn2);display:grid;place-items:center;overflow:hidden;flex:none}
+.chathd .av canvas{margin-top:6px}
+.chathd .nm{flex:1;min-width:0;margin-left:6px}.chathd .nm b{font:600 15px "Pixelify Sans";letter-spacing:.04em;display:block}
+.chathd .st{overflow:hidden;font-size:11px;color:var(--ne);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.chathd .st:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.chathd .st.busy{color:var(--am)}.chathd .st.rec{color:var(--red)}.chathd .st.spk{color:var(--bl)}
+.vpill{height:34px;padding:0 11px;border-radius:99px;border:1px solid var(--ln2);font-size:11.5px;color:var(--dim);display:flex;align-items:center;gap:5px;flex:none}
+.vpill.on{background:rgba(91,159,184,.15);border-color:var(--bl);color:var(--bl)}
+.vpill svg{width:16px;height:16px}
+.msgs{flex:1;overflow:auto;padding:14px 14px 10px;display:flex;flex-direction:column;gap:10px;scrollbar-width:none}.msgs::-webkit-scrollbar{display:none}
+.day{align-self:center;font-size:10.5px;color:var(--dim);letter-spacing:.1em;text-transform:uppercase;margin:4px 0}
+.m{display:flex;flex-direction:column;max-width:84%;animation:pop .35s var(--spring)}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.97)}}
+.m.u{align-self:flex-end;align-items:flex-end}.m.c{align-self:flex-start}
+.m .b{padding:10px 14px;border-radius:20px;font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
+.m.u .b{background:#20361f;border:1px solid #2f5a2c;border-bottom-right-radius:6px}
+.m.c .b{background:var(--pn);border:1px solid var(--ln);border-bottom-left-radius:6px}
+.m .t{font-size:10px;color:var(--dim);margin:3px 6px 0}
+.b .vh{display:flex;align-items:center;gap:6px;font-size:10.5px;color:#9fd8a0;letter-spacing:.06em;margin-bottom:4px}
+.b .vh svg{width:14px;height:14px}
+.b .imgs{display:grid;gap:4px;margin:-4px -8px 8px;border-radius:14px;overflow:hidden;width:220px}
+.b .imgs.n1{grid-template-columns:1fr}.b .imgs.n2,.b .imgs.n3,.b .imgs.n4{grid-template-columns:1fr 1fr}
+.b .imgs img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:zoom-in}
+.b .imgs.n1 img{aspect-ratio:4/3}
+.b.only{padding:4px}.b.only .imgs{margin:0}
+.ba{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:var(--dim)}
+.ba button{display:flex;align-items:center;gap:5px;height:30px;padding:0 10px;border-radius:99px;border:1px solid var(--ln2);color:var(--tx);font-size:11px}
+.ba button svg{width:14px;height:14px}
+.ba .md{font-family:"Pixelify Sans";color:var(--c,var(--ne))}
+.wave{display:none;align-items:center;gap:2px;height:16px}
+.wave i{width:3px;border-radius:2px;background:var(--bl);height:4px;animation:wv .7s ease-in-out infinite alternate}
+.wave i:nth-child(2){animation-delay:.1s}.wave i:nth-child(3){animation-delay:.25s}.wave i:nth-child(4){animation-delay:.05s}.wave i:nth-child(5){animation-delay:.3s}
+@keyframes wv{to{height:16px}}
+.spk .wave{display:flex}.spk .play{display:none!important}.stopb{display:none!important}.spk .stopb{display:flex!important;border-color:var(--bl)!important;color:var(--bl)!important}
+.typing{display:flex;gap:4px;padding:14px 16px!important}.typing i{width:7px;height:7px;border-radius:50%;background:var(--dim);animation:bl 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bl{50%{opacity:.25;transform:translateY(-3px)}}
+.sysm{align-self:center;max-width:92%;animation:pop .35s var(--spring);display:flex;flex-direction:column;align-items:center}
+.sysm>button{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:99px;border:1px solid var(--ln2);font-size:11.5px;color:var(--dim)}
+.sysm>button svg{width:15px;height:15px;color:var(--ne)}
+.sysm .tr{margin-top:8px;background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:10px 14px;font-size:12px}
+.sysm .tr p{margin-bottom:6px}.sysm .tr b{color:var(--ne);font-weight:500}.sysm .tr b.y{color:var(--cr)}
+.callbar{flex:none;margin:8px 14px 0;height:40px;border-radius:99px;background:var(--ne);color:#0b1a0d;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12.5px;font-weight:500;animation:pop .35s var(--spring)}
+.hit{outline:2px solid var(--ne);outline-offset:2px}
+
+.cmpw{flex:none;padding:6px 10px 28px;background:var(--ol2);border-top:1px solid var(--ln)}
+.strip{display:flex;gap:8px;padding:6px 4px 10px;overflow:auto;scrollbar-width:none}
+.strip .th{position:relative;flex:none;width:64px;height:64px;border-radius:14px;overflow:hidden;animation:pop .3s var(--spring)}
+.strip .th img{width:100%;height:100%;object-fit:cover}
+.strip .th button{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.7);display:grid;place-items:center}
+.strip .th button svg{width:13px;height:13px}
+.cmp{display:flex;align-items:flex-end;gap:6px}
+.cmp .tx{flex:1;min-height:46px;max-height:120px;border-radius:23px;background:var(--pn);border:1px solid var(--ln2);padding:12px 16px;outline:0;resize:none;line-height:1.45;font-size:13.5px}
+.cmp .tx:focus{border-color:var(--ne)}
+.cmp .ib{width:46px;height:46px;background:var(--pn);border:1px solid var(--ln2)}
+.cmp .go{background:var(--ne);color:#0b1a0d;border-color:var(--ne)}
+.cmp .mic.big{background:var(--bl);color:#071318;border-color:var(--bl)}
+.recb{display:none;align-items:center;gap:8px}
+.cmpw.rec .cmp{display:none}.cmpw.rec .recb{display:flex}.cmpw.rec .strip{display:none}
+.live{display:none;font-size:13.5px;padding:4px 8px 10px;min-height:30px}
+.cmpw.rec .live{display:block}
+.live em{color:var(--dim);font-style:normal}
+.live .cur{display:inline-block;width:2px;height:15px;background:var(--red);vertical-align:-2px;margin-left:2px;animation:bl 1s infinite}
+.recb .x{background:var(--pn);border:1px solid var(--ln2)}
+.recb .meter{flex:1;height:46px;border-radius:23px;background:var(--pn);border:1px solid #5a2a22;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:12.5px;min-width:0}
+.recb .dot{width:9px;height:9px;border-radius:50%;background:var(--red);animation:bl 1s infinite;flex:none}
+.recb .lv{flex:1;display:flex;align-items:center;gap:2px;height:26px;overflow:hidden;justify-content:flex-end}
+.recb .lv i{width:3px;flex:none;border-radius:2px;background:var(--red);opacity:.85}
+.recb .go{background:var(--ne);color:#0b1a0d;border:0}
+
+/* realtime call: a phone call, full screen */
+.call{position:absolute;inset:0;z-index:130;display:flex;flex-direction:column;align-items:center;background:radial-gradient(420px 420px at 50% 32%,rgba(93,255,122,.16),transparent 70%),#070a05;transform:translateY(100%);transition:transform .5s var(--out);padding:42px 22px 30px}
+.call.on{transform:none}
+.call .top{width:100%;display:flex;align-items:center;gap:8px}
+.call .top .ib{background:rgba(255,255,255,.06)}
+.call .who{flex:1;text-align:center}
+.call .who b{font:600 17px "Pixelify Sans";letter-spacing:.06em;display:block}
+.call .who span{font-size:12px;color:var(--ne)}
+.call .fc{position:relative;margin-top:16px;width:240px;height:240px;display:grid;place-items:center;flex:none}
+.call .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--ne);opacity:.25;transform:scale(var(--lv,1));transition:transform .12s}
+.call .ring.r2{inset:-16px;opacity:.1}
+.call .fc canvas{position:relative}
+.call .state{margin-top:8px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);height:18px}
+.caps{width:100%;flex:1;margin-top:8px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;-webkit-mask-image:linear-gradient(transparent,#000 40%);min-height:0}
+.caps p{font-size:15px;line-height:1.45;animation:pop .3s var(--spring)}
+.caps p b{font:500 10.5px "DM Mono";letter-spacing:.12em;text-transform:uppercase;display:block;color:var(--dim)}
+.caps p.c{color:var(--tx)}.caps p.y{color:#b9c6ab}.caps p.y b{color:var(--cr)}.caps p.c b{color:var(--ne)}
+.ctl{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;width:100%;margin-top:14px}
+.ctl button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10.5px;color:var(--dim)}
+.ctl button span{width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.08);display:grid;place-items:center;color:var(--tx);transition:all .2s}
+.ctl button.on span{background:var(--tx);color:var(--ol2)}
+.endc{margin-top:16px;width:72px;height:72px;border-radius:50%;background:var(--red);display:grid;place-items:center;color:#fff;box-shadow:0 10px 30px rgba(255,107,87,.35);transition:transform .2s var(--spring);flex:none}
+.endc:active{transform:scale(.9)}.endc svg{width:30px;height:30px;transform:rotate(135deg)}
+.pip{position:absolute;right:18px;top:96px;width:96px;height:136px;border-radius:16px;overflow:hidden;border:2px solid var(--ln2);background:#222;animation:pop .35s var(--spring)}
+.pip img{width:100%;height:100%;object-fit:cover}.pip span{position:absolute;left:6px;bottom:6px;font-size:9.5px;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:6px}
+.callpill{pointer-events:auto;height:18px;padding:0 7px 0 6px;border-radius:9px;background:#2fbf55;color:#04140a;font-size:10.5px;font-weight:600;display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.callpill[hidden]{display:none}
+.callpill svg{width:10px;height:10px;display:block}
+
+/* photo viewer + picker */
+.viewer{position:absolute;inset:0;z-index:140;background:#000;display:flex;align-items:center;justify-content:center;animation:pop .25s}
+.viewer img{max-width:100%;max-height:80%}
+.viewer .ib{position:absolute;top:42px;right:12px;background:rgba(255,255,255,.1)}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 0 14px}
+.gal button{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden}
+.gal img{width:100%;height:100%;object-fit:cover}
+.gal button.on:after{content:"✓";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--ne);color:#0b1a0d;display:grid;place-items:center;font-size:13px}
+.gal button.on img{opacity:.7}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.pick button{height:64px;border-radius:18px;background:var(--pn2);border:1px solid var(--ln2);display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px}
+
+/* ---- Plan ---- */
+.days{display:flex;gap:6px;margin-bottom:12px}
+.days button{flex:1;height:62px;border-radius:16px;border:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px;color:var(--dim)}
+.days button b{font:400 22px/1 "Instrument Serif";color:var(--tx)}
+.days button.on{background:var(--ne);border-color:var(--ne);color:#0b1a0d}.days button.on b{color:#0b1a0d}
+.days button.td:not(.on){border-color:var(--ne)}
+.ev{display:flex;gap:10px;align-items:stretch;margin-bottom:8px;width:100%;text-align:left;animation:pop .3s var(--spring)}
+.ev .tm{width:42px;flex:none;font-size:11.5px;color:var(--dim);padding-top:13px;text-align:right}
+.ev .bx{flex:1;border-radius:18px;padding:10px 10px 10px 16px;background:var(--pn);border:1px solid var(--ln);position:relative;display:flex;gap:10px;align-items:center;overflow:hidden}
+.ev .bx:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.ev .bx b{font-weight:500;display:block}.ev .bx small{color:var(--dim);font-size:11.5px}
+.ev.cur .bx{border-color:var(--ne);background:linear-gradient(90deg,rgba(93,255,122,.08),var(--pn))}
+.ev.done .bx b{text-decoration:line-through;color:var(--dim)}
+.ck{width:36px;height:36px;border-radius:50%;border:2px solid var(--ln2);display:grid;place-items:center;flex:none;transition:all .25s var(--spring)}
+.ck svg{width:16px;height:16px;opacity:0}
+.ck.on{background:var(--ne);border-color:var(--ne);color:#0b1a0d}.ck.on svg{opacity:1}
+.nowline{display:flex;align-items:center;gap:6px;margin:2px 0 10px 12px;font-size:10.5px;color:var(--red)}
+.nowline:after{content:"";flex:1;height:2px;background:var(--red);border-radius:2px}
+.swatch{display:flex;gap:10px}
+.swatch button{width:32px;height:32px;border-radius:50%;background:var(--c)}
+.swatch button.on{box-shadow:0 0 0 3px var(--pn),0 0 0 5px var(--c)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* ---- Study ---- */
+.sess{background:radial-gradient(300px 200px at 100% 0,rgba(217,152,74,.18),transparent),var(--pn)}
+.sess .big{margin:2px 0 4px}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tools button{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:12px;height:92px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;transition:transform .15s var(--spring)}
+.tools button:active{transform:scale(.95)}
+.tools button svg{color:var(--c,var(--ne))}.tools button b{font-weight:500;font-size:12.5px}
+.tools button small{display:block;color:var(--dim);font-size:10.5px;min-height:15px}
+.fc3{perspective:1200px;height:300px;margin:6px 0 14px;cursor:pointer}
+.fc3 .in{position:relative;width:100%;height:100%;transition:transform .6s var(--spring),opacity .4s;transform-style:preserve-3d}
+.fc3.flip .in{transform:rotateY(180deg)}
+.fc3 .fa{position:absolute;inset:0;backface-visibility:hidden;border-radius:26px;background:var(--pn);border:1px solid var(--ln2);padding:22px;display:flex;flex-direction:column}
+.fc3 .fa.bk{transform:rotateY(180deg);background:var(--pn2)}
+.fc3 .fa small{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.fc3 .fa p{flex:1;display:flex;align-items:center;font:400 27px/1.25 "Instrument Serif"}
+.fc3 .fa em{font-style:normal;color:var(--dim);font-size:11.5px;text-align:center}
+.fc3.out .in{transform:rotateY(180deg) translateX(-60%) rotate(-8deg);opacity:0;transition:transform .4s var(--out),opacity .35s}
+.grade{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grade button{height:58px;border-radius:16px;background:var(--pn);border:1px solid var(--ln);font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.grade button small{font-size:10px;color:var(--dim)}
+.grade button:nth-child(1){color:var(--co)}.grade button:nth-child(2){color:var(--am)}.grade button:nth-child(3){color:var(--ne)}.grade button:nth-child(4){color:var(--bl)}
+.q{font:400 22px/1.3 "Instrument Serif";margin-bottom:12px}
+.mk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--ln);font-size:13px}
+.mk:last-child{border:0}.mk>b{width:22px;flex:none;font-weight:600}.mk.ok>b{color:var(--ne)}.mk.no>b{color:var(--co)}
+.score{font:400 46px/1 "Instrument Serif"}.score small{font:12px "DM Mono";color:var(--dim)}
+.step{border-left:2px solid var(--ln2);padding:4px 0 12px 14px;margin-left:6px;animation:pop .35s var(--spring)}
+.step b{font-size:10.5px;letter-spacing:.12em;color:var(--ne);text-transform:uppercase}
+.inkwrap{position:relative;border-radius:22px;overflow:hidden;border:1px solid var(--ln2)}
+.inkwrap canvas{display:block;width:100%;height:520px;touch-action:none;cursor:crosshair}
+.paper{background:#f3ecd2 repeating-linear-gradient(transparent 0 31px,#c9d6e8 31px 32px)}
+.gridbg{background-color:#10150e;background-image:linear-gradient(#1d2716 1px,transparent 1px),linear-gradient(90deg,#1d2716 1px,transparent 1px);background-size:24px 24px}
+.tbar{display:flex;gap:6px;align-items:center;margin:10px 0}
+.pen{width:34px;height:34px;border-radius:50%;background:var(--c);border:3px solid transparent}
+.pen.on{border-color:var(--tx);box-shadow:0 0 0 2px var(--ol2) inset}
+.note p{margin-bottom:10px;font-size:13.5px}.note h4{font:400 22px "Instrument Serif";margin:14px 0 6px}
+.mast{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--ln);width:100%;text-align:left}
+.mast:last-child{border:0}.mast b{flex:1;font-weight:500;font-size:13px}.mast .bar{width:90px}
+.mast small{width:34px;text-align:right;color:var(--dim);font-size:11px}
+
+/* ---- Memory ---- */
+.meter{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:0 4px 6px}
+.srch{display:flex;align-items:center;gap:8px;height:44px;border-radius:14px;background:var(--pn);border:1px solid var(--ln);padding:0 12px;margin-bottom:12px;color:var(--dim)}
+.srch input{flex:1;background:none;border:0;outline:0;color:var(--tx)}
+.mem{background:var(--pn);border:1px solid var(--ln);border-radius:18px;margin-bottom:8px;overflow:hidden;transition:border-color .2s,opacity .3s,max-height .35s var(--out),margin .35s;max-height:600px}
+.mem.open{border-color:var(--ln2);background:var(--pn2)}
+.mem .mt{display:block;width:100%;text-align:left;padding:13px 14px;font-size:13px;line-height:1.55}
+.mem .mt>span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mem.open .mt>span:last-child{display:block}
+.mem .tag{display:inline-block;font:600 11px "Pixelify Sans";color:var(--am);background:rgba(217,152,74,.12);border-radius:6px;padding:1px 7px;margin-bottom:4px;letter-spacing:.04em}
+.mem .acts{display:none;gap:8px;padding:0 14px 12px}
+.mem.open .acts{display:flex}
+.mem .acts button{height:38px;padding:0 14px;border-radius:99px;border:1px solid var(--ln2);font-size:12px;display:flex;align-items:center;gap:6px}
+.mem .acts button svg{width:15px;height:15px}
+.mem .acts .rm{color:var(--red);border-color:#5a2a22}
+.mem .ed{padding:12px 14px}
+.mem .ed .row{margin-top:8px}.mem .ed .cnt{font-size:11px;color:var(--dim)}.mem .ed .cnt.over{color:var(--red)}
+.mem.gone{opacity:0;max-height:0;margin:0;border-width:0}
+.addrow{width:100%;display:flex;align-items:center;gap:10px;padding:14px;border-radius:18px;border:1.5px dashed var(--ln2);color:var(--dim);font-size:13px;margin-top:4px}
+.addrow svg{color:var(--ne)}
+
+/* ---- Arm ---- */
+.jt{margin-bottom:12px}.jt .row{font-size:12px;margin-bottom:2px}.jt .row b{font-weight:500}.jt .row span{color:var(--ne);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:none}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:9px;background:linear-gradient(90deg,var(--ne) var(--v,50%),var(--ln) var(--v,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--tx);margin-top:-9px;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+input[type=range]:disabled{opacity:.35}
+.estop{position:sticky;bottom:12px;z-index:3;width:100%;height:60px;border-radius:20px;background:var(--red);color:#fff;font-weight:600;font-size:15px;letter-spacing:.08em;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 8px 24px rgba(255,107,87,.25);margin-top:4px}
+.estop.on{background:var(--pn2);color:var(--red);border:2px solid var(--red);box-shadow:none}
+.moods{display:flex;flex-wrap:wrap;gap:6px}
+.steps{margin-top:10px;font-size:12px}.steps div{display:flex;gap:8px;align-items:center;padding:4px 0;color:var(--dim)}
+.steps div.d{color:var(--tx)}.steps div.d:before{content:"✓";color:var(--ne)}.steps div.a{color:var(--am)}.steps div.a:before{content:"●";animation:bl 1s infinite}
+.steps div.w:before{content:"○"}
+
+/* ---- Widgets: an Android home screen ---- */
+.home{border-radius:26px;padding:14px 10px;background:radial-gradient(260px 240px at 20% 10%,#2a4a2a,transparent),radial-gradient(260px 260px at 90% 80%,#1d3742,transparent),#0f1a14}
+.wg{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:74px;gap:10px;grid-auto-flow:dense}
+.w{position:relative;border-radius:22px;padding:3px;background:conic-gradient(var(--c,var(--ne)) calc(var(--p,1)*1turn),rgba(255,255,255,.08) 0);cursor:pointer;transition:transform .2s var(--spring)}
+.w:active{transform:scale(.96)}
+.w>div{width:100%;height:100%;border-radius:19px;background:rgba(11,15,8,.94);padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;position:relative}
+.w.s4x2{grid-column:span 4;grid-row:span 2}.w.s2x2{grid-column:span 2;grid-row:span 2}.w.s2x1{grid-column:span 2}
+.w .wl{font-size:9.5px;letter-spacing:.14em;color:var(--c,var(--ne));text-transform:uppercase}
+.w .wt{font:400 22px/1.1 "Instrument Serif";margin:2px 0}
+.w .ws{font-size:10.5px;color:var(--dim);line-height:1.35}
+.w .hero2{font-size:38px;line-height:1;margin:2px 0 6px}
+.w.shake .hero2{animation:shk .12s linear infinite}
+@keyframes shk{25%{transform:translate(-3px,1px) rotate(-6deg)}75%{transform:translate(3px,-1px) rotate(6deg)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.w.s4x2>div{flex-direction:row;justify-content:flex-start;text-align:left;gap:12px;padding:10px 16px}
+.w canvas{image-rendering:pixelated}
+.w .nl{font-size:9.5px;color:var(--dim);letter-spacing:.1em;margin-top:6px}
+.w .half{display:flex;width:100%;flex:1;gap:6px}.w .half button{flex:1;border-radius:14px;background:var(--pn2);font-size:30px;display:grid;place-items:center}
+.w .logs{font-size:9px;color:var(--ne);text-align:left;width:100%;line-height:1.35;height:100%;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+.w .nap{font:400 36px/1 "Instrument Serif"}
+.w .wbtn{margin-top:4px;height:26px;padding:0 12px;border-radius:99px;background:var(--c,var(--ne));color:#0b1a0d;font-size:10px;font-weight:600}
+.lnch{text-align:center;font-size:10px;color:#cfe;opacity:.7;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="dev"><div class="ph" id="ph">
+  <div class="sb">
+    <span class="sbl"><span>17:42</span><span class="callpill" id="callpill" hidden data-act="call-return" aria-label="Back to the call with Cyph"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg><b id="pilltime">0:00</b></span></span>
+    <span class="sbr"><svg width="15" height="11" viewBox="0 0 15 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx=".6"/><rect x="4" y="5" width="3" height="6" rx=".6"/><rect x="8" y="2.5" width="3" height="8.5" rx=".6"/><rect x="12" y="0" width="3" height="11" rx=".6" opacity=".35"/></svg><b>5G</b><svg width="22" height="11" viewBox="0 0 22 11"><rect x=".5" y=".5" width="18" height="10" rx="3" fill="none" stroke="currentColor" opacity=".5"/><rect x="2" y="2" width="12.6" height="7" rx="1.6" fill="currentColor"/><rect x="19.6" y="3.5" width="1.6" height="4" rx=".8" fill="currentColor" opacity=".5"/></svg></span>
+  </div>
+
+  <!-- ============ TODAY ============ -->
+  <section class="pg" data-s="today">
+    <div class="ab"><h1><small>Thursday 3 December</small>Evening, <i>Haziq</i></h1>
+      <button class="ib" data-act="call" aria-label="Call Cyph"><svg class="i"><use href="#i-phone"/></svg></button></div>
+    <div class="bd">
+      <div class="card hero" style="padding-bottom:0">
+        <canvas data-face="home" data-scale="3" aria-label="Cyph. Tap to boop."></canvas>
+        <div class="say"><span id="homesay"></span>
+          <div class="row"><button class="btn sm go" data-act="session">Do 5 cards</button><button class="btn sm" data-act="say-next">Not now</button></div></div>
+      </div>
+      <div class="card now" id="nowcard"></div>
+      <div class="qa">
+        <button data-act="call"><svg class="i"><use href="#i-phone"/></svg>Call</button>
+        <button data-act="voice-start" style="--c:var(--bl)"><svg class="i"><use href="#i-mic"/></svg>Talk</button>
+        <button data-act="photo-chat" style="--c:var(--am)"><svg class="i"><use href="#i-cam"/></svg>Snap it</button>
+        <button data-act="ev-add" style="--c:var(--co)"><svg class="i"><use href="#i-plus"/></svg>Plan it</button>
+      </div>
+      <div class="duo">
+        <button class="card" data-go="study"><div class="lbl" style="margin:0 0 6px">Cards due</div><div class="big"><span id="duebig">14</span> <small>· 6-day streak</small></div></button>
+        <button class="card" data-go="arm"><div class="lbl" style="margin:0 0 6px">Arm</div><div class="armst" id="armmini"><span class="dotc"></span><span style="font-size:12.5px" id="armminit">Connected<br><small style="color:var(--dim)">resting</small></span></div></button>
+      </div>
+      <div class="lbl">Later today <button data-go="plan">Full plan</button></div>
+      <div class="card list" id="latermini"></div>
+    </div>
+  </section>
+
+  <!-- ============ CHAT ============ -->
+  <section class="pg" data-s="chat">
+    <div class="chathd">
+      <button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button>
+      <div class="av"><canvas data-face="chat" data-scale="1"></canvas></div>
+      <div class="nm"><b>CYPH</b><span class="st" id="cst">online</span></div>
+      <button class="vpill" id="vpill" data-act="voice-mode" aria-pressed="false"><svg class="i"><use href="#i-wave"/></svg>Voice</button>
+      <button class="ib" data-act="call" aria-label="Realtime call"><svg class="i"><use href="#i-phone"/></svg></button>
+      <button class="ib" data-act="chat-menu" aria-label="Chat options" style="width:36px"><svg class="i"><use href="#i-dots"/></svg></button>
+    </div>
+    <div id="callbar" class="callbar" hidden data-act="call-return"><svg class="i" style="width:16px;height:16px"><use href="#i-phone"/></svg>Realtime call · <span id="cbtime">0:00</span> · tap to return</div>
+    <div class="msgs" id="msgs"></div>
+    <div class="cmpw" id="cmpw">
+      <div class="strip" id="strip" hidden></div>
+      <div class="live" id="live"></div>
+      <div class="cmp">
+        <button class="ib" data-act="attach" aria-label="Add photos"><svg class="i"><use href="#i-plus"/></svg></button>
+        <textarea class="tx" id="tx" rows="1" placeholder="Message Cyph"></textarea>
+        <button class="ib mic" id="micbtn" data-act="voice-start" aria-label="Talk"><svg class="i"><use href="#i-mic"/></svg></button>
+        <button class="ib go" id="sendbtn" data-act="send" aria-label="Send" hidden><svg class="i"><use href="#i-up"/></svg></button>
+      </div>
+      <div class="recb">
+        <button class="ib x" data-act="voice-cancel" aria-label="Cancel"><svg class="i"><use href="#i-x"/></svg></button>
+        <div class="meter"><span class="dot"></span><span id="rect">0:00</span><div class="lv" id="lv"></div></div>
+        <button class="ib go" data-act="voice-send" aria-label="Send voice"><svg class="i"><use href="#i-up"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PLAN ============ -->
+  <section class="pg" data-s="plan">
+    <div class="ab"><h1><small id="plansub">Today</small>Your <i>plan</i></h1>
+      <button class="ib" data-act="ev-add" aria-label="Add to plan"><svg class="i"><use href="#i-plus"/></svg></button></div>
+    <div class="bd"><div class="days" id="days"></div><div id="tl"></div></div>
+  </section>
+
+  <!-- ============ STUDY ============ -->
+  <section class="pg" data-s="study">
+    <div class="ab"><h1><small id="studysub">14 due · 6-day streak</small>Study</h1></div>
+    <div class="bd">
+      <div class="chips" id="subjs"></div>
+      <div class="card sess" style="margin-top:10px">
+        <div class="lbl" style="margin:0">Now</div>
+        <div class="big">Eighteen <i class="serif" style="color:var(--am)">minutes</i></div>
+        <div style="color:var(--dim);font-size:12px;margin-bottom:12px">5 cards, then 1 exam question</div>
+        <div class="row"><button class="btn go" data-act="session">Start session</button><button class="btn" data-go="debrief">Debrief</button></div>
+      </div>
+      <div class="lbl">Tools</div>
+      <div class="tools" id="tools"></div>
+    </div>
+  </section>
+
+  <section class="pg sub" data-s="cards">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1 id="cardshd">Cards</h1><span style="font-size:12px;color:var(--dim);padding-right:12px" id="cardsleft"></span></div>
+    <div class="bd" id="cardsbd"></div>
+  </section>
+  <section class="pg sub" data-s="practice">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>Exam <i>practice</i></h1></div>
+    <div class="bd" id="pracbd"></div>
+  </section>
+  <section class="pg sub" data-s="tutor">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>Step by <i>step</i></h1></div>
+    <div class="bd" id="tutbd"></div>
+  </section>
+  <section class="pg sub" data-s="notes">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>Your <i>notes</i></h1></div>
+    <div class="bd" id="notesbd"></div>
+  </section>
+  <section class="pg sub" data-s="note">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1 id="notehd">Note</h1></div>
+    <div class="bd note" id="notebd"></div>
+  </section>
+  <section class="pg sub" data-s="ink">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1 id="inkhd">Notebook</h1><span id="inkpg" style="font-size:12px;color:var(--dim);padding-right:10px"></span></div>
+    <div class="bd">
+      <div class="inkwrap" id="inkwrap"><canvas id="ink"></canvas></div>
+      <div class="tbar" id="inktools"></div>
+      <div class="row"><button class="btn sm" data-act="ink-prev" id="inkprev">← Page</button><button class="btn sm" data-act="ink-next" id="inknext">Page →</button><span class="sp"></span><button class="btn sm go" data-act="ink-ask">Ask Cyph</button></div>
+    </div>
+  </section>
+  <section class="pg sub" data-s="library">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>What Cyph <i>knows</i></h1></div>
+    <div class="bd"><div class="card list" id="libl"></div></div>
+  </section>
+  <section class="pg sub" data-s="debrief">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>Okay, <i>spill</i></h1></div>
+    <div class="bd" id="debbd"></div>
+  </section>
+  <section class="pg sub" data-s="inbox">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>Filed <i>today</i></h1></div>
+    <div class="bd" id="inboxbd"></div>
+  </section>
+
+  <!-- ============ MORE ============ -->
+  <section class="pg" data-s="more">
+    <div class="ab"><h1><small>Everything else</small>More</h1></div>
+    <div class="bd">
+      <div class="card list">
+        <button class="it" data-go="memory"><span class="ic"><svg class="i"><use href="#i-brain"/></svg></span><span class="sp"><b>Memory</b><small id="memcountmore">What Cyph remembers</small></span><svg class="i chev"><use href="#i-chev"/></svg></button>
+        <button class="it" data-go="arm" style="--c:var(--tl)"><span class="ic"><svg class="i"><use href="#i-arm"/></svg></span><span class="sp"><b>Arm</b><small id="armmore">Connected · resting</small></span><svg class="i chev"><use href="#i-chev"/></svg></button>
+        <button class="it" data-go="widgets" style="--c:var(--am)"><span class="ic"><svg class="i"><use href="#i-grid"/></svg></span><span class="sp"><b>Widgets</b><small>12 for your home screen</small></span><svg class="i chev"><use href="#i-chev"/></svg></button>
+      </div>
+      <div class="card list">
+        <button class="it" data-go="settings" style="--c:var(--dim)"><span class="ic"><svg class="i"><use href="#i-gear"/></svg></span><span class="sp"><b>Settings</b><small>Voice, notifications, server</small></span><svg class="i chev"><use href="#i-chev"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="pg sub" data-s="memory">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>Memory</h1><button class="ib" data-act="mem-add" aria-label="Add a memory"><svg class="i"><use href="#i-plus"/></svg></button></div>
+    <div class="bd">
+      <div class="seg" id="memseg"><span class="th"></span><button data-f="user" class="on">About you</button><button data-f="memory">His notes</button><button data-f="people">People</button></div>
+      <div class="meter"><span id="memuse"></span><span id="memmax"></span></div>
+      <div class="bar" style="margin-bottom:12px"><i id="membar"></i></div>
+      <label class="srch"><svg class="i" style="width:18px;height:18px"><use href="#i-search"/></svg><input id="memq" placeholder="Search memory"></label>
+      <div id="memlist"></div>
+      <button class="addrow" data-act="mem-add"><svg class="i"><use href="#i-plus"/></svg>Something Cyph should remember</button>
+    </div>
+  </section>
+
+  <section class="pg sub" data-s="arm">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>The <i>arm</i></h1></div>
+    <div class="bd">
+      <div class="card" style="display:flex;gap:14px;align-items:center">
+        <canvas data-face="arm" data-scale="2"></canvas>
+        <div class="sp"><div class="armst" id="armst"><span class="dotc"></span><b style="font-weight:500" id="armstate">Connected · resting</b></div>
+          <div style="font-size:11.5px;color:var(--dim);margin-top:4px">From the PC over hazserver · 38 ms</div></div>
+      </div>
+      <div class="seg" id="armseg"><span class="th"></span><button data-m="manual" class="on">Manual</button><button data-m="task">Task</button><button data-m="moods">Moods</button></div>
+      <div id="arm-manual">
+        <div class="card" id="joints"></div>
+        <div class="row" style="margin-bottom:10px"><button class="btn sp" data-act="grip" data-v="0" style="justify-content:center">Open gripper</button><button class="btn sp" data-act="grip" data-v="1" style="justify-content:center">Close gripper</button></div>
+        <button class="btn" style="width:100%;justify-content:center;margin-bottom:12px" data-act="arm-home">Back to rest pose</button>
+      </div>
+      <div id="arm-task" hidden>
+        <div class="card"><textarea class="inp" id="armgoal" rows="2" placeholder="Tell the arm what to do, like “pass me the red marker”"></textarea>
+          <div class="row" style="margin-top:10px"><button class="btn go" data-act="arm-run">Run</button><span class="sp"></span><span style="font-size:11px;color:var(--dim)">He looks with the camera first</span></div>
+          <div class="steps" id="armsteps"></div></div>
+      </div>
+      <div id="arm-moods" hidden><div class="card"><div class="moods" id="moods"></div><p style="font-size:11.5px;color:var(--dim);margin-top:10px">The arm plays it and his face wears it, everywhere he's on screen.</p></div></div>
+      <button class="estop" id="estop" data-act="estop">■ STOP</button>
+    </div>
+  </section>
+
+  <section class="pg sub" data-s="widgets">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>Widgets</h1></div>
+    <div class="bd">
+      <p style="font-size:12px;color:var(--dim);margin:0 4px 12px">All 12 are live below, so tap them. To add one, long-press your home screen, then Widgets, then Cyph.</p>
+      <div class="home"><div class="wg" id="wg"></div><div class="lnch">your home screen</div></div>
+    </div>
+  </section>
+
+  <section class="pg sub" data-s="settings">
+    <div class="ab sm"><button class="ib" data-back aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button><h1>Settings</h1></div>
+    <div class="bd">
+      <div class="lbl">Voice</div><div class="card list" id="setvoice"></div>
+      <div class="lbl">Notifications</div><div class="card list" id="setnote"></div>
+      <div class="lbl">Connection</div>
+      <div class="card list">
+        <div class="it"><span class="ic"><svg class="i"><use href="#i-wave"/></svg></span><span class="sp"><b>hazserver</b><small id="ping">Connected · 38 ms</small></span><button class="btn sm" data-act="ping">Test</button></div>
+        <button class="it" data-act="signout" style="color:var(--red)"><span class="ic" style="--c:var(--red)"><svg class="i"><use href="#i-x"/></svg></span><span class="sp"><b>Unlink this phone</b><small>You'll need a new pairing code from the PC</small></span></button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button data-go="today"><svg class="i"><use href="#i-home"/></svg>Today</button>
+    <button data-go="plan"><svg class="i"><use href="#i-cal"/></svg>Plan</button>
+    <button class="orb" data-go="chat" id="orb" aria-label="Cyph. Tap to chat, hold to talk"><canvas data-face="orb" data-scale="1"></canvas></button>
+    <button data-go="study"><svg class="i"><use href="#i-book"/></svg>Study<span class="bdg" id="duebdg">14</span></button>
+    <button data-go="more"><svg class="i"><use href="#i-dots"/></svg>More</button>
+  </nav>
+
+  <section class="call" id="call" aria-label="Realtime call">
+    <div class="top">
+      <button class="ib" data-act="call-min" aria-label="Minimise"><svg class="i"><use href="#i-down"/></svg></button>
+      <div class="who"><b>CYPH</b><span id="calltime">Connecting…</span></div>
+      <span style="width:44px"></span>
+    </div>
+    <div class="fc"><span class="ring r2"></span><span class="ring" id="ring"></span><canvas data-face="call" data-scale="5"></canvas></div>
+    <div class="state" id="callstate"></div>
+    <div class="caps" id="caps"></div>
+    <div class="pip" id="pip" hidden><img id="pipimg" alt=""><span>He can see this</span></div>
+    <div class="ctl">
+      <button data-act="call-mute" id="cmute"><span><svg class="i"><use href="#i-mic"/></svg></span>Mute</button>
+      <button data-act="call-cam" id="ccam"><span><svg class="i"><use href="#i-cam"/></svg></span>Show him</button>
+      <button data-act="call-spk" id="cspk" class="on"><span><svg class="i"><use href="#i-spk"/></svg></span>Speaker</button>
+      <button data-act="call-cc" id="ccc" class="on"><span><svg class="i"><use href="#i-cc"/></svg></span>Captions</button>
+    </div>
+    <button class="endc" data-act="call-end" aria-label="End call"><svg class="i"><use href="#i-phone"/></svg></button>
+  </section>
+
+  <div class="scrim" id="scrim" data-act="sheet-close"></div>
+  <section class="sheet" id="sheet" role="dialog"></section>
+  <div class="snack" id="snack"><span id="snackt"></span><button id="snackb" hidden>Undo</button></div>
+  <div class="gest"></div>
+</div></div>
+
+<aside class="why">
+  <div class="brand">CYPH · PHONE · MOCKUP v2</div>
+  <h3 id="whyh"></h3>
+  <div id="whyb"></div>
+  <h4>Jump to</h4>
+  <div class="jump" id="jump"></div>
+  <h4>Rules this follows</h4>
+  <ul>
+    <li><b>Every control does something.</b> If a button had no job, it got cut.</li>
+    <li><b>The real Cyph.</b> Every face here is the actual engine (<code>src/face/engine.ts</code>) the PC and iPad use. Tap one to boop him.</li>
+    <li><b>Same backend.</b> Chat, voice, realtime, memory, plan, study, arm and widgets all use the endpoints and native code the app already has (Voice.kt, Live.kt, Widgets.kt, Silly.kt).</li>
+    <li><b>Thumbs first.</b> Main actions sit in the bottom half. Tap targets are at least 44px. One colour per meaning.</li>
+  </ul>
+</aside>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 7h6"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></symbol>
+  <symbol id="i-micoff" viewBox="0 0 24 24"><path d="M9 9v2a3 3 0 0 0 5 2.2M15 9.3V5a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v4M3 3l18 18"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+  <symbol id="i-spk" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-ear" viewBox="0 0 24 24"><path d="M7 9a5 5 0 0 1 10 0c0 3-3 4-3 7a3 3 0 0 1-6 0"/></symbol>
+  <symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 10.5a2 2 0 1 0 0 3M16 10.5a2 2 0 1 0 0 3"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></symbol>
+  <symbol id="i-arm" viewBox="0 0 24 24"><path d="M5 21h8M9 21v-4l-3-7 7-5 5 3M18 8l2 3M18 8l-1 4"/><circle cx="6" cy="10" r="1.5"/><circle cx="13" cy="5" r="1.5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="15" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-steps" viewBox="0 0 24 24"><path d="M4 20h5v-5h5v-5h6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20l4-4 4 4"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 2.5 15-3.5 1z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/></symbol>
+  <symbol id="i-exam" viewBox="0 0 24 24"><path d="M6 3h12v18H6z"/><path d="M9 8l1.5 1.5L13 7M9 14h6"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="M16 3l5 5-11 11H5l-2-2z"/><path d="M9 10l5 5M10 21h11"/></symbol>
+</svg>
+
+<script>
+/* ======================= helpers ======================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ic=(n,st="")=>`<svg class="i" ${st}><use href="#i-${n}"/></svg>`;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const mmss=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
+window.FACES=window.FACES||{};
+const F=k=>window.FACES[k];
+const faces=fn=>Object.values(window.FACES).forEach(e=>{try{fn(e)}catch{}});
+const NOW_MIN=17*60+42;
+const hm=m=>`${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
+const tnow=()=>hm(NOW_MIN);
+
+/* mock photos are drawn, so the mockup needs no image files */
+const svgURI=s=>"data:image/svg+xml;utf8,"+encodeURIComponent(s);
+const PH={
+  sheet:svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><rect width="300" height="300" fill="#6d6a5c"/><g transform="rotate(-4 150 150)"><rect x="40" y="20" width="220" height="270" fill="#f4efe0"/><g stroke="#b9c7d9">${[...Array(12)].map((_,i)=>`<line x1="50" x2="250" y1="${60+i*18}" y2="${60+i*18}"/>`).join("")}</g><text x="52" y="48" font-family="serif" font-size="14" fill="#222">Q4. 2H₂ + O₂ → 2H₂O</text><text x="52" y="90" font-family="cursive" font-size="15" fill="#2340a0">n(H₂) = 4/2 = 2 mol</text><text x="52" y="126" font-family="cursive" font-size="15" fill="#2340a0">n(O₂) = 2 × 0.5 = 1</text><circle cx="196" cy="122" r="16" fill="none" stroke="#d22" stroke-width="2"/></g></svg>`),
+  arm:svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><rect width="300" height="300" fill="#1b2318"/><rect y="210" width="300" height="90" fill="#3b2f22"/><g stroke="#cfd8c0" stroke-width="14" stroke-linecap="round" fill="none"><path d="M90 220 L110 140 L190 110"/><path d="M190 110 l26 -14 M190 110 l26 12"/></g><circle cx="110" cy="140" r="10" fill="#5dff7a"/><rect x="225" y="180" width="18" height="40" rx="4" fill="#e33"/></svg>`),
+  desk:svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><rect width="300" height="300" fill="#4a3a2a"/><rect x="30" y="40" width="150" height="110" rx="6" fill="#111"/><rect x="38" y="48" width="134" height="88" fill="#1f3d2a"/><rect x="190" y="160" width="80" height="110" fill="#f3ecd2" transform="rotate(8 230 215)"/><circle cx="80" cy="220" r="28" fill="#c8b48a"/><circle cx="80" cy="220" r="20" fill="#5a3a20"/></svg>`),
+  graph:svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><rect width="300" height="300" fill="#f4efe0"/><g stroke="#d0d8e4">${[...Array(15)].map((_,i)=>`<line x1="${i*20}" x2="${i*20}" y1="0" y2="300"/><line y1="${i*20}" y2="${i*20}" x1="0" x2="300"/>`).join("")}</g><path d="M30 260 L30 30 M30 260 L280 260" stroke="#222" stroke-width="2"/><path d="M40 60 Q150 420 260 60" stroke="#2340a0" stroke-width="3" fill="none"/></svg>`),
+  board:svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><rect width="300" height="300" fill="#10150e"/><text x="30" y="80" font-family="cursive" font-size="26" fill="#5dff7a">y = x² − 4x + 3</text><text x="30" y="140" font-family="cursive" font-size="22" fill="#f08a73">roots? 1 and 3</text><path d="M40 170 Q150 400 260 170" stroke="#5b9fb8" stroke-width="3" fill="none"/></svg>`),
+  cat:svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><rect width="300" height="300" fill="#24342a"/><circle cx="150" cy="170" r="80" fill="#d9984a"/><path d="M85 120 L95 60 L130 100 M215 120 L205 60 L170 100" fill="#d9984a"/><circle cx="125" cy="160" r="9" fill="#111"/><circle cx="175" cy="160" r="9" fill="#111"/><path d="M140 190 q10 10 20 0" stroke="#111" stroke-width="4" fill="none"/></svg>`),
+};
+const GALLERY=["sheet","graph","board","arm","desk","cat"];
+
+/* ======================= navigation ======================= */
+const TABS=["today","plan","chat","study","more"];
+const STUDYSUB=["cards","practice","tutor","notes","note","ink","library","debrief","inbox"];
+let cur="today",stack=[];
+const WHY={
+  today:["Today, at a <i>glance</i>",["<b>He talks first.</b> His line is about what's on now, with one button that acts on it. “Not now” gives his next suggestion.","<b>The Now card</b> shows the block that's on, how much is left, what's next, and a check to mark it done. The same data feeds the widgets.","<b>Four quick actions</b> at thumb height: call him, talk (voice in chat), snap a photo into the chat, add a plan block."]],
+  chat:["Chat, voice and <i>photos</i>",["<b>Mic:</b> he listens and your words show live as you speak (STT). Send, and his reply comes back as text <i>and</i> is spoken aloud (TTS). Stop cuts him off. Listen plays a reply again.","<b>The Voice pill</b> makes it hands-free: after he speaks, he listens again. It's still the chat, not a call.","<b>+</b> adds photos from the camera or gallery, up to 4, each removable before sending. Tap a sent photo to see it full screen.","<b>The phone icon</b> opens Realtime as a call. Back returns to the tab you came from."]],
+  call:["Realtime is a <i>call</i>",["Full screen, like a phone call: his face, a timer, and live captions for both of you.","<b>Mute, Show him</b> (the camera, so he can see what you point at), <b>Speaker/Earpiece, Captions.</b>","<b>Minimise</b> keeps the call going with a green pill on top. Ending it puts a call record with the transcript into the chat.","The mic is open only while the call screen is up (Live.kt)."]],
+  plan:["The <i>plan</i>",["The week strip picks a day. The red line is now.","Tap a block to edit or delete it (with undo). The check marks it done and updates Today and the widgets."]],
+  study:["Study: everything the PC <i>has</i>",["The same tools as the PC and iPad: Now session, Debrief, Inbox, Library, Notes, Cards, Ask Cyph, Tutor, Practice, Notebook, Board.","Subject chips filter the counts and the tools."]],
+  cards:["Cards",["Tap the card to flip it. The grade buttons show only after you flip, so you can't grade without looking. “Again” puts it back in the deck."]],
+  practice:["Exam <i>practice</i>",["Type your answer or attach a photo of your working. He marks it point by point, the way the mark scheme does, and can turn the mistake into a card."]],
+  tutor:["Step by <i>step</i>",["One step at a time. “I'm stuck” gives a hint, and the hint count shows at the end."]],
+  notes:["Notes",["Tap a note to read it, then turn it into cards."]],note:["A note",["Make cards from it in one tap."]],
+  ink:["Notebook and <i>board</i>",["Draw with your finger: colours, eraser, undo, clear (with undo), pages. “Ask Cyph” sends the page to the chat as a photo."]],
+  library:["Library",["Mastery for each topic. Tap one to study it."]],
+  debrief:["Debrief",["Tell him how it went, by typing or by voice. He answers and files it to the Inbox."]],
+  inbox:["Inbox",["What got filed today. Tap an item to open it, then file it to a subject."]],
+  more:["More",["Memory, Arm, Widgets and Settings. The tab bar keeps only what you use every day."]],
+  memory:["Memory, <i>fixed</i>",["<b>No more swipe.</b> Tap an entry to open it: you get the full text, then <b>Edit</b> and <b>Remove</b> as normal buttons under it.","Edit works in place, with the character limit the server enforces (1200 for about you and his notes, 3500 for people).","Remove doesn't ask first. You get 5 seconds to undo it.","Add is in the header and at the end of the list. Nothing floats over the entries."]],
+  arm:["The <i>arm</i>",["Manual sliders use the full manual limits (the shoulder goes down to 40°). The gripper moves only when you tell it to.","Task mode runs a goal and shows each step. Moods play on the arm and on his face.","STOP is always at the bottom, under your thumb."]],
+  widgets:["All 12 <i>widgets</i>",["The same 12 as the Android build: wide, next up, strip, face, battery, boop, snacks, ball, coin and dice, nap, excuses, look busy.","The glowing edge is the readout (progress, fullness, energy). Each one works here the way it does on the home screen."]],
+  settings:["Settings",["Every toggle saves straight away. Unlinking asks first, because you'd need a new pairing code."]],
+};
+function show(s,{back=false}={}){
+  if(s==="call"){openCall();return}
+  const to=$(`.pg[data-s="${s}"]`);if(!to)return;
+  if(s!==cur){
+    if(!back){if(s==="chat")stack=[cur];else if(TABS.includes(s))stack=[];else stack.push(cur)}
+    const from=$(`.pg[data-s="${cur}"]`);from.classList.remove("on");from.classList.toggle("back",!back);
+    to.classList.remove("back");to.classList.add("on");cur=s;
+  }
+  const tabFor=TABS.includes(s)?s:STUDYSUB.includes(s)?"study":"more";
+  $$("#tabs [data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===tabFor));
+  $("#tabs").classList.toggle("hide",s==="chat"||to.classList.contains("sub"));
+  $("#snack").style.bottom=(s==="chat"?96:to.classList.contains("sub")?24:104)+"px";
+  closeSheet();renderWhy(s);initScreen(s);
+  if(s==="chat")setTimeout(()=>{$("#msgs").scrollTop=1e6},30);
+  history.replaceState(null,"","?p="+s);
+}
+function goBack(){if(recOn)cancelRec();show(stack.pop()||"today",{back:true})}
+function renderWhy(s){const w=WHY[s]||WHY.today;$("#whyh").innerHTML=w[0];$("#whyb").innerHTML="<ul>"+w[1].map(x=>`<li>${x}</li>`).join("")+"</ul>";$$("#jump button").forEach(b=>b.classList.toggle("on",b.dataset.j===s))}
+$("#jump").innerHTML=["today","chat","call","plan","study","cards","practice","tutor","ink","memory","arm","widgets","settings"].map(k=>`<button data-j="${k}">${k}</button>`).join("");
+function initScreen(s){({today:renderNow,plan:renderPlan,study:renderStudy,memory:()=>{renderMem();setTimeout(()=>seg($("#memseg"),$("#memseg .on")),30)},arm:()=>{renderJoints();setTimeout(()=>seg($("#armseg"),$("#armseg .on")),30)},widgets:renderWidgets,settings:renderSet,tutor:renderTut,notes:renderNotes,library:renderLib,inbox:renderInbox,ink:sizeInk})[s]?.()}
+
+/* ======================= sheet + snackbar ======================= */
+function sheet(html,mount){$("#sheet").innerHTML=html;$("#sheet").classList.add("on");$("#scrim").classList.add("on");mount&&mount($("#sheet"))}
+function closeSheet(){$("#sheet").classList.remove("on");$("#scrim").classList.remove("on")}
+let snT;
+function snack(t,undo){const s=$("#snack");$("#snackt").textContent=t;const b=$("#snackb");b.hidden=!undo;b.onclick=()=>{undo&&undo();s.classList.remove("on")};s.classList.add("on");clearTimeout(snT);snT=setTimeout(()=>s.classList.remove("on"),undo?5000:2600)}
+
+/* ======================= PLAN data ======================= */
+const COL={school:"var(--bl)",study:"var(--am)",cca:"var(--tl)",life:"var(--co)",rest:"#b79df0"};
+let EID=1;const E=(s,e,t,c)=>({id:EID++,s,e,t,c:COL[c],done:false});
+const DAYN=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],DATES=[30,1,2,3,4,5,6],TODAY=3;
+const PLAN=DATES.map((_,i)=>i===TODAY?[E(450,810,"School","school"),E(900,1020,"Robotics CCA","cca"),E(1050,1110,"Chemistry revision","study"),E(1140,1200,"Dinner","life"),E(1200,1230,"Cards","study"),E(1290,1320,"Wind down","rest")]:
+  i===1?[E(420,810,"School","school"),E(840,1020,"NCDCC parade","cca"),E(1200,1260,"A-Math practice","study")]:
+  i>=5?[E(600,720,"Minecraft server upkeep","life"),E(960,1020,"Project Cortex","study")]:[E(450,810,"School","school"),E(1140,1200,"Revision","study")]);
+PLAN[TODAY][0].done=PLAN[TODAY][1].done=true;
+let day=TODAY;
+const findEv=id=>{for(const d of PLAN){const e=d.find(x=>x.id==id);if(e)return[d,e]}return[]};
+
+/* ======================= TODAY ======================= */
+const SAY=["Chemistry's on till 18:30. Five cards first? It's the mole-ratio ones you keep missing.","Fine. Then at least drink some water. I'm watching. 👀","Want me to read you tomorrow's plan instead?"];
+let sayI=0;
+function renderNow(){
+  const d=PLAN[TODAY].filter(e=>!e.done).sort((a,b)=>a.s-b.s);
+  const c=d.find(e=>e.s<=NOW_MIN&&NOW_MIN<e.e),n=d.find(e=>e.s>NOW_MIN);
+  $("#homesay").textContent=SAY[sayI];
+  $("#nowcard").innerHTML=c?`<div class="k">Now · ${c.e-NOW_MIN} min left</div><h2>${esc(c.t)}</h2><div class="m">${hm(c.s)}–${hm(c.e)}${n?` · then ${esc(n.t)} at ${hm(n.s)}`:""}</div><div class="bar" style="--c:${c.c}"><i style="width:${(NOW_MIN-c.s)/(c.e-c.s)*100}%"></i></div><button class="ck chk" data-act="ev-done" data-id="${c.id}" aria-label="Mark ${esc(c.t)} done">${ic("check")}</button>`
+    :`<div class="k">Free right now</div><h2>${n?"Next: "+esc(n.t):"Nothing left today"}</h2><div class="m">${n?"at "+hm(n.s):"Go touch grass. Or sleep."}</div>`;
+  const later=PLAN[TODAY].filter(e=>e.s>NOW_MIN).sort((a,b)=>a.s-b.s).slice(0,3);
+  $("#latermini").innerHTML=later.length?later.map(e=>`<button class="it" data-act="ev-open" data-id="${e.id}" style="--c:${e.c}"><span class="ic" style="font-size:11px">${hm(e.s)}</span><span class="sp"><b>${esc(e.t)}</b><small>${e.e-e.s} min</small></span>${e.done?`<small style="color:var(--ne)">done</small>`:""}</button>`).join(""):`<div class="empty">Nothing else today.</div>`;
+}
+
+/* ======================= PLAN ======================= */
+function renderPlan(){
+  $("#days").innerHTML=DATES.map((d,i)=>`<button class="${i===day?"on":""} ${i===TODAY?"td":""}" data-act="day" data-i="${i}">${DAYN[i]}<b>${d}</b></button>`).join("");
+  $("#plansub").textContent=day===TODAY?"Today":`${DAYN[day]} ${DATES[day]} ${day===0?"Nov":"Dec"}`;
+  const L=PLAN[day].sort((a,b)=>a.s-b.s);
+  if(!L.length){$("#tl").innerHTML=`<div class="empty"><span class="serif">A free day</span>Tap + to plan something.</div>`;return}
+  let h="",line=false;
+  L.forEach(e=>{if(day===TODAY&&!line&&e.s>NOW_MIN){h+=`<div class="nowline">${hm(NOW_MIN)}</div>`;line=true}
+    const cu=day===TODAY&&e.s<=NOW_MIN&&NOW_MIN<e.e;
+    h+=`<div class="ev ${cu?"cur":""} ${e.done?"done":""}" style="--c:${e.c}"><span class="tm">${hm(e.s)}</span><div class="bx"><button class="sp" style="text-align:left" data-act="ev-open" data-id="${e.id}"><b>${esc(e.t)}</b><small>${hm(e.s)}–${hm(e.e)}${cu?` · ${e.e-NOW_MIN} min left`:""}</small></button><button class="ck ${e.done?"on":""}" data-act="ev-done" data-id="${e.id}" aria-label="Done">${ic("check")}</button></div></div>`});
+  if(day===TODAY&&!line)h+=`<div class="nowline">${hm(NOW_MIN)}</div>`;
+  $("#tl").innerHTML=h;
+}
+function evSheet(id){
+  const [d,e]=id?findEv(id):[PLAN[day],{s:1260,e:1290,t:"",c:COL.study}];
+  sheet(`<h3>${id?"Edit block":"Add to "+(day===TODAY?"today":DAYN[day])}</h3>
+   <div class="f"><span>What</span><input class="inp" id="evt" value="${esc(e.t)}" placeholder="Chemistry revision"></div>
+   <div class="two f"><div><span style="font-size:11px;color:var(--dim)">FROM</span><input class="inp" type="time" id="evs" value="${hm(e.s)}"></div><div><span style="font-size:11px;color:var(--dim)">TO</span><input class="inp" type="time" id="eve" value="${hm(e.e)}"></div></div>
+   <div class="f"><span>Colour</span><div class="swatch" id="evc">${Object.values(COL).map(c=>`<button style="--c:${c}" class="${c===e.c?"on":""}" data-c="${c}" aria-label="colour"></button>`).join("")}</div></div>
+   <div class="row" style="margin-top:18px">${id?`<button class="btn bad" id="evdel">${ic("trash","style='width:16px;height:16px'")}Delete</button>`:""}<span class="sp"></span><button class="btn" data-act="sheet-close">Cancel</button><button class="btn go" id="evsave">${id?"Save":"Add"}</button></div>`,sh=>{
+    let col=e.c;$$("#evc button",sh).forEach(b=>b.onclick=()=>{col=b.dataset.c;$$("#evc button",sh).forEach(x=>x.classList.toggle("on",x===b))});
+    const tm=v=>{const[a,b]=v.split(":").map(Number);return a*60+b};
+    $("#evsave",sh).onclick=()=>{const t=$("#evt",sh).value.trim();if(!t){$("#evt",sh).focus();return}
+      const s=tm($("#evs",sh).value),en=tm($("#eve",sh).value);if(en<=s){snack("The end has to be after the start.");return}
+      if(id)Object.assign(e,{t,s,e:en,c:col});else PLAN[day].push({id:EID++,t,s,e:en,c:col,done:false});
+      closeSheet();renderPlan();renderNow();snack(id?"Saved.":`Added: ${t}`)};
+    if(id)$("#evdel",sh).onclick=()=>{const i=d.indexOf(e);d.splice(i,1);closeSheet();renderPlan();renderNow();snack(`Deleted “${e.t}”`,()=>{d.splice(i,0,e);renderPlan();renderNow()})};
+    else setTimeout(()=>$("#evt",sh).focus(),300);
+  });
+}
+
+/* ======================= CHAT ======================= */
+const msgs=$("#msgs"),tx=$("#tx");
+let pend=[],voiceMode=false,readAloud=true,speakingEl=null,speakT=null,busy=false;
+let recOn=false,recT0=0,recIv,lvIv,trIv,trWords=[],trI=0;
+function setStatus(t,k=""){const s=$("#cst");s.textContent=t;s.className="st "+k}
+function idleStatus(){if(!busy&&!recOn&&!speakingEl)setStatus("online")}
+function addMsg(html){msgs.insertAdjacentHTML("beforeend",html);msgs.scrollTop=1e6;return msgs.lastElementChild}
+function userMsg({text="",photos=[],voice=null}){
+  const im=photos.length?`<div class="imgs n${photos.length}">${photos.map(p=>`<img src="${PH[p]}" alt="photo" data-act="view">`).join("")}</div>`:"";
+  const vh=voice?`<span class="vh">${ic("mic")} voice · ${voice}</span>`:"";
+  addMsg(`<div class="m u"><div class="b ${photos.length&&!text&&!voice?"only":""}">${im}${vh}${esc(text)}</div><span class="t">${tnow()}</span></div>`);
+}
+const MOODC={happy:"#5dff7a",curious:"#5b9fb8",proud:"#d9984a",smug:"#b79df0",think:"#f3ecb2",love:"#ff8fab",excited:"#f08a73",sleepy:"#8a9a7b"};
+function cyphMsg(text,mood="happy",{stream=true}={}){
+  const el=addMsg(`<div class="m c"><div class="b"><span class="tt"></span><div class="ba" hidden><button class="play" data-act="replay">${ic("play")}Listen</button><button class="stopb" data-act="stop-speak">${ic("stop")}Stop</button><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span class="sp"></span><span class="md" style="--c:${MOODC[mood]||"var(--ne)"}">${mood}</span></div></div><span class="t">${tnow()}</span></div>`);
+  el.dataset.text=text;const tt=$(".tt",el);
+  if(!stream){tt.textContent=text;$(".ba",el).hidden=false;return Promise.resolve(el)}
+  return new Promise(res=>{const w=text.split(/(\s+)/);let i=0;const iv=setInterval(()=>{tt.textContent+=w[i++]||"";msgs.scrollTop=1e6;if(i>=w.length){clearInterval(iv);$(".ba",el).hidden=false;res(el)}},38)});
+}
+function speak(el){
+  stopSpeak();speakingEl=el;$(".b",el).classList.add("spk");
+  setStatus("speaking…","spk");faces(e=>e.speak(true));
+  speakT=setTimeout(()=>{stopSpeak();if(voiceMode&&cur==="chat")startRec()},Math.min(9000,1400+el.dataset.text.length*45));
+}
+function stopSpeak(){clearTimeout(speakT);if(speakingEl){$(".b",speakingEl).classList.remove("spk");speakingEl=null}faces(e=>e.speak(false));idleStatus()}
+function replyFor(text,photos){
+  const t=(text||"").toLowerCase();
+  if(photos.includes("sheet"))return["Found it, question 4. Line one is right: 4 g ÷ 2 = 2 mol of H₂. Line two gets 1 mol, but you wrote “× 0.5” without saying why. The why is the 2 : 1 ratio from the equation. Write that, or you lose the method mark.","proud"];
+  if(photos.includes("board")||photos.includes("graph"))return["y = x² − 4x + 3 factorises to (x − 1)(x − 3), so the roots are 1 and 3. Your sketch is right. Now label the turning point: x = 2, y = −1.","happy"];
+  if(photos.includes("arm"))return["That's my arm going for the red marker! The gripper's a bit high, though. Want me to try the pick-up again?","excited"];
+  if(photos.includes("cat"))return["A FELLOW FLOOF. 10/10, would sniff.","love"];
+  if(photos.length)return["Got the photo. What do you want me to look at?","curious"];
+  if(/arm|grip|shoulder/.test(t))return["The arm's connected and resting in manual. Tell me where to move it, or open the Arm page for the sliders.","curious"];
+  if(/chem|mole|ratio/.test(t))return["Quick check: 2H₂ + O₂ → 2H₂O. If you have 3 mol of O₂, how much H₂ do you need? Say it. Don't Google it.","smug"];
+  if(/plan|today|next/.test(t))return["Chemistry until 18:30, dinner at 19:00, cards at 20:00, and wind down at 21:30. School and CCA are already done. Nice.","happy"];
+  if(/tired|sleep|nap/.test(t))return["Take a 15-minute nap, not two hours. I'll wake you. Pain first, rest later, remember?","sleepy"];
+  return["Okay. Do you want the short answer or the proper one?","think"];
+}
+async function cyphReply(text,photos,spoken){
+  busy=true;setStatus("thinking…","busy");faces(e=>e.setMood("think",4));
+  const ty=addMsg(`<div class="m c"><div class="b typing"><i></i><i></i><i></i></div></div>`);
+  await sleep(900);ty.remove();
+  const [r,mood]=replyFor(text,photos);faces(e=>e.setMood(mood,8));
+  const say=spoken||readAloud;
+  if(say){setStatus("speaking…","spk");faces(e=>e.speak(true))}
+  const el=await cyphMsg(r,mood);busy=false;
+  if(say)speak(el);else idleStatus();
+}
+function updComposer(){const has=tx.value.trim()||pend.length;$("#sendbtn").hidden=!has;$("#micbtn").hidden=!!has;tx.style.height="auto";tx.style.height=Math.min(120,tx.scrollHeight)+"px"}
+tx.addEventListener("input",updComposer);
+tx.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendText()}});
+function sendText(){const t=tx.value.trim();if(!t&&!pend.length)return;const p=pend.slice();userMsg({text:t,photos:p});tx.value="";pend=[];renderStrip();stopSpeak();cyphReply(t,p,false)}
+function renderStrip(){const s=$("#strip");s.hidden=!pend.length;s.innerHTML=pend.map((p,i)=>`<div class="th"><img src="${PH[p]}" alt=""><button data-act="unpend" data-i="${i}" aria-label="Remove photo">${ic("x")}</button></div>`).join("");updComposer()}
+function attachSheet(){
+  if(pend.length>=4){snack("Up to 4 photos per message.");return}
+  let sel=[];
+  sheet(`<h3>Add photos</h3><div class="pick"><button id="tk">${ic("cam")}Take photo</button><button id="gl">${ic("img")}All photos</button></div>
+    <div class="lbl" style="margin-top:4px">Recent <span id="selc"></span></div><div class="gal">${GALLERY.map(g=>`<button data-g="${g}"><img src="${PH[g]}" alt="${g}"></button>`).join("")}</div>
+    <button class="btn go" id="addp" style="width:100%;justify-content:center" disabled>Add</button>`,sh=>{
+    const up=()=>{$("#selc",sh).textContent=sel.length?`${sel.length} of ${4-pend.length}`:"";const b=$("#addp",sh);b.disabled=!sel.length;b.textContent=sel.length?`Add ${sel.length} photo${sel.length>1?"s":""}`:"Add"};
+    $$(".gal button",sh).forEach(b=>b.onclick=()=>{const g=b.dataset.g;if(sel.includes(g))sel=sel.filter(x=>x!==g);else if(sel.length+pend.length<4)sel.push(g);else snack("Up to 4 photos per message.");$$(".gal button",sh).forEach(x=>x.classList.toggle("on",sel.includes(x.dataset.g)));up()});
+    $("#addp",sh).onclick=()=>{pend.push(...sel);closeSheet();renderStrip();tx.focus()};
+    $("#tk",sh).onclick=()=>{closeSheet();pend.push("sheet");renderStrip();snack("Photo taken.")};
+    $("#gl",sh).onclick=()=>snack("On the phone this opens the Android photo picker.");
+  });
+}
+/* voice in chat: speech-to-text while you talk, then he answers out loud */
+const SAMPLES=["hey what's next on my plan today","explain the mole ratio thing again but simpler","move the arm shoulder down a bit","I'm so tired can I take a nap"];
+let sampI=0;
+function startRec(){
+  if(recOn)return;stopSpeak();if(cur!=="chat")show("chat");
+  recOn=true;$("#cmpw").classList.add("rec");recT0=Date.now();setStatus("listening…","rec");faces(e=>e.listen(true));
+  trWords=SAMPLES[sampI++%SAMPLES.length].split(" ");trI=0;
+  const live=$("#live");live.innerHTML=`<em>Listening…</em><span class="cur"></span>`;
+  const lv=$("#lv");lv.innerHTML="";$("#rect").textContent="0:00";
+  recIv=setInterval(()=>$("#rect").textContent=mmss((Date.now()-recT0)/1000),250);
+  lvIv=setInterval(()=>{lv.insertAdjacentHTML("beforeend",`<i style="height:${3+Math.random()*(trI<trWords.length?22:4)}px"></i>`);if(lv.children.length>50)lv.firstChild.remove()},80);
+  trIv=setInterval(()=>{if(trI<trWords.length){trI++;live.innerHTML=esc(trWords.slice(0,trI).join(" "))+`<span class="cur"></span>`}},300);
+}
+function endRec(){clearInterval(recIv);clearInterval(lvIv);clearInterval(trIv);recOn=false;$("#cmpw").classList.remove("rec");faces(e=>e.listen(false))}
+function setVoiceMode(on){voiceMode=on;$("#vpill").classList.toggle("on",on);$("#vpill").setAttribute("aria-pressed",on);$("#micbtn").classList.toggle("big",on)}
+function cancelRec(){endRec();idleStatus();if(voiceMode){setVoiceMode(false);snack("Voice mode off.")}}
+function sendRec(){if(!trI){snack("Didn't catch anything. Try again?");return}const t=trWords.slice(0,trI).join(" ");const d=mmss((Date.now()-recT0)/1000);endRec();userMsg({text:t,voice:d});cyphReply(t,[],true)}
+
+/* ======================= REALTIME CALL ======================= */
+const SCRIPT=[["y","Okay, I'm stuck on question 4, the hydrogen one."],["c","Read it to me. Slowly. I'm a fox, not a speed reader."],["y","Four grams of hydrogen reacts with oxygen. How many moles of oxygen?"],["c","Good. First: how many moles is four grams of hydrogen?"],["y","Two?"],["c","Yes! And the equation says two H₂ for every one O₂. So?"],["y","One mole of oxygen."],["c","There it is. See, you didn't need me. …You still need me, though."]];
+let callOn=false,callT0=0,callIv,scrI=0,scrT,typeIv,muted=false,camOn=false,callLog=[];
+function openCall(){
+  $("#call").classList.add("on");$("#callpill").hidden=true;$("#callbar").hidden=true;renderWhy("call");
+  if(callOn)return;
+  stopSpeak();if(recOn)endRec();
+  callOn=true;muted=false;camOn=false;scrI=0;callLog=[];$("#caps").innerHTML="";
+  $("#cmute").classList.remove("on");$("#cmute span").innerHTML=ic("mic");$("#ccam").classList.remove("on");$("#pip").hidden=true;
+  $("#calltime").textContent="Connecting…";$("#callstate").textContent="";
+  setTimeout(()=>{if(!callOn)return;callT0=Date.now();callIv=setInterval(tickCall,150);nextLine()},900);
+}
+function tickCall(){const t=mmss((Date.now()-callT0)/1000);$("#calltime").textContent=t;$("#pilltime").textContent=t;$("#cbtime").textContent=t;
+  const k=$("#callstate").dataset.k;$("#ring").style.setProperty("--lv",1+(k==="c"?Math.random()*.09:k==="y"&&!muted?Math.random()*.04:0))}
+function capLine(who,txt,cb){const p=document.createElement("p");p.className=who;p.innerHTML=`<b>${who==="c"?"Cyph":"You"}</b>`;$("#caps").append(p);callLog.push([who,txt]);while($("#caps").children.length>5)$("#caps").firstChild.remove();
+  const w=txt.split(" ");let i=0;clearInterval(typeIv);typeIv=setInterval(()=>{if(!callOn){clearInterval(typeIv);return}p.insertAdjacentText("beforeend",(i?" ":"")+w[i++]);if(i>=w.length){clearInterval(typeIv);cb&&cb()}},who==="c"?170:140)}
+function nextLine(){
+  if(!callOn)return;const [who,txt]=SCRIPT[scrI%SCRIPT.length];
+  const st=$("#callstate");
+  if(who==="y"&&muted){st.textContent="You're muted";st.dataset.k="";F("call")?.listen(false);F("call")?.speak(false);scrT=setTimeout(nextLine,1200);return}
+  scrI++;st.dataset.k=who;st.textContent=who==="c"?"Cyph is talking":"Listening";
+  F("call")?.listen(who==="y");F("call")?.speak(who==="c");if(who==="c")F("call")?.setMood(scrI===8?"smug":"happy",6);
+  capLine(who,txt,()=>{scrT=setTimeout(nextLine,900)});
+}
+function minCall(){$("#call").classList.remove("on");$("#callpill").hidden=false;$("#callbar").hidden=false;renderWhy(cur)}
+function endCall(){
+  callOn=false;clearInterval(callIv);clearInterval(typeIv);clearTimeout(scrT);F("call")?.speak(false);F("call")?.listen(false);
+  const dur=callT0&&/:/.test($("#calltime").textContent)?$("#calltime").textContent:"0:00";callT0=0;
+  $("#call").classList.remove("on");$("#callpill").hidden=true;$("#callbar").hidden=true;
+  const tr=callLog.map(([w,t])=>`<p><b class="${w==="y"?"y":""}">${w==="c"?"Cyph":"You"}:</b> ${esc(t)}</p>`).join("")||"<p>Nobody said anything.</p>";
+  addMsg(`<div class="sysm"><button data-act="calllog">${ic("phone")}Realtime call · ${dur} · transcript</button><div class="tr" hidden>${tr}</div></div>`);
+  show("chat");snack(`Call ended · ${dur}. The transcript is in the chat.`);
+}
+
+/* ======================= STUDY ======================= */
+const SUBJ=[{id:"chem",n:"Chemistry",c:"var(--am)",due:8},{id:"amath",n:"A-Math",c:"var(--bl)",due:4},{id:"phys",n:"Physics",c:"var(--tl)",due:2},{id:"eng",n:"English",c:"var(--co)",due:0}];
+const sname=id=>SUBJ.find(s=>s.id===id)?.n||"";
+let subj=null;
+const TOOLS=[["cards","Cards","cards","var(--am)"],["ask","Ask Cyph","chat","var(--ne)"],["tutor","Tutor","steps","var(--bl)"],["practice","Practice","exam","var(--co)"],["notes","Notes","note","var(--tl)"],["notebook","Notebook","pen","var(--cr)"],["board","Board","board","#b79df0"],["library","Library","lib","var(--ne)"],["inbox","Inbox","inbox","var(--am)"]];
+function totalDue(){return SUBJ.reduce((a,s)=>a+s.due,0)}
+function syncDue(){const t=totalDue();$("#duebig").textContent=t;$("#duebdg").textContent=t;$("#duebdg").hidden=!t}
+function renderStudy(){
+  const due=subj?SUBJ.find(s=>s.id===subj).due:totalDue();
+  $("#subjs").innerHTML=`<button class="chip ${!subj?"on":""}" data-act="subj" data-id="">All · ${totalDue()}</button>`+SUBJ.map(s=>`<button class="chip ${subj===s.id?"on":""}" style="--c:${s.c}" data-act="subj" data-id="${s.id}"><i></i>${s.n}${s.due?" · "+s.due:""}</button>`).join("")+`<button class="chip" data-act="subj-add">+ Subject</button>`;
+  const sub={cards:due+" due",inbox:INBOX.length+" filed",notes:NOTES.filter(x=>!subj||x.s===subj).length+" notes",library:LIB.filter(l=>!subj||l[1]===subj).length+" topics",ask:subj?"about "+sname(subj):"anything",tutor:"one step at a time",practice:"marked for you",notebook:"your pages",board:"scratch space"};
+  $("#tools").innerHTML=TOOLS.map(([k,n,i,c])=>`<button data-act="tool" data-k="${k}" style="--c:${c}">${ic(i)}<span><b>${n}</b><small>${sub[k]}</small></span></button>`).join("");
+  $("#studysub").textContent=`${due} due · 6-day streak`;syncDue();
+}
+const DECK=[["chem","Mole ratio of H₂ to O₂ in 2H₂ + O₂ → 2H₂O?","2 : 1"],["chem","Molar mass of H₂?","2 g/mol"],["chem","Avogadro's constant?","6.02 × 10²³ per mole"],["amath","Roots of x² − 4x + 3 = 0?","x = 1 and x = 3"],["chem","Number of moles = ?","mass ÷ molar mass"],["phys","Unit of power?","watt (W), 1 W = 1 J/s"]];
+let deck=[],ci=0,sess=false,tally={again:0,good:0};
+function startCards(session){sess=session;deck=DECK.filter(d=>!subj||d[0]===subj);if(!deck.length)deck=DECK.slice();if(session)deck=deck.slice(0,5);ci=0;tally={again:0,good:0};show("cards");drawCard()}
+function drawCard(){
+  const bd=$("#cardsbd");$("#cardshd").innerHTML=sess?"Session · <i>cards</i>":"Cards";
+  if(ci>=deck.length){$("#cardsleft").textContent="";bd.innerHTML=`<div class="empty"><span class="serif">${sess?"Cards done.":"All caught up."}</span>${tally.good} right, ${tally.again} to see again.<br><br>${sess?`<button class="btn go" data-act="sess-next">Next: one exam question</button>`:`<button class="btn" data-back>Back to Study</button>`}</div>`;faces(e=>e.setMood("proud",4));return}
+  const [s,q,a]=deck[ci];$("#cardsleft").textContent=`${ci+1} / ${deck.length}`;
+  bd.innerHTML=`<div class="bar" style="margin-bottom:10px"><i style="width:${ci/deck.length*100}%"></i></div>
+   <div class="fc3" id="fc" data-act="flip"><div class="in"><div class="fa"><small>${sname(s)}</small><p>${q}</p><em>Tap to flip</em></div><div class="fa bk"><small>Answer</small><p>${a}</p><em>How well did you know it?</em></div></div></div>
+   <div class="grade" id="grade" style="visibility:hidden">${[["Again","1m"],["Hard","6m"],["Good","1d"],["Easy","4d"]].map(([n,t],i)=>`<button data-act="grade" data-g="${i}">${n}<small>${t}</small></button>`).join("")}</div>`;
+}
+let pracPhoto=false;
+function renderPrac(res){
+  const bd=$("#pracbd");
+  if(!res){bd.innerHTML=`<div class="card"><div class="lbl" style="margin:0 0 6px">Chemistry · Paper 2 · 3 marks</div><div class="q">4.0 g of hydrogen reacts completely with oxygen: 2H₂ + O₂ → 2H₂O. How many moles of oxygen react? Show your working.</div>
+    <textarea class="inp" id="pans" rows="4" placeholder="Type your working…"></textarea>
+    ${pracPhoto?`<div class="strip" style="padding:10px 0 0"><div class="th"><img src="${PH.sheet}" alt="your working"><button data-act="prac-unphoto" aria-label="Remove photo">${ic("x")}</button></div></div>`:""}
+    <div class="row" style="margin-top:12px"><button class="btn sm" data-act="prac-photo">${ic("cam","style='width:16px;height:16px'")}${pracPhoto?"Retake":"Photo of working"}</button><span class="sp"></span><button class="btn go" data-act="prac-mark">Mark it</button></div></div>`;return}
+  bd.innerHTML=`<div class="card"><div class="row"><div class="score">2<small> / 3</small></div><span class="sp"></span><span style="font-size:12px;color:var(--am);max-width:180px;text-align:right">Right answer, missing reason. Examiners notice that.</span></div></div>
+    <div class="card"><div class="mk ok"><b>✓</b><span>n(H₂) = 4.0 ÷ 2 = 2 mol</span></div><div class="mk ok"><b>✓</b><span>n(O₂) = 1 mol</span></div><div class="mk no"><b>✗</b><span>Method: you wrote “× 0.5” without stating the <b>2 : 1 mole ratio</b> from the equation.</span></div></div>
+    <div class="row"><button class="btn" data-act="prac-retry">Try again</button><span class="sp"></span><button class="btn go" data-act="prac-cards">Make a card of it</button></div>`;
+}
+const TUT=["Write the balanced equation: 2H₂ + O₂ → 2H₂O. Underline what you're given (4.0 g H₂) and what you want (mass of H₂O).","Turn the mass into moles: n = m ÷ M = 4.0 ÷ 2 = 2 mol of H₂.","Use the ratio: 2 H₂ makes 2 H₂O, so 2 mol of H₂ makes 2 mol of H₂O.","Back to a mass: m = n × M = 2 × 18 = 36 g."];
+let tutI=0,hints=0;
+function renderTut(){$("#tutbd").innerHTML=`<div class="card"><div class="lbl" style="margin:0 0 6px">Problem</div><div class="q" style="font-size:19px">How many grams of water form from 4.0 g of H₂?</div></div>
+  ${TUT.slice(0,tutI+1).map((s,i)=>`<div class="step"><b>Step ${i+1}</b><p style="font-size:13.5px">${s}</p></div>`).join("")}
+  ${tutI>=TUT.length-1?`<div class="card" style="border-color:var(--ne)"><b style="font-weight:500">Answer: 36 g.</b> <span style="color:var(--dim);font-size:12px">${hints} hint${hints===1?"":"s"} used.</span></div><button class="btn" data-act="tut-reset">Another one</button>`
+  :`<div class="row" style="margin-top:6px"><button class="btn" data-act="tut-hint">I'm stuck</button><span class="sp"></span><button class="btn go" data-act="tut-next">Next step</button></div>`}`}
+const NOTES=[{id:1,s:"chem",t:"Moles, the whole thing",b:"<h4>What a mole is</h4><p>6.02 × 10²³ particles. It's a counting unit, like a dozen, but huge.</p><h4>The three formulas</h4><p>n = m ÷ M · n = V ÷ 24 dm³ (a gas at r.t.p.) · c = n ÷ V</p><h4>Ratios</h4><p>The numbers in front of each formula in a balanced equation <b>are</b> the mole ratio.</p>"},{id:2,s:"amath",t:"Quadratics: roots and the discriminant",b:"<h4>Roots</h4><p>Factorise, or use the formula. b² − 4ac tells you how many roots there are: positive means two, zero means one, negative means none.</p>"},{id:3,s:"phys",t:"Power and energy",b:"<p>P = E ÷ t. 1 W = 1 J/s.</p>"}];
+function renderNotes(){const L=NOTES.filter(n=>!subj||n.s===subj);$("#notesbd").innerHTML=L.length?`<div class="card list">${L.map(n=>`<button class="it" data-act="note" data-id="${n.id}" style="--c:${SUBJ.find(s=>s.id===n.s).c}"><span class="ic">${ic("note")}</span><span class="sp"><b>${n.t}</b><small>${sname(n.s)}</small></span><svg class="i chev"><use href="#i-chev"/></svg></button>`).join("")}</div>`:`<div class="empty"><span class="serif">No notes here</span>Pick another subject.</div>`}
+const LIB=[["Moles and ratios","chem",.42],["Ionic bonding","chem",.78],["Quadratics","amath",.65],["Differentiation","amath",.31],["Power and energy","phys",.84],["Narrative writing","eng",.55]];
+function renderLib(){const L=LIB.filter(l=>!subj||l[1]===subj);$("#libl").innerHTML=L.length?L.map(([n,s,m])=>`<button class="mast" data-act="lib" data-n="${n}" data-m="${m}"><b>${n}</b><span class="bar" style="--c:${m<.5?"var(--co)":m<.7?"var(--am)":"var(--ne)"}"><i style="width:${m*100}%"></i></span><small>${Math.round(m*100)}%</small></button>`).join(""):`<div class="empty">No topics yet.</div>`}
+let INBOX=[{t:"Photo of Q4 working",s:"chem",b:"From the chat at 17:31: the mole ratio wasn't stated. Marked 2/3."},{t:"“Differentiation is cooked”",s:null,b:"From yesterday's debrief. Cyph queued 3 tutor problems."}];
+function renderInbox(){$("#inboxbd").innerHTML=INBOX.length?INBOX.map((x,i)=>`<div class="mem"><button class="mt" data-act="inbox-open"><b style="font-weight:500;display:block">${esc(x.t)}</b><span style="color:${x.s?"var(--dim)":"var(--am)"};font-size:12px">${x.s?"Filed to "+sname(x.s):"Not filed yet"}</span></button><div class="acts" style="flex-direction:column;align-items:stretch"><p style="font-size:12.5px;color:#b9c6ab">${esc(x.b)}</p><div class="chips" style="margin:0">${SUBJ.map(s=>`<button class="chip ${x.s===s.id?"on":""}" style="--c:${s.c}" data-act="inbox-file" data-i="${i}" data-s="${s.id}"><i></i>${s.n}</button>`).join("")}</div></div></div>`).join(""):`<div class="empty"><span class="serif">Inbox zero</span>Nothing filed today.</div>`}
+function renderDeb(reply){$("#debbd").innerHTML=`<div class="card"><p style="font-size:13px;color:#b9c6ab;margin-bottom:10px">How did today's studying go? Be honest. I can't tell your teacher.</p>
+  <div class="chips" style="margin:0 0 10px" id="debm">${["😤 rough","😐 okay","🙂 good","🔥 cooked it"].map(m=>`<button class="chip" data-act="deb-mood">${m}</button>`).join("")}</div>
+  <textarea class="inp" id="debt" rows="4" placeholder="Moles finally clicked, differentiation still hurts…"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn sm" data-act="voice-deb">${ic("mic","style='width:16px;height:16px'")}Say it</button><span class="sp"></span><button class="btn go" data-act="deb-send">Send</button></div></div>${reply||""}`}
+
+/* ink: the notebook (paper) and the board (grid) share one tool */
+const ink=$("#ink"),ictx=ink.getContext("2d");
+let inkMode="notebook",inkCol="#2340a0",erase=false,strokes={notebook:[[]],board:[[]]},page=0,drawing=null;
+const PENS={notebook:["#2340a0","#1d1d1d","#c22","#1b8a3a"],board:["#5dff7a","#f3ecb2","#5b9fb8","#f08a73"]};
+function openInk(mode){inkMode=mode;page=0;inkCol=PENS[mode][0];erase=false;$("#inkhd").innerHTML=mode==="notebook"?"Your <i>notebook</i>":"The <i>board</i>";$("#inkwrap").className="inkwrap "+(mode==="notebook"?"paper":"gridbg");$("#inkprev").hidden=$("#inknext").hidden=mode!=="notebook";show("ink");renderInkTools()}
+function sizeInk(){const w=$("#inkwrap").clientWidth||378;ink.width=w*2;ink.height=1040;redraw()}
+function renderInkTools(){$("#inktools").innerHTML=PENS[inkMode].map(c=>`<button class="pen ${!erase&&c===inkCol?"on":""}" style="--c:${c}" data-act="pen" data-c="${c}" aria-label="Pen colour"></button>`).join("")+`<span class="sp"></span><button class="ib ${erase?"on":""}" data-act="eraser" aria-label="Eraser">${ic("eraser")}</button><button class="ib" data-act="ink-undo" aria-label="Undo">${ic("undo")}</button><button class="ib" data-act="ink-clear" aria-label="Clear page">${ic("trash")}</button>`;$("#inkpg").textContent=inkMode==="notebook"?`page ${page+1} of ${strokes.notebook.length}`:""}
+const pageStrokes=()=>strokes[inkMode][page];
+function redraw(){ictx.clearRect(0,0,ink.width,ink.height);ictx.lineCap=ictx.lineJoin="round";for(const s of pageStrokes()){ictx.globalCompositeOperation=s.e?"destination-out":"source-over";ictx.strokeStyle=s.c;ictx.lineWidth=s.e?36:6;ictx.beginPath();s.p.forEach(([x,y],i)=>i?ictx.lineTo(x,y):ictx.moveTo(x,y));ictx.stroke()}ictx.globalCompositeOperation="source-over"}
+const ipos=e=>{const r=ink.getBoundingClientRect();return[(e.clientX-r.left)*ink.width/r.width,(e.clientY-r.top)*ink.height/r.height]};
+ink.addEventListener("pointerdown",e=>{ink.setPointerCapture(e.pointerId);drawing={c:inkCol,e:erase,p:[ipos(e)]};pageStrokes().push(drawing)});
+ink.addEventListener("pointermove",e=>{if(!drawing)return;drawing.p.push(ipos(e));redraw()});
+ink.addEventListener("pointerup",()=>{drawing=null});
+(function seedInk(){const w=t=>{const p=[];for(let i=0;i<=34;i++)p.push([60+i*14,t+Math.sin(i*1.3)*9+(i%5)*2]);return p};strokes.notebook[0].push({c:"#2340a0",p:w(120)},{c:"#2340a0",p:w(184)},{c:"#c22",p:[[600,160],[630,195],[690,110]]})})();
+
+/* ======================= MEMORY ======================= */
+const MAXC={user:1200,memory:1200,people:3500};
+const MEM={user:["Sec 3, class Phoenix 1. Chemistry and A-Math are the weak ones. Exams are in October.","Wants brutal honesty. No glazing, ever. Root cause first, then the fix.","Runs a Minecraft server for the class on hazserver. Never touch it.","Works “pain first, rest later”: the hardest thing comes before the break."],
+  memory:["In manual mode the shoulder goes down to 40°. Tasks stop at 80° for safety.","Keep the gripper shut in manual unless he says to open it.","His mole mistakes are usually in the ratio step, not the arithmetic. Ask him for the ratio before the numbers."],
+  people:["Qaisarah: parade commander for Tuesday NCDCC. Haziq checks the drill chants with her.","Coach: runs the robotics CCA and is big on character values, which Haziq actually uses in competitions."]};
+let memF="user",memOpen=-1,memEdit=-1,memQ="";
+function seg(el,on){$$("button",el).forEach(x=>x.classList.toggle("on",x===on));const th=$(".th",el);th.style.left=on.offsetLeft+"px";th.style.width=on.offsetWidth+"px"}
+function renderMem(){
+  const L=MEM[memF],used=L.reduce((a,s)=>a+s.length,0),max=MAXC[memF];
+  $("#memuse").textContent=`${L.length} entr${L.length===1?"y":"ies"} · ${used} characters`;$("#memmax").textContent=`limit ${max}`;
+  $("#membar").style.width=Math.min(100,used/max*100)+"%";$("#membar").style.background=used/max>.85?"var(--co)":"var(--ne)";
+  const q=memQ.toLowerCase(),items=L.map((t,i)=>[t,i]).filter(([t])=>!q||t.toLowerCase().includes(q));
+  $("#memlist").innerHTML=items.length?items.map(([t,i])=>{
+    if(i===memEdit)return`<div class="mem open"><div class="ed"><textarea class="inp" id="memta" rows="5">${esc(t)}</textarea><div class="row"><span class="cnt" id="memcnt"></span><span class="sp"></span><button class="btn sm" data-act="mem-cancel">Cancel</button><button class="btn sm go" id="memsave" data-act="mem-save" data-i="${i}">Save</button></div></div></div>`;
+    const m=memF==="people"?/^([^:]{1,40}):\s*(.*)$/s.exec(t):null;
+    return`<div class="mem ${i===memOpen?"open":""}"><button class="mt" data-act="mem-tap" data-i="${i}" aria-expanded="${i===memOpen}">${m?`<span class="tag">${esc(m[1])}</span>`:""}<span>${esc(m?m[2]:t)}</span></button>
+      <div class="acts"><button data-act="mem-edit" data-i="${i}">${ic("edit")}Edit</button><button class="rm" data-act="mem-rm" data-i="${i}">${ic("trash")}Remove</button><span class="sp"></span><span style="font-size:10.5px;color:var(--dim);align-self:center">${t.length} chars</span></div></div>`}).join("")
+    :`<div class="empty">${q?"Nothing matches “"+esc(memQ)+"”.":"Nothing here yet."}</div>`;
+  if(memEdit>=0){const ta=$("#memta"),c=$("#memcnt");const up=()=>{const left=max-(used-L[memEdit].length+ta.value.length);c.textContent=left>=0?`${left} left`:`${-left} over the limit`;c.classList.toggle("over",left<0);$("#memsave").disabled=left<0||!ta.value.trim()};ta.oninput=up;up();ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}
+  $("#memcountmore").textContent=`${Object.values(MEM).reduce((a,l)=>a+l.length,0)} things he remembers`;
+}
+function memAdd(){
+  sheet(`<h3>Remember this</h3><div class="seg" id="addseg"><span class="th"></span>${[["user","About you"],["memory","His notes"],["people","People"]].map(([k,n])=>`<button data-f="${k}" class="${k===memF?"on":""}">${n}</button>`).join("")}</div>
+    <textarea class="inp" id="addta" rows="4"></textarea>
+    <div class="row" style="margin-top:10px"><span id="addcnt" style="font-size:11px;color:var(--dim)"></span><span class="sp"></span><button class="btn" data-act="sheet-close">Cancel</button><button class="btn go" id="addok" disabled>Save</button></div>`,sh=>{
+    let f=memF;const ta=$("#addta",sh),sg=$("#addseg",sh);setTimeout(()=>seg(sg,$(".on",sg)),20);
+    const up=()=>{ta.placeholder=f==="people"?"Name: who they are to you":"Something Cyph should always know";const left=MAXC[f]-MEM[f].reduce((a,s)=>a+s.length,0)-ta.value.length;$("#addcnt",sh).textContent=left>=0?`${left} left`:`${-left} over the limit`;$("#addcnt",sh).style.color=left<0?"var(--red)":"";$("#addok",sh).disabled=left<0||!ta.value.trim()};
+    $$("button[data-f]",sg).forEach(b=>b.onclick=()=>{f=b.dataset.f;seg(sg,b);up()});
+    ta.oninput=up;up();setTimeout(()=>ta.focus(),300);
+    $("#addok",sh).onclick=()=>{MEM[f].push(ta.value.trim());closeSheet();memF=f;seg($("#memseg"),$(`#memseg [data-f="${f}"]`));memOpen=MEM[f].length-1;memEdit=-1;renderMem();snack("Saved. He'll remember that.")}})}
+
+/* ======================= ARM ======================= */
+const JOINTS=[["Base",0,180],["Shoulder",40,140],["Elbow",0,180],["Wrist pitch",0,180],["Wrist roll",0,180],["Gripper",0,100]];
+const REST=[90,80,95,90,90,100];
+let jv=REST.slice(),estop=false,armRunning=false;
+const jtxt=i=>i===5?(jv[i]>=95?"closed":jv[i]<=5?"open":Math.round(jv[i])+"% closed"):jv[i].toFixed(1)+"°";
+function renderJoints(){$("#joints").innerHTML=JOINTS.map(([n,a,b],i)=>`<div class="jt"><div class="row"><b>${n}</b><span class="sp"></span><span id="jv${i}">${jtxt(i)}</span></div><input type="range" min="${a}" max="${b}" step="0.5" value="${jv[i]}" data-j="${i}" ${estop?"disabled":""} style="--v:${(jv[i]-a)/(b-a)*100}%" aria-label="${n}"></div>`).join("")}
+$("#joints").addEventListener("input",e=>{const r=e.target;if(!r.dataset.j)return;const i=+r.dataset.j,[,a,b]=JOINTS[i];jv[i]=+r.value;r.style.setProperty("--v",(jv[i]-a)/(b-a)*100+"%");$("#jv"+i).textContent=jtxt(i);setArm("Moving · manual")});
+let armT;
+function setArm(t){$("#armstate").textContent=t;$("#armmore").textContent=t;$("#armminit").innerHTML=`${estop?"Stopped":"Connected"}<br><small style="color:var(--dim)">${esc(t.split("·").pop().trim())}</small>`;clearTimeout(armT);if(!estop&&/^Moving|^Gripper/.test(t))armT=setTimeout(()=>setArm("Connected · holding"),1000)}
+function animJoints(to,ms=700){const from=jv.slice(),t0=performance.now();const st=t=>{if(estop)return;const k=Math.min(1,(t-t0)/ms),e=1-Math.pow(1-k,3);jv=from.map((v,i)=>v+(to[i]-v)*e);renderJoints();if(k<1)requestAnimationFrame(st)};requestAnimationFrame(st)}
+const MOODS=["happy","excited","curious","sleepy","proud","shy","love","laugh","dance","wave","awoo","smug","sneeze","zoomies","grumpy","think"];
+$("#moods").innerHTML=MOODS.map(m=>`<button class="chip" data-act="mood" data-m="${m}">${m}</button>`).join("");
+
+/* ======================= WIDGETS ======================= */
+let boops=37,lastBoop=0,boopRun=0,bowl=.62,napMin=15,napOn=false,napP=0,napIv,battery=.73;
+const BALL=["Yes, but do the cards first.","Ask again after dinner.","Absolutely not.","The stars say: drink water.","Signs point to a nap.","It's certain. Go.","Hmm. Ask Qaisarah."];
+const EXC=["The arm is holding my pen hostage.","My Minecraft server needs me. Emotionally.","Mercury is in retrograde, so moles don't work.","I'm saving brain cells for the exam.","Cyph ate my notes. Look at him. He did."];
+const LOGS=["$ cargo build --release","   Compiling cyph-core v2.6.1","   Compiling tauri v2.1.0","   Compiling face-engine (rig 36×38)","warning: unused variable `sleep`","   Linking app.exe…","   Finished release in 41.3s","$ npm run deploy","✓ uploaded to hazserver"];
+function renderWidgets(){
+  const d=PLAN[TODAY].filter(e=>!e.done).sort((a,b)=>a.s-b.s),c=d.find(e=>e.s<=NOW_MIN&&NOW_MIN<e.e),n=d.find(e=>e.s>NOW_MIN);
+  const cp=c?(NOW_MIN-c.s)/(c.e-c.s):0,bc=bowl>.5?"var(--ne)":bowl>.2?"var(--am)":"var(--co)";
+  $("#wg").innerHTML=`
+  <div class="w s4x2" style="--p:${cp};--c:var(--am)" data-act="w-open" data-to="today"><div><canvas data-wface width="72" height="80"></canvas><div style="flex:1;min-width:0"><div class="wl">${c?"NOW · "+(c.e-NOW_MIN)+" MIN LEFT":"FREE"}</div><div class="wt">${c?esc(c.t):"Nothing on"}</div><div class="ws">${c?hm(c.s)+"–"+hm(c.e):""}</div><div class="nl">${n?"NEXT "+hm(n.s)+"  "+esc(n.t).toUpperCase():""}</div></div></div></div>
+  <div class="w s2x2" style="--p:${n?Math.max(0,1-(n.s-NOW_MIN)/120):1};--c:var(--bl)" data-act="w-open" data-to="plan"><div><div class="wl">NEXT UP</div><div class="hero2 serif" style="font-size:34px">${n?hm(n.s):"--:--"}</div><div class="ws">${n?esc(n.t)+"<br>in "+(n.s-NOW_MIN)+" min":"nothing left"}</div></div></div>
+  <div class="w s2x2" style="--p:1" data-act="w-face"><div><canvas data-wface width="90" height="100"></canvas><div class="ws" id="wfacel">tap to boop</div></div></div>
+  <div class="w s2x1" style="--p:${cp};--c:var(--am)" data-act="w-open" data-to="today"><div><div class="wl">${c?"NOW":"FREE"}</div><div class="ws" style="color:var(--tx)">${c?esc(c.t)+" · "+(c.e-NOW_MIN)+"m":"nothing on"}</div></div></div>
+  <div class="w s2x1" style="--p:${battery};--c:${battery>.5?"var(--ne)":battery>.2?"var(--am)":"var(--co)"}" data-act="w-battery"><div><div class="wl">BATTERY ${Math.round(battery*100)}%</div><div class="ws" style="color:var(--tx)">${battery>.7?"full of beans 💪":battery>.4?"bit peckish":battery>.2?"running on vibes":"carry me…"}</div></div></div>
+  <div class="w s2x2" style="--p:${(boops%50)/50};--c:var(--co)" data-act="w-boop"><div><div class="hero2">${boopRun>8?"😾":boopRun>4?"🤪":"👃"}</div><div class="ws">${boopRun>8?"OKAY THAT'S ENOUGH":boopRun>4?"hehehe stop":"boop the snoot"}<br>${boops} boops · ${50-boops%50} to go</div></div></div>
+  <div class="w s2x2" style="--p:${bowl};--c:${bc}" data-act="w-snack"><div><div class="hero2">${bowl>.5?"😋":bowl>.2?"🥺":"😩"}</div><div class="ws">${bowl>=1?"stuffed, thank you":bowl>.5?"tap to feed":"so hungry…"}</div></div></div>
+  <div class="w s2x2" id="wball" style="--p:1;--c:#b79df0" data-act="w-ball"><div><div class="hero2">🎱</div><div class="ws" id="wballt">shake for advice</div></div></div>
+  <div class="w s2x2" id="wcoin" style="--p:1;--c:var(--cr)"><div><div class="half"><button data-act="w-coin" data-k="c" aria-label="Flip a coin">🪙</button><button data-act="w-coin" data-k="d" aria-label="Roll a die">🎲</button></div><div class="ws" id="wcoint" style="margin-top:6px">heads, or a number?</div></div></div>
+  <div class="w s2x2" style="--p:${napP};--c:var(--bl)"><div><button class="nap" data-act="w-napmin" ${napOn?"disabled":""} aria-label="Change nap length">${napOn?Math.ceil(napMin*(1-napP)):napMin}</button><div class="ws">${napOn?"minutes left · zzz":"minutes · tap to change"}</div><button class="wbtn" data-act="w-nap">${napOn?"WAKE":"START"}</button></div></div>
+  <div class="w s2x2" id="wexc" style="--p:1;--c:var(--co)" data-act="w-exc"><div><div class="wl">I DON'T WANNA</div><div class="ws" id="wexct" style="color:var(--tx);margin-top:6px">tap for an excuse<br>to skip ${c?esc(c.t):"whatever's next"}</div></div></div>
+  <div class="w s2x2" id="wbusy" style="--p:0;--c:var(--ne)" data-act="w-busy"><div><div class="logs" id="wbusyl"><span style="color:var(--dim)">tap to look busy_</span></div></div></div>`;
+  drawWidgetFaces();
+}
+/* on Android a widget is a bitmap (RemoteViews can't run the engine), so the live face is copied in */
+function drawWidgetFaces(){const src=$('canvas[data-face="arm"]');if(!src||!src.width)return;$$("canvas[data-wface]").forEach(c=>{const x=c.getContext("2d");x.imageSmoothingEnabled=false;x.clearRect(0,0,c.width,c.height);x.drawImage(src,0,0,c.width,c.height)})}
+setInterval(()=>{if(cur==="widgets")drawWidgetFaces()},120);
+setInterval(()=>{bowl=Math.max(0,bowl-.01);if(cur==="widgets"&&!napOn)renderWidgets()},20000);
+function edgeSweep(el,ms){const t0=performance.now();return new Promise(r=>{const st=t=>{const k=Math.min(1,(t-t0)/ms);el.style.setProperty("--p",k);k<1?requestAnimationFrame(st):r()};requestAnimationFrame(st)})}
+
+/* ======================= SETTINGS ======================= */
+const SET={read:true,auto:true,earpiece:false,remind:true,nudge:true,arm:true};
+function renderSet(){
+  const row=(k,n,s)=>`<button class="it" data-act="set" data-k="${k}" role="switch" aria-checked="${SET[k]}"><span class="sp"><b>${n}</b><small>${s}</small></span><span class="tog ${SET[k]?"on":""}"></span></button>`;
+  $("#setvoice").innerHTML=row("read","Read replies aloud","Typed messages get spoken answers too")+row("auto","Keep listening in voice mode","After he speaks, the mic opens again")+row("earpiece","Calls start on earpiece","Otherwise Realtime starts on speaker");
+  $("#setnote").innerHTML=row("remind","Plan reminders","5 minutes before each block")+row("nudge","Study nudges","When cards are due and you're free")+row("arm","Arm alerts","When a task finishes or gets stuck");
+}
+
+/* ======================= every control, in one place ======================= */
+const ACT={
+  "sheet-close":()=>closeSheet(),
+  call:()=>openCall(),"call-return":()=>openCall(),"call-min":()=>minCall(),"call-end":()=>endCall(),
+  "call-mute":b=>{muted=!muted;b.classList.toggle("on",muted);$("span",b).innerHTML=ic(muted?"micoff":"mic");b.lastChild.textContent=muted?"Unmute":"Mute"},
+  "call-cam":b=>{camOn=!camOn;b.classList.toggle("on",camOn);$("#pip").hidden=!camOn;$("#pipimg").src=PH.sheet;if(camOn)setTimeout(()=>{if(camOn&&callOn)capLine("c","Oh, I can see your worksheet. Question 4, right?")},1400)},
+  "call-spk":b=>{const on=!b.classList.contains("on");b.classList.toggle("on",on);$("span",b).innerHTML=ic(on?"spk":"ear");b.lastChild.textContent=on?"Speaker":"Earpiece"},
+  "call-cc":b=>{const on=!b.classList.contains("on");b.classList.toggle("on",on);$("#caps").style.visibility=on?"visible":"hidden"},
+  calllog:b=>{const t=b.nextElementSibling;t.hidden=!t.hidden;if(!t.hidden)t.scrollIntoView({block:"nearest",behavior:"smooth"})},
+  "voice-start":()=>{if(cur!=="chat"){show("chat");setTimeout(startRec,250)}else startRec()},
+  "voice-cancel":()=>cancelRec(),"voice-send":()=>sendRec(),
+  "voice-mode":()=>{setVoiceMode(!voiceMode);snack(voiceMode?"Voice mode on: he answers out loud, then listens again.":"Voice mode off.");if(voiceMode&&!recOn&&!busy)startRec();else if(!voiceMode&&recOn&&!trI)cancelRec()},
+  replay:b=>speak(b.closest(".m")),
+  "stop-speak":()=>{stopSpeak();if(voiceMode)setVoiceMode(false)},
+  send:()=>sendText(),attach:()=>attachSheet(),
+  "photo-chat":()=>{show("chat");setTimeout(attachSheet,250)},
+  unpend:b=>{pend.splice(+b.dataset.i,1);renderStrip()},
+  view:b=>{const v=document.createElement("div");v.className="viewer";v.innerHTML=`<img src="${b.src}" alt=""><button class="ib" aria-label="Close">${ic("x")}</button>`;v.onclick=()=>v.remove();$("#ph").append(v)},
+  "chat-menu":()=>sheet(`<h3>Chat</h3><div class="card list"><button class="it" id="cm1" role="switch"><span class="sp"><b>Read replies aloud</b><small>Typed messages get spoken answers too</small></span><span class="tog ${readAloud?"on":""}"></span></button><button class="it" id="cm2"><span class="sp"><b>Search this chat</b><small>Find something he said</small></span></button><button class="it" id="cm3" style="color:var(--red)"><span class="sp"><b>Clear chat</b><small>His memory stays. Only these messages go.</small></span></button></div>`,sh=>{
+    $("#cm1",sh).onclick=e=>{readAloud=SET.read=!readAloud;$(".tog",e.currentTarget).classList.toggle("on",readAloud)};
+    $("#cm2",sh).onclick=()=>sheet(`<h3>Search the chat</h3><input class="inp" id="cq" placeholder="mole ratio"><div class="row" style="margin-top:12px"><span id="cqr" style="font-size:12px;color:var(--dim)"></span><span class="sp"></span><button class="btn go" id="cqgo">Find</button></div>`,s2=>{setTimeout(()=>$("#cq",s2).focus(),300);const go=()=>{const q=$("#cq",s2).value.trim().toLowerCase();if(!q)return;const hit=$$(".m .b",msgs).filter(b=>b.textContent.toLowerCase().includes(q)).pop();if(!hit){$("#cqr",s2).textContent="Nothing found.";return}closeSheet();hit.scrollIntoView({block:"center",behavior:"smooth"});hit.classList.add("hit");setTimeout(()=>hit.classList.remove("hit"),1800)};$("#cqgo",s2).onclick=go;$("#cq",s2).onkeydown=e=>e.key==="Enter"&&go()});
+    $("#cm3",sh).onclick=()=>{const old=msgs.innerHTML;msgs.innerHTML=`<div class="day">Today</div>`;closeSheet();snack("Chat cleared.",()=>{msgs.innerHTML=old})}}),
+  "say-next":()=>{sayI=(sayI+1)%SAY.length;$("#homesay").textContent=SAY[sayI];F("home")?.setMood(sayI===1?"smug":"curious",4)},
+  session:()=>startCards(true),"sess-next":()=>{pracPhoto=false;show("practice");renderPrac()},
+  "ev-add":()=>{if(cur!=="plan"){day=TODAY;show("plan");setTimeout(()=>evSheet(),250)}else evSheet()},
+  "ev-open":b=>evSheet(+b.dataset.id),
+  "ev-done":b=>{const[,e]=findEv(+b.dataset.id);e.done=!e.done;renderPlan();renderNow();if(e.done){snack(`Done: ${e.t}`,()=>{e.done=false;renderPlan();renderNow()});faces(f=>f.setMood("proud",3))}},
+  day:b=>{day=+b.dataset.i;renderPlan()},
+  subj:b=>{subj=b.dataset.id||null;renderStudy()},
+  "subj-add":()=>sheet(`<h3>New subject</h3><input class="inp" id="sn" placeholder="Biology"><div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn" data-act="sheet-close">Cancel</button><button class="btn go" id="snok">Add</button></div>`,sh=>{setTimeout(()=>$("#sn",sh).focus(),300);$("#snok",sh).onclick=()=>{const n=$("#sn",sh).value.trim();if(!n)return;SUBJ.push({id:n.toLowerCase(),n,c:"#b79df0",due:0});closeSheet();renderStudy();snack(`${n} added.`)}}),
+  tool:b=>{const k=b.dataset.k;
+    if(k==="cards")startCards(false);
+    else if(k==="ask"){show("chat");tx.value=subj?`About ${sname(subj)}: `:"";updComposer();tx.focus()}
+    else if(k==="notebook"||k==="board")openInk(k);
+    else{if(k==="practice"){pracPhoto=false;renderPrac()}show(k)}},
+  flip:()=>{const f=$("#fc");f.classList.toggle("flip");$("#grade").style.visibility=f.classList.contains("flip")?"visible":"hidden"},
+  grade:b=>{const g=+b.dataset.g;if(g===0){tally.again++;deck.push(deck[ci])}else{tally.good++;const s=SUBJ.find(x=>x.id===deck[ci][0]);if(s.due)s.due--;syncDue()}$("#fc").classList.add("out");$("#grade").style.visibility="hidden";setTimeout(()=>{ci++;drawCard()},380)},
+  "prac-photo":()=>{pracPhoto=true;const a=$("#pans")?.value;renderPrac();if(a)$("#pans").value=a;snack("Photo of your working added.")},
+  "prac-unphoto":()=>{pracPhoto=false;renderPrac()},
+  "prac-mark":()=>{const a=$("#pans").value.trim();if(!a&&!pracPhoto){snack("Type your working or add a photo first.");return}$("#pracbd").innerHTML=`<div class="empty"><span class="serif">Marking…</span>Checking it against the mark scheme.</div>`;faces(e=>e.setMood("think",2));setTimeout(()=>renderPrac(true),1100)},
+  "prac-retry":()=>{pracPhoto=false;renderPrac()},
+  "prac-cards":b=>{DECK.unshift(["chem","Why is n(O₂) half of n(H₂) in 2H₂ + O₂ → 2H₂O?","The 2 : 1 mole ratio from the equation"]);SUBJ[0].due++;syncDue();b.disabled=true;b.textContent="Card made";snack("Card made. It'll come up in your next session.")},
+  "tut-next":()=>{tutI++;renderTut()},"tut-hint":()=>{hints++;snack(["Hint: what does the question give you, and what does it want?","Hint: Mr of H₂ is 2.","Hint: look at the numbers in front of H₂ and H₂O.","Hint: Mr of H₂O is 18."][Math.min(tutI,3)])},"tut-reset":()=>{tutI=0;hints=0;renderTut()},
+  note:b=>{const n=NOTES.find(x=>x.id==b.dataset.id);$("#notehd").textContent=n.t;$("#notebd").innerHTML=n.b+`<button class="btn go" style="margin-top:14px" data-act="note-cards" data-s="${n.s}">Make cards from this</button>`;show("note")},
+  "note-cards":b=>{const s=SUBJ.find(x=>x.id===b.dataset.s);s.due+=3;syncDue();b.disabled=true;b.textContent="3 cards made";snack("3 cards made from this note.")},
+  lib:b=>sheet(`<h3>${b.dataset.n}</h3><div class="bar" style="margin-bottom:8px"><i style="width:${b.dataset.m*100}%"></i></div><p style="color:var(--dim);font-size:13px;margin-bottom:14px">You know about ${Math.round(b.dataset.m*100)}% of this. He picks the cards you miss most.</p><div class="row"><button class="btn" data-act="sheet-close">Close</button><span class="sp"></span><button class="btn go" data-act="session">Study this now</button></div>`),
+  "inbox-open":b=>b.closest(".mem").classList.toggle("open"),
+  "inbox-file":b=>{INBOX[+b.dataset.i].s=b.dataset.s;renderInbox();$$("#inboxbd .mem")[+b.dataset.i].classList.add("open");snack(`Filed to ${sname(b.dataset.s)}.`)},
+  "deb-mood":b=>$$("#debm .chip").forEach(x=>x.classList.toggle("on",x===b)),
+  "voice-deb":b=>{b.disabled=true;b.lastChild.textContent="Listening…";faces(e=>e.listen(true));const w="moles finally clicked but differentiation still hurts".split(" ");let i=0;const ta=$("#debt");ta.value="";const iv=setInterval(()=>{ta.value+=(i?" ":"")+w[i++];if(i>=w.length){clearInterval(iv);faces(e=>e.listen(false));b.disabled=false;b.lastChild.textContent="Say it"}},280)},
+  "deb-send":()=>{const t=$("#debt").value.trim();if(!t){snack("Say something first. Even “meh” counts.");return}INBOX.unshift({t:"Debrief: “"+t.slice(0,40)+(t.length>40?"…":"")+"”",s:null,b:t});renderDeb(`<div class="m c" style="max-width:100%"><div class="b">Proud of you for the moles one. For differentiation I've queued 3 tutor problems for tomorrow, one step at a time. I filed this to your Inbox.</div></div>`);faces(e=>e.setMood("proud",4))},
+  pen:b=>{inkCol=b.dataset.c;erase=false;renderInkTools()},eraser:()=>{erase=!erase;renderInkTools()},
+  "ink-undo":()=>{pageStrokes().pop();redraw()},
+  "ink-clear":()=>{const old=pageStrokes().splice(0);redraw();snack("Page cleared.",()=>{pageStrokes().push(...old);redraw()})},
+  "ink-prev":()=>{if(page>0){page--;renderInkTools();redraw()}},
+  "ink-next":()=>{page++;if(!strokes.notebook[page])strokes.notebook.push([]);renderInkTools();redraw()},
+  "ink-ask":()=>{pend=[inkMode==="board"?"board":"sheet"];renderStrip();show("chat");tx.value="Can you check this?";updComposer()},
+  "mem-tap":b=>{const i=+b.dataset.i;memOpen=memOpen===i?-1:i;memEdit=-1;renderMem()},
+  "mem-edit":b=>{memEdit=+b.dataset.i;renderMem()},"mem-cancel":()=>{memEdit=-1;renderMem()},
+  "mem-save":b=>{MEM[memF][+b.dataset.i]=$("#memta").value.trim();memEdit=-1;renderMem();snack("Updated.")},
+  "mem-rm":b=>{const i=+b.dataset.i,f=memF,t=MEM[f][i];b.closest(".mem").classList.add("gone");setTimeout(()=>{MEM[f].splice(i,1);memOpen=-1;renderMem();snack("Removed from memory.",()=>{MEM[f].splice(i,0,t);memF=f;renderMem()})},320)},
+  "mem-add":()=>memAdd(),
+  grip:b=>{if(estop)return;const to=jv.slice();to[5]=b.dataset.v==="1"?100:0;animJoints(to,500);setArm(b.dataset.v==="1"?"Gripper closing":"Gripper opening");F("arm")?.setMood(b.dataset.v==="1"?"happy":"curious",3)},
+  "arm-home":()=>{if(estop)return;animJoints(REST,900);setArm("Moving · back to rest")},
+  "arm-run":async b=>{if(estop||armRunning)return;const g=$("#armgoal").value.trim();if(!g){$("#armgoal").focus();snack("Tell it what to do first.");return}
+    const S=["Looking with the camera","Found it on the desk","Reaching","Gripping","Bringing it to you"],el=$("#armsteps");armRunning=true;b.disabled=true;faces(e=>e.setMood("think",8));
+    for(let i=0;i<=S.length;i++){if(estop){el.insertAdjacentHTML("beforeend",`<div style="color:var(--red)">Stopped by you.</div>`);armRunning=false;b.disabled=false;return}
+      el.innerHTML=S.map((s,j)=>`<div class="${j<i?"d":j===i?"a":"w"}">${s}</div>`).join("");setArm(i<S.length?"Task · "+S[i].toLowerCase():"Connected · task done");if(i<S.length)await sleep(900)}
+    armRunning=false;b.disabled=false;faces(e=>e.setMood("proud",4));snack(`Done: ${g}`)},
+  mood:b=>{if(estop)return;faces(e=>e.setMood(b.dataset.m,5));setArm("Playing · "+b.dataset.m)},
+  estop:b=>{estop=!estop;b.classList.toggle("on",estop);b.textContent=estop?"▶ RESUME":"■ STOP";$("#armst").classList.toggle("stop",estop);$("#armmini").classList.toggle("stop",estop);setArm(estop?"Stopped · motors held":"Connected · resting");renderJoints();if(estop)faces(e=>e.setMood("startle",2))},
+  "w-open":b=>show(b.dataset.to),
+  "w-face":()=>{faces(e=>e.poke());$("#wfacel").textContent=["boop!","hehe","again?","*sneeze*"][Math.floor(Math.random()*4)]},
+  "w-boop":()=>{const t=Date.now();boopRun=t-lastBoop<450?boopRun+1:0;lastBoop=t;boops++;F("arm")?.poke();renderWidgets();if(boops%50===0)snack("50 boops! He's thrilled.")},
+  "w-snack":()=>{bowl=Math.min(1,bowl+.2);faces(e=>e.setMood("happy",2));renderWidgets()},
+  "w-ball":async()=>{const w=$("#wball");w.classList.add("shake");$("#wballt").textContent="shaking…";await edgeSweep(w,1200);w.classList.remove("shake");$("#wballt").textContent=BALL[Math.floor(Math.random()*BALL.length)]},
+  "w-coin":async b=>{const w=$("#wcoin"),k=b.dataset.k;b.style.animation="spin .35s linear infinite";$("#wcoint").textContent="spinning…";await edgeSweep(w,1100);b.style.animation="";
+    if(k==="c"){const h=Math.random()<.5;$("#wcoint").textContent=h?"HEADS. Do it.":"TAILS. Don't."}else{const r=1+Math.floor(Math.random()*6);b.textContent=["⚀","⚁","⚂","⚃","⚄","⚅"][r-1];$("#wcoint").textContent=`rolled a ${r}`}},
+  "w-napmin":()=>{napMin={10:15,15:20,20:30,30:10}[napMin];renderWidgets()},
+  "w-nap":()=>{if(napOn){napOn=false;clearInterval(napIv);napP=0;renderWidgets();snack("Nap cancelled. Back to work, champ.");return}
+    napOn=true;napP=0;renderWidgets();snack(`Napping ${napMin} min (sped up here). He'll wake you.`);faces(e=>e.setMood("sleepy",8));
+    napIv=setInterval(()=>{napP+=.02;if(napP>=1){clearInterval(napIv);napOn=false;napP=0;faces(e=>e.setMood("stretch",3));snack("*stretches* Nap's over. Up you get!")}if(cur==="widgets")renderWidgets()},120)},
+  "w-exc":async()=>{const w=$("#wexc");$("#wexct").textContent="thinking of one…";await edgeSweep(w,1000);$("#wexct").textContent=EXC[Math.floor(Math.random()*EXC.length)]},
+  "w-busy":async()=>{const w=$("#wbusy"),l=$("#wbusyl");l.innerHTML="";for(let i=0;i<LOGS.length;i++){if(!$("#wbusyl"))return;l.insertAdjacentHTML("beforeend",`<div>${esc(LOGS[i])}</div>`);w.style.setProperty("--p",(i+1)/LOGS.length);await sleep(380)}},
+  "w-battery":async()=>{let real=false;try{if(navigator.getBattery){battery=(await navigator.getBattery()).level;real=true}}catch{}renderWidgets();snack(real?`He feels ${Math.round(battery*100)}%. That's your real battery.`:`He feels ${Math.round(battery*100)}%.`)},
+  set:b=>{const k=b.dataset.k;SET[k]=!SET[k];if(k==="read")readAloud=SET.read;$(".tog",b).classList.toggle("on",SET[k]);b.setAttribute("aria-checked",SET[k])},
+  ping:()=>{$("#ping").textContent="Testing…";setTimeout(()=>$("#ping").textContent=`Connected · ${30+Math.floor(Math.random()*20)} ms`,700)},
+  signout:()=>sheet(`<h3>Unlink this phone?</h3><p style="color:var(--dim);font-size:13px;margin-bottom:16px">Chat, plan and widgets stop updating until you pair again with a code from the PC. Nothing on the server is deleted.</p><div class="row"><span class="sp"></span><button class="btn" data-act="sheet-close">Keep it</button><button class="btn bad" id="unl">Unlink</button></div>`,sh=>$("#unl",sh).onclick=()=>{closeSheet();snack("In the app this goes to the pairing screen.")}),
+};
+let holdT=null,held=false;
+document.addEventListener("click",e=>{
+  if(held){held=false;return}
+  const j=e.target.closest("[data-j]");if(j){if(j.dataset.j==="call")openCall();else{if($("#call").classList.contains("on"))minCall();show(j.dataset.j==="ink"?"study":j.dataset.j);if(j.dataset.j==="ink")openInk("notebook");if(j.dataset.j==="cards")startCards(false);if(j.dataset.j==="practice"){pracPhoto=false;renderPrac()}}return}
+  if(e.target.closest("[data-back]")){goBack();return}
+  const g=e.target.closest("[data-go]");if(g){show(g.dataset.go);return}
+  const a=e.target.closest("[data-act]");if(a&&ACT[a.dataset.act]&&!a.disabled)ACT[a.dataset.act](a);
+});
+// the orb: tap opens the chat, hold starts talking
+const orb=$("#orb");
+orb.addEventListener("pointerdown",()=>{held=false;holdT=setTimeout(()=>{held=true;show("chat");startRec()},450)});
+["pointerup","pointerleave","pointercancel"].forEach(ev=>orb.addEventListener(ev,()=>clearTimeout(holdT)));
+$("#memq").addEventListener("input",e=>{memQ=e.target.value;renderMem()});
+$$("#memseg button").forEach(b=>b.onclick=()=>{memF=b.dataset.f;memOpen=memEdit=-1;seg($("#memseg"),b);renderMem()});
+$$("#armseg button").forEach(b=>b.onclick=()=>{seg($("#armseg"),b);["manual","task","moods"].forEach(m=>$("#arm-"+m).hidden=m!==b.dataset.m)});
+
+/* ======================= start ======================= */
+msgs.innerHTML=`<div class="day">Today</div>`;
+userMsg({photos:["sheet"],text:"is this right"});
+cyphMsg(replyFor("",["sheet"])[0],"proud",{stream:false});
+addMsg(`<div class="sysm"><button data-act="calllog">${ic("phone")}Realtime call · 2:14 · transcript</button><div class="tr" hidden><p><b class="y">You:</b> Quiz me on ratios.</p><p><b>Cyph:</b> 3 mol of O₂. How much H₂?</p><p><b class="y">You:</b> Six.</p><p><b>Cyph:</b> Correct. Show-off.</p></div></div>`);
+userMsg({text:"what's next today",voice:"0:02"});
+cyphMsg(replyFor("next",[])[0],"happy",{stream:false});
+renderDeb();renderPrac();
+const P=new URLSearchParams(location.search),p0=P.get("p")||"today";
+$('.pg[data-s="today"]').classList.add("on");show("today");
+if(p0==="call")openCall();else if(p0==="ink")openInk("notebook");else if(p0==="cards")startCards(false);else if(p0==="board")openInk("board");else show(p0);
+const sh0=P.get("sheet");if(sh0)setTimeout(()=>({attach:attachSheet,event:()=>evSheet(),addmem:memAdd})[sh0]?.(),400);
+</script>
+<script type="module">
+/* the real Cyph: the same engine the PC and iPad draw him with */
+import { createCyph } from "/src/face/engine.ts";
+for (const c of document.querySelectorAll("canvas[data-face]")) {
+  const e = createCyph(c, { scale: +c.dataset.scale || 2, sleepAfter: 900 });
+  window.FACES[c.dataset.face] = e;
+  if (!c.closest("[data-go]")) c.addEventListener("click", () => e.poke());
+}
+</script>
+</body>
+</html>

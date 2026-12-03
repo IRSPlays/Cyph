@@ -41,7 +41,9 @@ HINT_STEPS = ("restate", "nudge", "first_step", "solution")
 MAX_FILE = 25 * 1024 * 1024
 MIME_OK = {"application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain"}
 EMBED_MODEL = os.environ.get("CYPH_EMBED_MODEL", "gemini-embedding-2")
-STUDY_MODEL = os.environ.get("CYPH_STUDY_MODEL", "gemini-3.8-flash")
+STUDY_MODEL = os.environ.get("CYPH_STUDY_MODEL", "")
+LIGHT_MODEL = "gemini-3.5-flash-lite"      # small jobs: tap versions, checklists
+STUDY_MODEL = STUDY_MODEL if STUDY_MODEL.startswith("gemini") else "gemini-3.8-flash"      # a claude model is the first choice, Gemini the fallback
 
 
 class StudyError(Exception):
@@ -109,6 +111,11 @@ def _protect_tex(t: str) -> str:
     """A model that writes LaTeX inside a JSON string often forgets to double the backslash: \\frac would read as a form feed.
     Double every backslash that starts a known LaTeX command and is not already doubled."""
     return re.sub(r"(?<!\\)\\(?=(?:" + _TEX + r")(?![A-Za-z]))", r"\\\\", t)
+
+
+def generate_light(ai, system, prompt, parts=()):
+    """The cheap model for a small job when the AI has one (the test fakes just have generate)."""
+    return (getattr(ai, "generate_light", None) or ai.generate)(system, prompt, parts)
 
 
 def parse_json(text: str):
@@ -801,14 +808,18 @@ class GeminiStudyAI:
             self._client = genai.Client(api_key=key)
         return self._client
 
-    def generate(self, system: str, prompt: str, parts=()) -> str:
+    def generate_light(self, system: str, prompt: str, parts=()) -> str:
+        """A small job on the cheap model."""
+        return self.generate(system, prompt, parts, model=LIGHT_MODEL)
+
+    def generate(self, system: str, prompt: str, parts=(), model=None) -> str:
         from google.genai import types
         import time
         contents = [types.Part.from_bytes(data=p["data"], mime_type=p["mime"]) for p in parts] + [prompt]
         last = None
         for attempt in range(3):                       # a rate limit or a hiccup is retried, so a typed answer is not lost to it
             try:
-                res = self._cl().models.generate_content(model=self.model, contents=contents,
+                res = self._cl().models.generate_content(model=model or self.model, contents=contents,
                                                          config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=8192,
                                                                                             http_options=types.HttpOptions(timeout=90_000)))
                 return (res.text or "").strip()
@@ -836,9 +847,140 @@ class GeminiStudyAI:
         return out
 
 
+from pathlib import Path
+
+from ..keys import env_get
+
+_SA = Path(__file__).resolve().parents[2] / "vertex-sa.json"
+
+
+class ClaudeStudyAI(GeminiStudyAI):
+    """Claude (Haiku 5.5) through Google Cloud Vertex AI for the writing, marking and lessons; embeddings stay on Gemini.
+    Needs a Google Cloud project and credentials the server already has (GOOGLE_APPLICATION_CREDENTIALS or gcloud login).
+    If Claude cannot answer (auth, quota, outage) the same request goes to Gemini so Study never goes dark."""
+
+    def __init__(self, model="claude-haiku-5-5", project=None, region=None, fallback_model=STUDY_MODEL, **kw):
+        super().__init__(model=fallback_model, **kw)
+        self.claude_model = model
+        self.project = project or env_get("CYPH_VERTEX_PROJECT") or env_get("GOOGLE_CLOUD_PROJECT")
+        self.region = region or env_get("CYPH_VERTEX_REGION", "global")
+        self.api_key = env_get("CYPH_VERTEX_API_KEY")           # Vertex express mode: a key instead of a service account
+        self._vx = None
+        self.last_backend = ""
+
+    def _rest(self, system, content):
+        """Vertex express mode: the Messages API over plain HTTPS, the key in a header (never in the URL or a log)."""
+        import httpx
+        host = "aiplatform.googleapis.com" if self.region == "global" else f"{self.region}-aiplatform.googleapis.com"
+        url = f"https://{host}/v1/publishers/anthropic/models/{self.claude_model}:rawPredict"
+        r = httpx.post(url, headers={"x-goog-api-key": self.api_key, "content-type": "application/json"}, timeout=90.0,
+                       json={"anthropic_version": "vertex-2023-10-16", "max_tokens": 8192, "system": system,
+                             "messages": [{"role": "user", "content": content}]})
+        if r.status_code != 200:
+            raise RuntimeError(f"vertex {r.status_code}")
+        return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text").strip()
+
+    def _vertex(self):
+        if self._vx is None:
+            from anthropic import AnthropicVertex
+            kw = {}
+            sa = Path(__file__).resolve().parents[2] / "vertex-sa.json"        # the service account key, put there by the deploy
+            if sa.exists():
+                from google.oauth2 import service_account
+                creds = service_account.Credentials.from_service_account_file(str(sa), scopes=["https://www.googleapis.com/auth/cloud-platform"])
+                kw["credentials"] = creds
+                if not self.project:
+                    self.project = creds.project_id or ""
+            self._vx = AnthropicVertex(region=self.region, project_id=self.project, timeout=90.0, **kw)
+        return self._vx
+
+    def generate_light(self, system: str, prompt: str, parts=()) -> str:
+        return self.generate(system, prompt, parts)
+
+    def generate(self, system: str, prompt: str, parts=(), model=None) -> str:
+        import base64
+        import time
+        if self.project or self.api_key or (_SA.exists()):
+            content: list = []
+            for p in parts:
+                mime = p["mime"]
+                kind = "document" if mime == "application/pdf" else "image"
+                content.append({"type": kind, "source": {"type": "base64", "media_type": mime, "data": base64.b64encode(p["data"]).decode()}})
+            content.append({"type": "text", "text": prompt})
+            for attempt in range(2):
+                try:
+                    if self.api_key and not _SA.exists():
+                        text = self._rest(system, content)
+                    else:
+                        res = self._vertex().messages.create(model=self.claude_model, max_tokens=8192, system=system,
+                                                             messages=[{"role": "user", "content": content}])
+                        text = "".join(b.text for b in res.content if getattr(b, "type", "") == "text").strip()
+                    if text:
+                        self.last_backend = "claude"
+                        return text
+                    break
+                except Exception as e:
+                    msg = str(e)
+                    if attempt == 0 and any(c in msg for c in ("429", "500", "502", "503", "529", "overloaded", "timed out", "Timeout")):
+                        time.sleep(2)
+                        continue
+                    break
+        self.last_backend = "gemini"
+        return super().generate(system, prompt, parts, model=model)
+
+
+class OpenRouterStudyAI(GeminiStudyAI):
+    """OpenRouter's free models for the writing, marking and lessons (pictures and PDFs too); embeddings stay on
+    Gemini, which costs almost nothing and has no free OpenRouter equivalent."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        from ..openrouter import openrouter_generate
+        self._or = openrouter_generate(json_mode=False, max_tokens=8192)
+        self.last_backend = "openrouter"
+
+    def generate_light(self, system: str, prompt: str, parts=()) -> str:
+        return self.generate(system, prompt, parts)
+
+    def generate(self, system: str, prompt: str, parts=(), model=None) -> str:
+        import base64
+        from ..openrouter import OutOfRequests
+        conv = []
+        for p in parts:
+            b64 = base64.b64encode(p["data"]).decode()
+            if p["mime"].startswith("image/"):
+                conv.append({"type": "image_url", "image_url": {"url": f"data:{p['mime']};base64,{b64}"}})
+            else:
+                conv.append({"type": "file", "mime": p["mime"], "data": b64, "name": p.get("name") or "file.pdf"})
+        try:
+            return self._or(prompt, system=system, parts=conv)
+        except OutOfRequests:
+            raise StudyError("Today's free AI requests are used up; they reset at 8 am.", 429)
+        except Exception as e:
+            raise StudyError(f"The AI could not answer ({type(e).__name__}). Try again in a minute.", 502)
+
+
+def make_study_ai():
+    """OpenRouter's free models when OPENROUTER_API_KEY is set; else Claude Haiku 5.5 on Vertex when CYPH_STUDY_MODEL
+    names a claude model and a project is set; otherwise Gemini."""
+    if env_get("OPENROUTER_API_KEY") or env_get("OPENROUTER_KEY"):
+        return OpenRouterStudyAI()
+    model = env_get("CYPH_STUDY_MODEL")
+    if model.startswith("claude"):
+        ai = ClaudeStudyAI(model=model)
+        if ai.project or ai.api_key or _SA.exists():
+            return ai
+    return GeminiStudyAI()
+
+
 SYSTEM = ("You are Cyph's study engine for a Singapore secondary school student (Sec 3, working towards O-Level). "
           "Be accurate and syllabus-aware. Use plain text; write maths as LaTeX between $...$ and chemistry with \\ce{...}. "
           "Reply with exactly the format asked for and nothing else.")
+
+LESSON_SCENES = ("callout {tone: tip|mnemonic|warn|idea, text}; pascal {rows 2-9, highlight row}; build {title, parts: [{tex, tag}], result: tex} (pieces that assemble into a result); "
+                 "expand {title, lines: [{tex, note}]} (working revealed line by line, tex is LaTeX without $); table {title, head: [..], rows: [[..]], focus: row index}; "
+                 "graph {title, points: [[x,y],...] at least 20 points YOU computed, marks: [{x,y,label}]}; numberline {min, max, marks: [{x,label}], shade: [from,to]}; "
+                 "compare {left: {title, items}, right: {title, items}}; flow {nodes: [..], loop: bool}. Use only these types; no more than 7 scenes.")
 
 MATH_COMMON = (" Singapore O-Level maths conventions: give a non-exact answer to 3 significant figures, an angle in degrees to 1 decimal place and money to "
                "2 decimal places, unless the question says otherwise; keep exact values (surds, fractions, multiples of pi) when asked; always give units. "
@@ -1099,6 +1241,62 @@ class StudyService:
         reply = self.ai.generate(sysfor(subj["name"] if subj else ""), prompt, list(images))
         return {"step": step, "stage": HINT_STEPS[step], "text": reply, "last": step == len(HINT_STEPS) - 1,
                 "cites": [{"n": i + 1, "note_id": c["note_id"], "title": c["title"]} for i, c in enumerate(cites)]}
+
+    # -- Cyph beside the work: chat that can answer with a visual lesson
+    def cyph(self, message, subject_ref=None, question="", topic="", history=None, want="auto"):
+        """He answers what he is asked. When showing beats telling he returns a lesson (typed scenes the app plays as an
+        animation). A question that is on the screen is never solved for him: he teaches with a different example."""
+        from . import lessons
+        message = str(message or "").strip()[:1200]
+        if not message:
+            raise StudyError("say something")
+        question, topic = str(question or "").strip()[:1500], str(topic or "").strip()[:80]
+        subj = self.store.subject(subject_ref)
+        sid = subj["id"] if subj else None
+        visual = want == "visual" or (want == "auto" and bool(lessons.WANTS_VISUAL.search(message)))
+        # Cyph writes every lesson himself, for this question. Code only supplies numbers it has computed (facts he may rely on)
+        # and is the safety net when the model fails.
+        facts = lessons.facts_for(f"{message} {topic} {question}") if visual else ""
+        hist = "\n".join(f"{'Student' if h.get('role') == 'user' else 'Cyph'}: {str(h.get('text', ''))[:600]}"
+                         for h in (history or [])[-8:] if isinstance(h, dict))
+        rules = ("You are Cyph, a warm, playful furry co-engineer helping a Singapore Sec 3 student beside his work. "
+                 "Answer what he asked in at most 4 short sentences, plain words, maths as $LaTeX$. "
+                 + ("The question on his screen is: " + question + "\nNEVER solve it or give its final answer; teach the idea with a different example, and say what to try next. " if question else "")
+                 + "If a picture, animation or step-by-step build would teach this better than words, ALSO include a lesson. "
+                 'Reply with JSON only: {"say": ..., "lesson": null or {"title": ..., "hook": one line, "scenes": [...], '
+                 '"memory": {"mnemonic": a short hook, "tips": [...]}, "cards": [{"front": ..., "back": ...}], '
+                 '"check": {"ask": ..., "options": [2-4 strings], "answer": index, "why": ...}}, "chips": [up to 3 short follow-ups he might tap]}. '
+                 'Each scene has "type" and "say" (one line of narration) plus: ' + LESSON_SCENES)
+        prompt = (f"Subject: {subj['name'] if subj else 'general'}" + (f", topic: {topic}" if topic else "") + "\n"
+                  + (f"Conversation so far:\n{hist}\n" if hist else "") + f"Student: {message}\n"
+                  + ("He wants it SHOWN. Write a lesson made for exactly what he asked (his words, his topic, his level), 5 to 8 scenes: "
+                     "start from the idea, build a worked example step by step with numbers you have checked, point at the usual slip, end with a hook to remember it. "
+                     "Use a different scene type for most scenes, never several callouts in a row. Give a real memory hook and a check question with one right option.\n" if visual else "")
+                  + (f"Facts computed by code that you can rely on:\n{facts}\n" if facts else ""))
+        try:
+            got = parse_json(self.ai.generate(rules + " " + sysfor(subj["name"] if subj else ""), prompt))
+        except Exception:
+            got = None
+        if not isinstance(got, dict) or (visual and not lessons.clean_lesson(got.get("lesson"))):
+            lib = lessons.library_lesson(f"{message} {topic}") if visual else None      # the net: a checked lesson built by code
+            if lib:
+                return {"say": "My own lesson did not come together, so here is one I can vouch for.", "lesson": lib,
+                        "chips": ["Test me on it", "Why does it work?", "Save it as cards"], "subject": sid}
+            return {"say": "My brain tripped on that one. Ask me again?", "lesson": None, "chips": [], "subject": sid}
+        les = lessons.clean_lesson(got.get("lesson")) if got.get("lesson") else None
+        chips = [str(c).strip()[:40] for c in got["chips"][:3] if str(c).strip()] if isinstance(got.get("chips"), list) else []
+        return {"say": str(got.get("say") or "").strip()[:900] or "Here you go.", "lesson": les, "chips": chips, "subject": sid}
+
+    def save_lesson(self, subject_ref, topic, cards):
+        """The cards of a lesson, kept (approved, due today) so the memory part of a lesson is not just watched once."""
+        subj = self.store.subject(subject_ref)
+        if not subj:
+            raise StudyError("pick a subject first")
+        saved = []
+        for c in list(cards or [])[:5]:
+            if isinstance(c, dict) and str(c.get("front", "")).strip() and str(c.get("back", "")).strip():
+                saved.append(self.store.add_card(subj["id"], c["front"], c["back"], state="approved", topic=topic or None))
+        return {"saved": len(saved), "cards": saved}
 
     # -- practice and marking
     KIND_HELP = {"worked": "a worked-solution style question with a clear final answer",

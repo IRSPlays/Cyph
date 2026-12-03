@@ -8,6 +8,7 @@ pyserial
 opencv-python
 onnxruntime
 sounddevice
+PyAudioWPatch           # dance mode: hears what the PC is playing (WASAPI loopback) to dance on its beat
 faster-whisper
 openwakeword            # the "Hey Cyph" wake word (models/wake/, see docs/wake-word.md)
 supertonic

@@ -20,6 +20,11 @@ from datetime import date
 from pathlib import Path
 
 BIG_MODEL = "gemini-3.8-flash"
+# Google's own safety filter can refuse a harmless message (it cannot be switched off for these categories); the answer
+# then has no text at all, which the apps used to show as "...".
+BLOCK_FINISH = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "IMAGE_SAFETY", "RECITATION"}
+BLOCKED_REPLY = ("[confused] Google's safety filter blocked that message before I could read it, so I have no answer. "
+                 "It is almost always a false alarm on the wording: say it a different way and I will reply.")
 DATA = Path(__file__).resolve().parents[1] / "data"
 USAGE = DATA / "usage.json"
 ROUTER_LOG = DATA / "router.log"
@@ -241,6 +246,7 @@ class GeminiClient:
         self._key, self._client = key, client
         self._own, self._loop = False, None     # _own: we built the client (an injected one is never replaced)
         self.sigs: dict = {}                    # tool call id -> thought signature
+        self.last_blocked = ""                 # why Google's filter last refused a request (for the log)
 
     def _cl(self):
         try:                                    # the async client is tied to the event loop it first ran on; the
@@ -279,14 +285,21 @@ class GeminiClient:
             cfg["tools"] = [{"function_declarations": decl}]
         if self.budget:
             self.budget.record()
-        calls = []
+        calls, said, blocked = [], False, ""
         async for chunk in await self._cl().aio.models.generate_content_stream(
                 model=self.model, contents=contents, config=types.GenerateContentConfig(**cfg)):
+            why = getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None)
+            if why:
+                blocked = str(getattr(why, "name", why))
             for cand in chunk.candidates or []:
+                fr = str(getattr(getattr(cand, "finish_reason", None), "name", "") or "")
+                if fr in BLOCK_FINISH:
+                    blocked = fr
                 for part in (cand.content.parts if cand.content and cand.content.parts else []):
                     if getattr(part, "thought", False):
                         continue
                     if part.text:
+                        said = True
                         yield "text", part.text
                     if part.function_call:
                         fc = part.function_call
@@ -294,4 +307,8 @@ class GeminiClient:
                         if getattr(part, "thought_signature", None):
                             self.sigs[cid] = part.thought_signature
                         calls.append({"id": cid, "name": fc.name, "arguments": json.dumps(dict(fc.args or {}))})
+        if blocked and not said and not calls:          # Google's filter refused it: say so instead of an empty "..."
+            print(f"[warn] gemini: blocked by Google's filter ({blocked})", flush=True)
+            self.last_blocked = blocked
+            yield "text", BLOCKED_REPLY
         yield "tools", calls

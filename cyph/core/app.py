@@ -20,11 +20,13 @@ from .arm import ArmBridge, Offline, Rejected as ArmRejected
 from .devices import DeviceStore
 from .limiter import Limiter
 from .planner import MAX_YEAR, MIN_YEAR, Planner
+from .proposals import accept
 
 MAX_BODY = 65536            # bytes in one HTTP request body; checked before auth
 MAX_UPLOAD = 36 * 1024 * 1024   # study uploads (a PDF or photos, base64 in JSON) on the paths below only
 UPLOAD_PATHS = ("/study/sources", "/study/papers", "/study/pages/", "/study/practice/", "/study/boards/", "/study/notes", "/study/tutor",
                 "/study/inbox", "/study/session/")
+BIG_BODY = {"/voice/stt": 1_600_000}   # a recording (30 s of 16 kHz audio as base64) is the one body that is bigger
 AUTH_WINDOW_S = 5           # a new chat socket must send its auth frame within this
 MAX_PENDING = 8             # chat sockets allowed in the unauthenticated phase at once
 # WebSocket close codes: 4401 = token not valid (re-pair), 4429 = locked out (retry later), 1013 = server busy,
@@ -40,7 +42,7 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = self.max_bytes
+        limit = BIG_BODY.get(scope.get("path", ""), self.max_bytes)
         if scope.get("method") in ("POST", "PUT", "PATCH") and any(scope.get("path", "").startswith(u) for u in UPLOAD_PATHS):
             limit = max(limit, MAX_UPLOAD)
         for k, v in scope.get("headers") or []:
@@ -48,7 +50,7 @@ class BodyLimit:
                 try:
                     declared = int(v)
                 except ValueError:
-                    declared = self.max_bytes + 1
+                    declared = limit + 1
                 if declared > limit:
                     return await self.reject(send)
         total, started = 0, False
@@ -108,6 +110,15 @@ class Deps:
     study: Any = None           # study.StudyService: subjects, notes, cards, practice (the /study routes)
     web_root: Any = None        # folder with the built web app (app/dist): served at / so an iPad can use it in Safari
     cert_path: Any = None       # the server's public certificate, offered at /cert.pem for the iPad to trust
+    speech: Any = None          # hearing and speaking for the phone: .stt(pcm) -> str, async .tts(text) -> wav bytes; None = no key
+
+
+class SttIn(BaseModel):
+    pcm: str                       # base64, 16 kHz mono 16-bit little-endian
+
+
+class TtsIn(BaseModel):
+    text: str
 
 
 class PairIn(BaseModel):
@@ -223,6 +234,58 @@ def create_app(d: Deps) -> FastAPI:
     @app.get("/health")
     def health():
         return {"ok": True, "time": datetime.now(TZ).isoformat(timespec="seconds")}
+
+    voice_gate = {"n": 0}
+
+    @app.get("/voice")
+    def voice_status(dev: dict = Depends(auth)):
+        return {"stt": d.speech is not None, "tts": d.speech is not None}
+
+    @app.post("/voice/stt")
+    async def voice_stt(body: SttIn, dev: dict = Depends(auth)):
+        """What a device recorded, as text. Nothing about it is kept or logged."""
+        import base64
+        import binascii
+        if d.speech is None:
+            raise HTTPException(501, "hearing is not set up on the server")
+        try:
+            pcm = base64.b64decode(body.pcm, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(400, "that recording could not be read")
+        if voice_gate["n"] >= 2:
+            raise HTTPException(429, "still working on the last recording")
+        voice_gate["n"] += 1
+        try:
+            text = await asyncio.get_running_loop().run_in_executor(None, d.speech.stt, pcm)
+        except Exception as e:
+            d.log("warn", f"voice: hearing failed ({type(e).__name__})")
+            raise HTTPException(502, "could not hear that, try again")
+        finally:
+            voice_gate["n"] -= 1
+        return {"text": text}
+
+    @app.post("/voice/tts")
+    async def voice_tts(body: TtsIn, dev: dict = Depends(auth)):
+        """His answer as audio (a base64 WAV), in the same voice as on the PC."""
+        import base64
+        if d.speech is None:
+            raise HTTPException(501, "speaking is not set up on the server")
+        if voice_gate["n"] >= 2:
+            raise HTTPException(429, "still speaking the last one")
+        voice_gate["n"] += 1
+        try:
+            wav = await d.speech.tts(body.text[:4000])
+        except Exception as e:
+            d.log("warn", f"voice: speaking failed ({type(e).__name__})")
+            raise HTTPException(502, "could not speak that")
+        finally:
+            voice_gate["n"] -= 1
+        return {"wav": base64.b64encode(wav).decode()}
+
+    @app.get("/brain")
+    def brain_status(dev: dict = Depends(auth)):
+        info = getattr(d.brain, "route_info", None)
+        return info() if info else {"mode": "auto", "pc_up": False, "chat": "gemini", "model": "Gemini", "last": ""}
 
     @app.post("/pair")
     def pair(body: PairIn):
@@ -359,9 +422,9 @@ def create_app(d: Deps) -> FastAPI:
             raise HTTPException(404, "no such proposal")
         if verdict == "reject":
             return {"ok": True, "applied": 0}
-        res = d.store.apply([{"file": item["file"], "action": "add", "text": item["text"]}], "app:" + dev["name"])
+        res = accept(d.store, item, "app:" + dev["name"])
         if res["rejected"]:                                   # e.g. the file is full: hand it back so it is not lost
-            d.proposals.add(item["file"], item["text"], item.get("why", ""))
+            d.proposals.add(item["file"], item["text"], item.get("why", ""), item.get("about", ""), item.get("who", ""))
             raise HTTPException(409, res["rejected"][0][1])
         return {"ok": True, "applied": 1}
 
@@ -374,6 +437,20 @@ def create_app(d: Deps) -> FastAPI:
     def memory_undo(n: int, dev: dict = Depends(auth)):
         try:
             return d.store.undo(n, source="app:" + dev["name"])
+        except Rejected as e:
+            raise HTTPException(409, str(e))
+
+    @app.get("/memory/archive")
+    def memory_archive(last: int = 100, dev: dict = Depends(auth)):
+        """Everything that left the memory files (replaced, removed, merged away). Kept, never deleted."""
+        items = sorted(d.store.archived(), key=lambda r: r.get("t", ""), reverse=True)[:max(1, min(last, 300))]
+        return {"items": [{"file": r["file"], "n": r["n"], "text": r["text"], "why": r.get("why", ""),
+                           "source": r.get("source", ""), "t": r.get("t", "")} for r in items]}
+
+    @app.post("/memory/archive/{key}/{n}/restore")
+    def memory_restore(key: str, n: int, dev: dict = Depends(auth)):
+        try:
+            return d.store.restore_archived(key, n, source="app:" + dev["name"])
         except Rejected as e:
             raise HTTPException(409, str(e))
 
@@ -455,12 +532,15 @@ def create_app(d: Deps) -> FastAPI:
         if not got:
             return
         dev, token = got
-        out: asyncio.Queue = asyncio.Queue(50)
+        out: asyncio.Queue = asyncio.Queue(200)
         arm.attach(dev["name"], out)
 
         async def writer():
             while (m := await out.get()) is not None:
-                await ws.send_json(m)
+                if isinstance(m, bytes):                              # the phone's microphone (Realtime Mode)
+                    await ws.send_bytes(m)
+                else:
+                    await ws.send_json(m)
             await close_quietly(ws, 1000)                            # replaced by a newer agent
 
         async def camera_switch():
@@ -486,8 +566,12 @@ def create_app(d: Deps) -> FastAPI:
                 if n % 50 == 0 and not d.devices.verify(token):      # revoked while connected
                     await close_quietly(ws, 4401)
                     return
-                if m.get("bytes") is not None:                       # a camera frame (JPEG)
-                    arm.put_frame(m["bytes"])
+                if m.get("bytes") is not None:
+                    b = m["bytes"]
+                    if b[:1] == b"\x02":                             # his voice for the phone (Realtime Mode)
+                        arm.put_live(b[1:])
+                    else:                                            # a camera frame (JPEG)
+                        arm.put_frame(b)
                     continue
                 try:
                     msg = json.loads(m.get("text") or "")
@@ -500,6 +584,8 @@ def create_app(d: Deps) -> FastAPI:
                     arm.event(msg.get("level", "info"), msg.get("text", ""))
                 elif kind == "ping":                                 # lets the agent measure its round trip
                     out.put_nowait({"type": "pong", "t": msg.get("t")})
+                elif kind == "rt_clear":                             # he was cut off: the phone drops what it had not played
+                    arm.put_live({"type": "clear"})
         except WebSocketDisconnect:
             pass
         except Exception as e:
@@ -511,6 +597,105 @@ def create_app(d: Deps) -> FastAPI:
 
     from .study_api import add_study_routes
     add_study_routes(app, d, auth, changed)
+
+    # ---- the phone's Realtime Mode ----------------------------------------------------------------------
+    @app.websocket("/live")
+    async def live(ws: WebSocket):
+        """The phone talks with the PC's Omni through here. The phone sends 16 kHz PCM (binary) and {"type":"mute","on":bool};
+        it receives 24 kHz PCM (binary), {"type":"clear"} and {"type":"state", ...} (the PC's report). Closing it ends the session."""
+        got = await admit(ws)
+        if not got:
+            return
+        out: asyncio.Queue = asyncio.Queue(200)
+        arm.attach_live(out)
+        started = False
+
+        async def bye(why: str):
+            try:
+                await ws.send_json({"type": "state", "phase": "off", "err": why})
+            except Exception:
+                pass
+            await close_quietly(ws, 1000)
+
+        try:
+            if not arm.connected():
+                return await bye("Your PC is not connected.")
+            rt = arm.rt_state()
+            if rt.get("phase") != "off" and not rt.get("remote"):
+                return await bye("Realtime Mode is already on at the PC.")
+            try:
+                arm.command({"cmd": "rt", "on": True, "remote": True})
+            except (ArmRejected, Offline) as e:
+                return await bye(str(e))
+            started = True
+
+            async def to_phone():
+                last, seen = None, False
+                while True:
+                    try:
+                        m = await asyncio.wait_for(out.get(), timeout=0.25)
+                    except asyncio.TimeoutError:
+                        m = ""
+                    if m is None:
+                        return                                       # replaced by a newer phone
+                    if isinstance(m, bytes):
+                        await ws.send_bytes(m)
+                    elif m:
+                        await ws.send_json(m)
+                    st = arm.rt_state()
+                    if not arm.connected():
+                        st = {"phase": "off", "err": "The PC went away."}
+                    if st.get("phase") in ("loading", "live"):
+                        seen = True
+                    elif seen is False:
+                        st = {"phase": "loading"}                    # the PC has not reported yet that it is starting
+                    if st != last:
+                        last = st
+                        await ws.send_json({"type": "state", **st})
+                        if seen and st.get("phase") == "off":        # it ended (quiet for too long, an error, the PC's End)
+                            d.log("info", f"core: live ended at the PC ({st.get('err') or st.get('ended') or 'off'})")
+                            return
+
+            wt = asyncio.ensure_future(to_phone())
+            try:
+                while not wt.done():
+                    rx = asyncio.ensure_future(ws.receive())
+                    done, _ = await asyncio.wait({rx, wt}, return_when=asyncio.FIRST_COMPLETED)
+                    if rx not in done:
+                        rx.cancel()
+                        break
+                    m = rx.result()
+                    if m["type"] == "websocket.disconnect":
+                        break
+                    if m.get("bytes") is not None:
+                        if len(m["bytes"]) <= 16000:                  # half a second at most
+                            arm.send_audio(m["bytes"])
+                        continue
+                    try:
+                        msg = json.loads(m.get("text") or "")
+                    except ValueError:
+                        continue
+                    if isinstance(msg, dict) and msg.get("type") == "mute" and isinstance(msg.get("on"), bool):
+                        try:
+                            arm.command({"cmd": "rt", "muted": msg["on"]})
+                        except (ArmRejected, Offline):
+                            pass
+                    elif isinstance(msg, dict) and msg.get("type") == "end":
+                        break
+            finally:
+                wt.cancel()
+        except WebSocketDisconnect:
+            pass
+        except Exception as e:
+            d.log("warn", f"core: live socket ended ({type(e).__name__})")
+        finally:
+            if started and arm.live_taken(out):
+                try:
+                    arm.command({"cmd": "rt", "on": False})
+                except (ArmRejected, Offline):
+                    pass
+            arm.detach_live(out)
+            await close_quietly(ws, 1000)
 
     # ---- the live change feed -------------------------------------------------------------------------
     @app.websocket("/events")
@@ -594,6 +779,8 @@ def create_app(d: Deps) -> FastAPI:
             raise
         try:
             final = {"type": "final", "text": await fut}
+            if getattr(d.brain, "last_via", ""):
+                final["via"] = d.brain.last_via
             relay(dev, final)
             await ws.send_json(final)
         except Exception as e:                                  # the text is never logged, only the kind of failure
@@ -695,6 +882,11 @@ def create_app(d: Deps) -> FastAPI:
     return app
 
 
+WEB_FILES = {"manifest.webmanifest": "application/manifest+json", "apple-touch-icon.png": "image/png",
+             "icon-192.png": "image/png", "icon-512.png": "image/png", "vite.svg": "image/svg+xml",
+             "favicon.ico": "image/x-icon", "favicon-32.png": "image/png", "favicon-128.png": "image/png"}
+
+
 def add_web_routes(app: FastAPI, d: Deps):
     """The web app itself and the public certificate. Both are public on purpose (the page is only the UI and the
     certificate is public by nature); every data route still needs a device token."""
@@ -708,6 +900,13 @@ def add_web_routes(app: FastAPI, d: Deps):
         @app.get("/", include_in_schema=False)
         def index():
             return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
+
+        # the Home Screen app's icon and manifest (a fixed list: nothing else in the folder is served this way)
+        for name, mime in WEB_FILES.items():
+            if (root / name).is_file():
+                def one(name=name, mime=mime):
+                    return FileResponse(root / name, media_type=mime, headers={"Cache-Control": "max-age=86400"})
+                app.get("/" + name, include_in_schema=False)(one)
 
     if d.cert_path and Path(d.cert_path).is_file():
         @app.get("/cert.pem", include_in_schema=False)

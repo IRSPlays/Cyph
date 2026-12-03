@@ -64,6 +64,21 @@ class ReviewIn(BaseModel):
     grade: int
 
 
+class CyphIn(BaseModel):
+    message: str = ""
+    subject: Optional[str] = None
+    question: str = ""
+    topic: str = ""
+    history: list[dict] = []
+    want: str = "auto"
+
+
+class LessonCardsIn(BaseModel):
+    subject: Optional[str] = None
+    topic: str = ""
+    cards: list[dict] = []
+
+
 class TutorIn(BaseModel):
     question: str = ""
     subject: Optional[str] = None
@@ -401,6 +416,14 @@ def add_study_routes(app, d, auth, changed):
     @app.post("/study/tutor")
     def tutor(body: TutorIn, dev: dict = Depends(auth)):
         return guard(lambda: svc().tutor(body.question, body.subject, body.step, body.history, pics(body.images)))
+
+    @app.post("/study/cyph")
+    def cyph(body: CyphIn, dev: dict = Depends(auth)):
+        return guard(lambda: svc().cyph(body.message, sid(body.subject), body.question, body.topic, body.history, body.want))
+
+    @app.post("/study/cyph/cards")
+    def cyph_cards(body: LessonCardsIn, dev: dict = Depends(auth)):
+        return guard(lambda: svc().save_lesson(sid(body.subject), body.topic, body.cards))
 
     @app.post("/study/practice")
     def practice(body: PracticeIn, dev: dict = Depends(auth)):

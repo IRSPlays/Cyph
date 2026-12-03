@@ -12,6 +12,7 @@ import "./crash";
 import { showFatal } from "./crash";
 import App from "./ui/App";
 import { WidgetApp } from "./ui/Widget";
+import "./styles/motion.css";
 
 /** The companion window is the same page with a different root: Tauri names it "widget"; `#/widget` previews it in a browser. */
 const isWidget =
@@ -31,6 +32,7 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { bad: boo
   }
 }
 
+if (isWidget) document.documentElement.classList.add("widget-page"); // before the first paint: no opaque flash
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <Boundary>

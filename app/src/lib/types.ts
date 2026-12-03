@@ -80,10 +80,41 @@ export interface MemoryChange {
 
 export interface MemoryProposal {
   id: string;
-  file: string; // user | memory | people
+  file: string; // user | memory | people (decided by `about`)
+  /** what it is about: him, person, pet, project, place or cyph; older proposals have none */
+  about?: "him" | "person" | "pet" | "project" | "place" | "cyph";
+  /** the person's or pet's name, when it is about one */
+  who?: string;
   text: string;
   why: string;
   t: number;
+}
+
+/** An entry that left a memory file (replaced, removed or merged away). Kept, and can be restored. */
+export interface MemoryArchiveItem {
+  file: string; // user | memory | people
+  n: number;
+  text: string;
+  why: string; // replace | remove | merged | undo
+  source: string;
+  t: string;
+}
+
+/** Who answers the apps' chat: the PC's model (lfm3) while the PC is on and allowed, else the cloud model
+ *  (OpenRouter's free models on the server, or Gemini where there is no OpenRouter key). Older servers say "gemini". */
+export interface BrainStatus {
+  mode: "auto" | "gemini" | "local";
+  pc_up: boolean;
+  chat: "lfm3" | "cloud" | "gemini";
+  /** "pc" | "openrouter" | "gemini" (missing on older servers) */
+  provider?: string;
+  /** full name, e.g. "Nemotron 3.5 VL (free, OpenRouter)" */
+  model: string;
+  /** what the lights show, e.g. "Nemotron" (missing on older servers) */
+  short?: string;
+  /** who answered the last message ("" before the first one) */
+  last: "lfm3" | "cloud" | "gemini" | "";
+  last_model?: string;
 }
 
 export interface MemoryOverview {
@@ -91,6 +122,11 @@ export interface MemoryOverview {
   daily_yesterday: number;
   imports: number;
   sessions: number;
+  /** entries that were replaced, removed or merged away: kept, never deleted */
+  archived?: number;
+  snapshots?: number;
+  /** how the last nightly review went; null when it never ran */
+  digest?: { last_run: string; applied?: number; refused?: number; archived?: number; merged?: number } | null;
 }
 
 export interface DeviceRow {
@@ -126,9 +162,11 @@ export interface HistoryMessage {
   t: number;
 }
 
-/** Messages from the server's /chat WebSocket (docs/core-api.md) plus two the Rust layer adds. */
+/** Messages from the server's /chat WebSocket (docs/core-api.md) plus three the Rust layer adds. */
 export type ClientEvent =
   | { type: "ready"; device: string }
+  /** the other window of this device sent this (the main window and the companion are one device, so the server does not relay it) */
+  | { type: "mirror"; text: string; images?: number }
   | { type: "delta"; text: string }
   | { type: "event"; name: string; ok: boolean; summary: string }
   | { type: "final"; text: string }
@@ -144,6 +182,29 @@ export interface ArmExpr {
   passive: boolean;
 }
 /** What the PC's arm agent last reported (all optional: the server keeps only what the agent sent). */
+export interface ArmDance {
+  on: boolean;
+  /** "music": locked to what the PC is playing; "beat": its own clock; "wait": standing still until music plays */
+  src?: "beat" | "music" | "wait";
+  /** song mode: the song the arm is dancing off (its beat map) */
+  song?: string | null;
+  bpm?: number;
+  /** beats since it started counting, when this state was sent (the fraction is where in the beat it is) */
+  beats?: number;
+  move?: string | null;
+  /** the song's part: "chill" in an intro or a breakdown (the kicks dropped out); move "drop" = the beat just dropped */
+  section?: "chill" | "build" | "groove";
+  /** in a build-up: beats until the predicted drop */
+  drop_in?: number | null;
+  /** the music's spectrum, low to high, 0..1 each (~10 a second), for the visualizer */
+  bands?: number[];
+  /** how hard the song is, 0 (funky) .. 1 (phonk) */
+  energy?: number | null;
+  /** the output it hears the music on, and how clear the beat is (0..1) */
+  device?: string;
+  conf?: number;
+}
+
 export interface ArmState {
   joints?: number[];
   mode?: "calm" | "alive" | "manual";
@@ -162,6 +223,8 @@ export interface ArmState {
   voice?: VoiceState;
   /** the job the arm is doing by itself (Gemini Robotics-ER 2 watching the camera and driving the joints) */
   brain?: { state: "idle" | "running" | "done" | "failed" | "stopped"; goal?: string; last?: string; msg?: string; calls?: number; secs?: number };
+  /** dance mode on the PC: the beat it dances to (its own, or the music the PC is playing) and where in it it is */
+  dance?: ArmDance;
   /** false while the arm is unplugged or not answering and the agent is trying to get it back */
   arm_ok?: boolean;
   /** agent to server round trip, ms */
@@ -211,6 +274,8 @@ export interface VoiceState {
   speaker?: string;
   err?: string;
   cfg?: VoiceCfg;
+  /** Realtime Mode on the PC (absent when it has never been on) */
+  rt?: { phase: "off" | "loading" | "live"; screen: boolean; muted: boolean; who: "you" | "him" | "quiet"; text: string; since?: number; err?: string; ended?: string };
   voices?: { id: string; name: string }[];
   devices?: { mics?: string[]; speakers?: string[] };
 }
@@ -246,9 +311,16 @@ export type ArmCommand =
   | { cmd: "look"; dir: "left" | "right" | "up" | "down" | "center" }
   | { cmd: "gesture"; name: "nod" | "shake" | "chomp" | "flap" | "wag" }
   | { cmd: "speak" | "listen"; on: boolean }
-  | { cmd: "voice" | "ptt"; on: boolean }
+  /** dance mode: on (re-sent every few seconds as a keepalive) with a tempo and whether to follow the PC's music; or one move */
+  | { cmd: "dance"; on?: boolean; bpm?: number; music?: boolean; wait?: boolean; move?: string; song?: string | null; pos?: number; lag?: number }
+  | { cmd: "voice"; on: boolean }
+  /** Talk: on starts recording, off sends it (cancel: throw it away). screen: from the minimized window, may bring a screenshot */
+  | { cmd: "ptt"; on: boolean; cancel?: boolean; screen?: boolean }
   | { cmd: "voice_cfg"; set: Partial<VoiceCfg> }
   | { cmd: "voice_test" | "sleep" | "task_stop" }
+  /** have the PC speak this (mood tags and markdown are dropped) */
+  | { cmd: "say"; text: string }
+  | { cmd: "rt"; on?: boolean; screen?: boolean; muted?: boolean }
   | { cmd: "task"; goal: string };
 
 /** Messages from the /events WebSocket. */

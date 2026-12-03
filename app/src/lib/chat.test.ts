@@ -83,6 +83,47 @@ describe("chatReducer", () => {
     expect(s.busy).toBe(false);
   });
 
+  it("says so when the connection drops before the answer, and stays quiet when idle", () => {
+    const waiting = server(chatReducer(initialChat, { kind: "user", text: "hi" }), { type: "disconnected", reason: "x" });
+    expect(waiting.messages.at(-1)?.role).toBe("system");
+    const idle = server(server(initialChat, { type: "ready", device: "PC" }), { type: "disconnected", reason: "x" });
+    expect(idle.messages).toHaveLength(0);
+  });
+
+  it("a message sent from the other window of this device marks a turn in flight here too", () => {
+    let s = server(initialChat, { type: "mirror", text: "hi from the main window", images: 2 });
+    expect([s.busy, s.messages[0].role, s.messages[0].text, s.messages[0].imgs]).toEqual([true, "user", "hi from the main window", 2]);
+    s = server(s, { type: "final", text: "[happy] hello" });
+    expect(s.busy).toBe(false);
+  });
+
+  it("the window that sent a message does not show it twice when the mirror reaches it too", () => {
+    let s = chatReducer(initialChat, { kind: "user", text: "hello" });
+    s = server(s, { type: "mirror", text: "hello" });
+    expect(s.messages.filter((m) => m.role === "user")).toHaveLength(1);
+  });
+
+  it("keeps your pictures when the server's copy of the chat replaces ours", () => {
+    const pic = "data:image/jpeg;base64,AA";
+    let s = chatReducer(initialChat, { kind: "user", text: "what is this?", pics: [pic] });
+    s = server(s, { type: "final", text: "[smug] A pen." });
+    s = chatReducer(s, { kind: "history", messages: [
+      { role: "user", text: "what is this? [sent a photo]", src: "app", t: 1 },
+      { role: "assistant", text: "[smug] A pen.\n\nA nice one.", src: "app", t: 2 },
+    ] });
+    expect(s.messages[0].pics).toEqual([pic]);
+    expect(s.messages[0].text).toBe("what is this?");           // the server's note is not shown as text
+    expect(s.messages[1].text).toBe("[smug] A pen.\n\nA nice one."); // and a reply keeps its paragraphs
+  });
+
+  it("shows a picture count for photos sent from somewhere else, and does not mix two photo messages up", () => {
+    const s = chatReducer(initialChat, { kind: "history", messages: [
+      { role: "user", text: "look [sent 3 photos]", src: "tg", t: 1 },
+      { role: "user", text: "look [sent a photo]", src: "tg", t: 2 },
+    ] });
+    expect([s.messages[0].imgs, s.messages[1].imgs, s.messages[0].pics]).toEqual([3, 1, undefined]);
+  });
+
   it("keeps the pictures a device sent on its message", () => {
     const s = chatReducer(initialChat, { kind: "user", text: "look", pics: ["data:image/jpeg;base64,AA"] });
     expect(s.messages[0].pics).toEqual(["data:image/jpeg;base64,AA"]);

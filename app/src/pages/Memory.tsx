@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { api } from "../lib/api";
-import { memoryFile, memoryFiles, memoryLog, memoryOverview, proposalsRes } from "../lib/resources";
+import { memoryArchiveRes, memoryFile, memoryFiles, memoryLog, memoryOverview, proposalsRes } from "../lib/resources";
 import { useResource } from "../lib/store";
 import { toast } from "../lib/toast";
-import type { MemoryChange } from "../lib/types";
+import type { MemoryArchiveItem, MemoryChange, MemoryOverview } from "../lib/types";
 import { Shell } from "../ui/Shell";
 import "../styles/memory.css";
 
@@ -12,7 +12,7 @@ const FILE_NOTES: Record<string, { title: string; sub: string }> = {
   memory: { title: "His own notes", sub: "standing decisions and quirks he keeps for himself" },
   people: { title: "People and pets", sub: "who he has mentioned, and what to remember about them" },
 };
-const MAX_ENTRY = 450;
+const ENTRY_MAX: Record<string, number> = { user: 1200, memory: 1200, people: 3500 }; // the server's per-file limits
 const errText = (e: unknown) => (e as { detail?: string })?.detail ?? "That did not work";
 
 /** "app:Pixel 8" -> "Pixel 8"; the curator, chat and the like keep their names. */
@@ -22,20 +22,41 @@ const when = (iso: string) => {
   const d = new Date(iso);
   return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 };
-const reason = (why: string) =>
+const reason = (why: string, max = 1200) =>
   /secret/.test(why) ? "That looks like a secret (a key, password, token or long number). It was not saved, and never will be."
-  : /too long/.test(why) ? `Too long (max ${MAX_ENTRY} characters). Split it into two facts.`
+  : /too long/.test(why) ? `Too long (max ${max} characters). Split it into two facts.`
   : /already known/.test(why) ? "He already knows that one."
   : /cap/.test(why) ? "This file is full. Delete or shorten something first."
   : why;
+
+/** What a proposed memory is about, as the card says it. */
+const ABOUT: Record<string, string> = { him: "ABOUT HIM", person: "ABOUT A PERSON", pet: "ABOUT A PET", project: "ABOUT A PROJECT", place: "ABOUT A PLACE", cyph: "CYPH'S OWN NOTE" };
+
+type Digest = NonNullable<MemoryOverview["digest"]>;
+/** When the nightly review last ran, and what it did, in one short line. */
+const digestLine = (d?: Digest | null) => {
+  if (d === undefined) return "–";
+  if (!d) return "never ran";
+  const at = new Date(d.last_run);
+  if (isNaN(at.getTime())) return "–";
+  const hrs = Math.round((Date.now() - at.getTime()) / 3600e3);
+  const ago = hrs < 1 ? "just now" : hrs < 36 ? `${hrs} h ago` : `${Math.round(hrs / 24)} days ago`;
+  const did = d.applied === undefined ? "" : ` · ${d.applied} changed${d.merged ? `, ${d.merged} merged` : ""}${d.refused ? `, ${d.refused} refused` : ""}`;
+  return ago + did;
+};
+/** It runs every night: more than 36 hours without a run means something is wrong. */
+const digestLate = (d?: Digest | null) => d === null || (!!d && Date.now() - new Date(d.last_run).getTime() > 36 * 3600e3);
 
 export function Memory() {
   const [cur, setCur] = useState("user");
   const files = useResource(memoryFiles());
   const file = useResource(memoryFile(cur));
+  const MAX_ENTRY = ENTRY_MAX[cur] ?? 1200;
   const log = useResource(memoryLog());
   const proposals = useResource(proposalsRes());
   const overview = useResource(memoryOverview());
+  const archive = useResource(memoryArchiveRes());
+  const [side, setSide] = useState<"log" | "archive">("log");
   const [draft, setDraft] = useState("");
   const [rej, setRej] = useState("");
   const [focusSnap, setFocusSnap] = useState<string | null>(null);
@@ -59,7 +80,7 @@ export function Memory() {
     try {
       const res = await api.memoryEdit(cur, action, text, match);
       if (res.rejected.length) {
-        setRej("✕ " + reason(res.rejected[0].why));
+        setRej("✕ " + reason(res.rejected[0].why, MAX_ENTRY));
         return false;
       }
       setRej("");
@@ -73,7 +94,7 @@ export function Memory() {
   const add = async () => {
     const v = draft.trim();
     if (!v) return;
-    if (v.length > MAX_ENTRY) return setRej(`✕ ${reason("too long")}`);
+    if (v.length > MAX_ENTRY) return setRej(`✕ ${reason("too long", MAX_ENTRY)}`);
     if (await edit("add", v)) {
       setDraft("");
       toast("Written down. It's in the log.");
@@ -99,13 +120,24 @@ export function Memory() {
     }
   };
 
+  const restore = async (a: MemoryArchiveItem) => {
+    try {
+      await api.memoryRestore(a.file, a.n);
+      toast("Back in " + (files.data?.find((f) => f.key === a.file)?.file ?? a.file) + ". It's in the log.");
+      void archive.refresh();
+      refreshAll();
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+  const kept = archive.data ?? [];
   const pending = proposals.data ?? [];
   const recent = [...changes].reverse().slice(0, 40);
   const confirmRef = useRef<string>("");
   return (
     <Shell page="memory" className="pg-memory">
       <div className="page">
-        <div className="rail">
+        <div className="prail">
           <div className="cp" style={{ padding: 12 }}>
             <div className="lbl">Always in his head <b>capped</b></div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -128,6 +160,12 @@ export function Memory() {
             <div className="mrow"><span>daily/ · yesterday</span><span className="chip">{overview.data?.daily_yesterday ?? "–"} lines</span></div>
             <div className="mrow"><span>imports/ · drafts</span><span className={"chip" + (overview.data?.imports ? " am" : "")}>{overview.data?.imports ?? "–"} files</span></div>
             <div className="mrow"><span>sessions/ · transcripts</span><span className="chip">{overview.data?.sessions ?? "–"} files</span></div>
+            <div className="mrow"><span>archive/ · kept, never deleted</span><span className="chip">{overview.data?.archived ?? "–"} entries</span></div>
+            <div className="mrow"><span>snapshots/ · file copies</span><span className="chip">{overview.data?.snapshots ?? "–"} files</span></div>
+            <div className="mrow" title="The nightly review reads the last days of chat and updates long-term memory.">
+              <span>nightly review</span>
+              <span className={"chip" + (digestLate(overview.data?.digest) ? " am" : "")}>{digestLine(overview.data?.digest)}</span>
+            </div>
           </div>
         </div>
 
@@ -194,6 +232,11 @@ export function Memory() {
               <div className="lbl">He wants to remember <b>{pending.length} waiting</b></div>
               {pending.map((p) => (
                 <div className="prop" key={p.id}>
+                  {p.about && (
+                    <div className={"about " + p.about}>
+                      <b>{ABOUT[p.about] ?? p.about}</b>{p.who ? <span> · {p.who}</span> : null}
+                    </div>
+                  )}
                   <div className="why">{p.why || "proposed in chat"}</div>
                   <q>{p.text}</q>
                   <div className="row">
@@ -206,8 +249,27 @@ export function Memory() {
             </div>
           )}
           <div className="cp" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-            <div className="lbl">What changed <b>changes.log · undo anything</b></div>
-            <div className="log scroll">
+            <div className="lbl">{side === "log" ? "What changed" : "Kept, never deleted"} <b>{side === "log" ? "changes.log · undo anything" : "restore anything"}</b></div>
+            <div className="sg">
+              <button className={"btn sm" + (side === "log" ? " go" : "")} onClick={() => setSide("log")}>CHANGES</button>
+              <button className={"btn sm" + (side === "archive" ? " go" : "")} onClick={() => setSide("archive")}>ARCHIVE{kept.length ? ` · ${kept.length}` : ""}</button>
+            </div>
+            {side === "archive" && (
+              <div className="log scroll">
+                {kept.length === 0 && <div style={{ color: "var(--dim)", fontSize: 12 }}>Nothing has left his memory yet. Anything replaced, removed or merged away lands here.</div>}
+                {kept.map((a) => (
+                  <div className="lg" key={a.file + a.n}>
+                    <div className="t">{when(a.t)}</div>
+                    <div className="d">
+                      <span className="chip am" style={{ marginRight: 6 }}>{a.why}</span>{files.data?.find((f) => f.key === a.file)?.file ?? a.file}
+                      <u>{a.text}</u>
+                    </div>
+                    <button className="btn sm go" onClick={() => void restore(a)}>RESTORE</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {side === "log" && <div className="log scroll">
               {recent.length === 0 && <div style={{ color: "var(--dim)", fontSize: 12 }}>No changes yet.</div>}
               {recent.map((c) => (
                 <div className={"lg" + (c.undone ? " undone" : "")} key={c.n}>
@@ -220,7 +282,7 @@ export function Memory() {
                   <button className="btn sm" disabled={c.undone || c.action === "undo" || c.action === "rewrite"} onClick={() => void undo(c)}>UNDO</button>
                 </div>
               ))}
-            </div>
+            </div>}
           </div>
         </div>
       </div>

@@ -1,11 +1,11 @@
-/* Desktop Study, from the desktop screens of docs/mockups/study-v2.html */
+﻿/* Desktop Study, from the desktop screens of docs/mockups/study-v2.html */
 .pg-study .page.dk{display:block;padding:12px 22px 24px;overflow:auto}
 .pg-study .tabs .dk-sep{width:1px;background:#2c3820;margin:4px 6px}
 .pg-study .tabs button.tool{opacity:.7}
 .dk-card{border-radius:14px;background:var(--pn,#0b130d);box-shadow:0 0 0 1px #1d2815;padding:16px 18px;display:flex;flex-direction:column;gap:8px;min-width:0;color:var(--cr);text-align:left;border:0}
 .dk-card .lbl{font:600 11px 'Pixelify Sans';letter-spacing:.22em;color:var(--am);text-transform:uppercase;display:flex;justify-content:space-between;gap:8px}
 .dk-card .lbl span{color:var(--dim);font:400 11.5px 'DM Mono';letter-spacing:.03em;text-transform:none}
-.dk-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:start;max-width:1240px}
+.dk-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:start}
 .dk-main{display:flex;flex-direction:column;gap:14px;min-width:0}.dk-side{display:flex;flex-direction:column;gap:14px}
 .dk-now{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;padding:22px 24px;box-shadow:0 0 0 2px var(--ne),0 0 24px rgba(93,255,122,.18)}
 .dk-now.am{box-shadow:0 0 0 2px var(--am),0 0 24px rgba(217,152,74,.16)}
@@ -26,7 +26,7 @@
 .dk-card .sp-sub.dim{color:var(--dim)}
 .dk-card .ck{font-size:13px}
 /* session */
-.dk-sess{display:flex;flex-direction:column;gap:12px;max-width:1240px}
+.dk-sess{display:flex;flex-direction:column;gap:12px}
 .dk-top{display:flex;align-items:center;gap:12px}
 .dk-top .seg{flex:1;display:flex;gap:4px}.dk-top .seg i{flex:1;height:5px;border-radius:3px;background:#1d2815}
 .dk-top .seg i.d{background:var(--ne);box-shadow:0 0 8px var(--ne)}.dk-top .seg i.c{background:linear-gradient(90deg,var(--ne) 45%,#1d2815 0)}
@@ -66,3 +66,15 @@
 .dk-row{display:flex;justify-content:space-between;gap:12px;padding:9px 4px;border-top:1px solid #141d0e;font:13px/1.4 'DM Mono';color:var(--cr)}.dk-row small{color:var(--dim);white-space:nowrap}
 @media(max-width:1100px){.dk-grid,.dk-deb,.dk-inb,.dk-lib,.dk-split{grid-template-columns:1fr}.dk-now{grid-template-columns:1fr}}
 .dk-topic .dk-qtext{font-style:italic;font-size:36px}
+
+/* Cyph beside the work: use the whole desktop */
+.dk-sess.cy{display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:16px;align-items:start}
+.dk-sess-main{display:flex;flex-direction:column;gap:12px;min-width:0}
+.dk-cy{position:sticky;top:12px;height:calc(100vh - 36px);min-height:520px;animation:cySlide .45s cubic-bezier(.2,.9,.3,1) both}
+.dk-grid.cy3{grid-template-columns:minmax(0,1fr) 380px}
+.dk-cyhome{grid-column:1/-1;height:560px;min-height:0}
+.dk-cylib{height:calc(100vh - 150px);min-height:480px;animation:cySlide .4s both}
+@media(min-width:1500px){.dk-grid.cy3{grid-template-columns:minmax(0,1fr) 380px 460px}.dk-cyhome{grid-column:auto;position:sticky;top:12px;height:calc(100vh - 36px)}}
+@media(max-width:1499px){.dk-sess.cy{display:flex}.dk-cy{position:fixed;right:12px;top:12px;bottom:12px;width:min(470px,94vw);height:auto;z-index:50;box-shadow:0 0 60px rgba(0,0,0,.7)}}
+@keyframes cySlide{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.dk-fullcy{height:calc(100vh - 110px);min-height:520px}

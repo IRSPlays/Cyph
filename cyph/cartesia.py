@@ -17,11 +17,18 @@ from concurrent.futures import Future
 from pathlib import Path
 from urllib.parse import quote
 
-import numpy as np
+try:                                   # the 24/7 server has no numpy and only uses the endpoints and the key
+    import numpy as np
+except ImportError:                    # pragma: no cover
+    np = None
 
 URL = "wss://api.cartesia.ai/stt/websocket"
 API_VERSION = "2026-08-14"
 MODEL = "ink-2"
+TTS_URL = f"wss://api.cartesia.ai/tts/websocket?cartesia_version={API_VERSION}"
+TTS_MODEL = "sonic-latest"
+X_API = "X-API-Key"
+OUT_RATE = 24000                       # Sonic's audio, samples per second
 KEYTERMS = ("Cyph", "Cypher", "VectorM", "Cipher")        # names it should get right
 SAMPLE_RATE = 16000
 FINALIZE_TIMEOUT_S = 6.0

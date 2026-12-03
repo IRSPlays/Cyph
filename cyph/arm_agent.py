@@ -112,12 +112,17 @@ class Agent:
         self.cam_on = False
         self.rtt_ms = None                               # round trip to the server, measured with ping/pong
         self.ctrl = None                                 # the controller's last report (real arm only)
+        self._aloop = self._aq = None                    # the phone's Realtime audio, out to the server
+        self._music = None                               # dance mode's ears (beat.MusicListener), made on first use
+        self._songs = {}                                 # song mode's maps (cyph/songs/NAME.json), loaded on first use
+        self._song_t0 = None                             # song mode: when the song's 0:00 is heard, on our clock
+        self._clock = time.monotonic
 
     # ---- what the server may ask, each one a call into Body (which clamps and refuses by itself) -------
     def apply(self, c: dict) -> str:
         from .body import JOINT_NAMES
         b, kind = self.body, c.get("cmd")
-        if kind in ("voice", "ptt", "voice_cfg", "voice_test", "sleep"):    # these never touch the arm: allowed during an E-STOP
+        if kind in ("voice", "ptt", "voice_cfg", "voice_test", "sleep", "say", "rt"):    # these never touch the arm: allowed during an E-STOP
             if self.voice is None:
                 raise ValueError("voice is not running on this agent")
             return self.voice.command(c) or kind
@@ -131,6 +136,25 @@ class Agent:
                 self.brain.stop_task("E-STOP")
             b.estop() if c["on"] else b.release()
             return "estop " + ("on" if c["on"] else "released")
+        if kind == "dance":                              # dance mode: on/off (the app re-sends on as a keepalive), or a move
+            if "move" in c:
+                b.dance_move(c["move"])
+                return f"dance move {c['move']}"
+            if c.get("on", True):
+                if "on" in c:
+                    b.dance(True, c.get("bpm", 124.0), c.get("wait", False))
+                    if c.get("music", True):
+                        self._listener().start()             # only while dancing: nothing is recorded or kept
+                    elif self._music is not None:
+                        self._music.stop()
+                if "song" in c:
+                    return self._song(c)
+                return "dance on"
+            b.dance(False)
+            self._song_t0 = self._song_name = None
+            if self._music is not None:
+                self._music.stop()
+            return "dance off"
         if b.estopped:
             raise ValueError("E-STOP is active: release it first")
         if self.brain is not None and self.brain.state == "running" and kind in BUSY_REFUSED:
@@ -174,7 +198,7 @@ class Agent:
             return "listening " + ("on" if c["on"] else "off")
         if kind == "joint":
             b.set_idle(False)                         # a hand on the sliders: the arm stops doing its own thing
-            b.move_joints({JOINT_NAMES[c["index"]]: c["angle"]}, relative=False)
+            b.move_joints({JOINT_NAMES[c["index"]]: c["angle"]}, relative=False, manual=True)
             return f"joint {JOINT_NAMES[c['index']]} to {c['angle']:g}"
         if kind == "gripper":
             b.set_gripper(c["action"], force=c.get("force", "gentle"))
@@ -194,6 +218,56 @@ class Agent:
             return "tracking " + ("on" if c["on"] else "off")
         raise ValueError("unknown command")
 
+    def _song(self, c):
+        """Song mode: the app plays a song and keeps saying where it is (pos, seconds). Its 0:00 on our clock is
+        now - pos, less the trip here; every report is late by a different amount, so keep the EARLIEST (the least
+        delayed), unless it jumped (the song was restarted or seeked). lag (ms) = how late the sound really comes out
+        of the speakers (tune it by eye in the app with [ and ])."""
+        name = c.get("song")
+        if not name:
+            self._song_t0 = self._song_name = None
+            self.body.dance_song(None)
+            return "dance song off"
+        m = self._songs.get(name)
+        if m is None:
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "songs", name + ".json")
+            if not os.path.isfile(path):
+                raise ValueError("no map for song %r (make one: python -m cyph.song_map)" % name)
+            with open(path, encoding="utf-8") as fh:
+                m = self._songs[name] = json.load(fh)
+        trip = (self.rtt_ms or 20.0) / 1000.0                    # app -> server -> here: about one round trip
+        cand = self._clock() - trip - float(c["pos"])
+        t0 = getattr(self, "_song_t0", None)
+        new = t0 is None or getattr(self, "_song_name", None) != name
+        if new or cand < t0 or cand > t0 + 0.25:
+            self._song_t0, self._song_name = cand, name
+        self.body.dance_song(m, self._song_t0 + float(c.get("lag", 0.0)) / 1000.0)
+        return "dance song %s" % name if new else ""                 # the position reports are not news
+
+    def _listener(self):
+        if self._music is None:
+            from .beat import MusicListener
+            self._music = MusicListener(log=lambda level, text: self.body._log(level, text))
+        return self._music
+
+    def dance_tick(self):
+        """Every state tick: hand the music's beat to the arm, and stop listening once the arm is no longer dancing
+        (the app went quiet, an E-STOP)."""
+        m = self._music
+        if m is None:
+            return
+        if not self.body.status()["dance"]["on"]:
+            m.stop()
+            return
+        c = m.clock
+        if c is not None and c.playing:
+            self.body.dance_clock(c.bpm, c.beat_at, c.energy, c.kick, c.snap, c.level, c.punch, c.cues)
+            vibe = "hard" if c.energy >= 0.66 else "groovy" if c.energy >= 0.33 else "chill"
+            if vibe != getattr(self, "_vibe", None):             # said once per change, so it is easy to tune
+                self._vibe = vibe
+                self.body._log("info", "dance: %s song (energy %.2f, bass %.2f, %.0f BPM)"
+                               % (vibe, c.energy, getattr(c, "bass", 0.0), c.bpm))
+
     def state(self, first=False) -> dict:
         from .body import MOODS, PASSIVE
         import expressions as ex
@@ -206,8 +280,15 @@ class Agent:
             "tracking": st["tracking"], "camera": b.camera_ok, "held": st["held"], "speaking": st["speaking"],
             "uptime_s": st["T"], "queued": st["queued"], "resets": st["resets"], "arm_ok": st["arm_ok"],
         }
-        if self.noarm:
-            s["noarm"] = True
+        s["noarm"] = bool(self.noarm)               # always said, so the server never keeps an old agent's True
+        d = dict(st.get("dance") or {"on": False})
+        m = self._music
+        if d.get("on") and m is not None and m.clock is not None:
+            d["device"], d["conf"] = m.device, round(float(m.clock.conf), 2)
+            bands = m.bands() if hasattr(m, "bands") else None
+            if bands:
+                d["bands"] = bands                 # the spectrum, for the app's visualizer
+        s["dance"] = d
         if self.voice is not None:
             s["voice"] = self.voice.snapshot(first)
         if self.brain is not None:
@@ -250,10 +331,17 @@ class Agent:
                     debuglog.info("link: UP")
                     delay = 1.0
                     self.cam_on, self.rtt_ms = False, None
-                    await asyncio.gather(self.send_loop(ws), self.recv_loop(ws), self.video_loop(ws), self.ping_loop(ws), self.diag_loop())
+                    self._aloop, self._aq = asyncio.get_running_loop(), asyncio.Queue(300)
+                    if self.voice is not None:
+                        self.voice.remote_out = self._remote_out
+                    await asyncio.gather(self.send_loop(ws), self.recv_loop(ws), self.video_loop(ws), self.ping_loop(ws), self.diag_loop(),
+                                         self.audio_loop(ws))
             except SystemExit:
                 raise
             except Exception as e:
+                self._aq = None
+                if self.voice is not None:
+                    self.voice.remote_lost()                 # a phone session cannot go on without the server between
                 code = getattr(getattr(e, "rcvd", None), "code", None)
                 if code == 4401:
                     raise SystemExit("The server no longer accepts this agent's token. Pair it again with --pair.")
@@ -277,6 +365,10 @@ class Agent:
                         continue                         # the arm just went away: the body is reconnecting it
                     await ws.send(json.dumps({"type": "log", "level": "warn", "text": "controller outputs were off: torque turned back on"}))
             n += 1
+            try:
+                self.dance_tick()
+            except Exception:
+                debuglog.exc("dance tick failed")
             await ws.send(json.dumps({"type": "state", "state": self.state(first)}))
             first = False
             while True:                                  # what the body logged since last time (moods, e-stops, warnings)
@@ -296,9 +388,9 @@ class Agent:
             try:
                 st = b.status()
                 debuglog.info(
-                    "status arm_ok=%s estop=%s working=%s mood=%s joints=%s queued=%s resets=%s | cam=%s %sfps | brain=%s calls=%s last=%s | "
+                    "status arm_ok=%s estop=%s working=%s mood=%s joints=%s queued=%s starved=%s resets=%s | cam=%s %sfps | brain=%s calls=%s last=%s | "
                     "voice=%s | rtt=%sms",
-                    st["arm_ok"], st["estop"], b.working, st["mood"], [round(float(v)) for v in st["frame"]], st["queued"], st["resets"],
+                    st["arm_ok"], st["estop"], b.working, st["mood"], [round(float(v)) for v in st["frame"]], st["queued"], st.get("starved", 0), st["resets"],
                     getattr(c, "state", "-"), round(getattr(c, "fps", 0) or 0), getattr(br, "state", "-"), getattr(br, "calls", "-"),
                     getattr(br, "last", "-"), (self.voice.snapshot().get("state") if self.voice else "-"),
                     None if self.rtt_ms is None else round(self.rtt_ms))
@@ -319,6 +411,28 @@ class Agent:
             else:
                 await asyncio.sleep(0.2)
 
+    def _remote_out(self, item):
+        """His voice for the phone (bytes: 24 kHz PCM) or "clear". Called from the voice engine's thread."""
+        loop, q = self._aloop, self._aq
+        if loop is None or q is None:
+            return
+
+        def put():
+            try:
+                q.put_nowait(item)
+            except asyncio.QueueFull:
+                pass                                         # the link is not keeping up: drop, never block the voice
+        loop.call_soon_threadsafe(put)
+
+    async def audio_loop(self, ws):
+        q = self._aq
+        while True:
+            item = await q.get()
+            if isinstance(item, bytes):
+                await ws.send(b"\x02" + item)
+            else:
+                await ws.send(json.dumps({"type": "rt_clear"}))
+
     async def ping_loop(self, ws):
         while True:
             await ws.send(json.dumps({"type": "ping", "t": time.monotonic()}))
@@ -326,6 +440,10 @@ class Agent:
 
     async def recv_loop(self, ws):
         async for raw in ws:
+            if isinstance(raw, bytes):                       # the phone's microphone
+                if raw[:1] == b"\x01" and self.voice is not None:
+                    self.voice.remote_feed(raw[1:])
+                continue
             try:
                 msg = json.loads(raw)
             except ValueError:
@@ -340,11 +458,12 @@ class Agent:
             if msg.get("type") != "cmd":
                 continue
             kind = msg.get("cmd")
-            if kind not in ("joint", "ptt"):                 # the sliders send ten a second
+            if kind not in ("joint", "ptt") and not (kind == "dance" and (msg.get("on") is True or msg.get("song"))):   # sliders, keepalives
                 debuglog.info("cmd: %s %s", kind, msg.get("goal", "") if kind == "task" else "")
             try:
                 done = self.apply(msg)
-                await ws.send(json.dumps({"type": "log", "level": "info", "text": "app: " + done}))
+                if done:
+                    await ws.send(json.dumps({"type": "log", "level": "info", "text": "app: " + done}))
             except (ValueError, KeyError, TypeError) as e:
                 debuglog.warn("cmd %s refused: %s", kind, e)
                 await ws.send(json.dumps({"type": "log", "level": "warn", "text": f"refused: {e}"}))
@@ -441,6 +560,13 @@ def main(argv=None):
     debuglog.info("ready: backend=%s noarm=%s camera=%s voice=%s brain=%s host=%s", body.backend.name, noarm, camera is not None,
                   voice is not None, brain is not None, host)
     agent = Agent(body, host, fp, token, log=alog, camera=camera, voice=voice, noarm=noarm, brain=brain)
+    pc_host = None
+    try:                                                 # the PC's language model for the server: best effort, never blocks the arm
+        from .pchost import PcHost
+        pc_host = PcHost(lambda lvl, m: (debuglog.warn if lvl == "warn" else debuglog.info)("%s", m))
+        pc_host.start()
+    except BaseException:
+        debuglog.exc("pc model: could not start")
     parent_gone = threading.Event()
     if a.parent_pid:
         def watch_parent():
@@ -469,6 +595,8 @@ def main(argv=None):
         if body.sfx is not None:
             body.sfx.stop()
         body.close()
+        if pc_host is not None:                          # after the arm is safe: drop the server link and free the GPU
+            pc_host.stop()
     return 0
 
 

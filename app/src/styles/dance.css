@@ -1,0 +1,132 @@
+/* Dance mode (Shift+D on home). --beat is one beat in seconds (124 BPM). */
+.home.dancing{--beat:var(--dance-beat,.4839s);--pk:#c78bff}
+
+/* ---- lights ---- */
+.dance-fx{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;animation:dfx-in .5s ease-out}
+.dance-fx:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 70% 110%,rgba(199,139,255,.22),transparent 60%),radial-gradient(ellipse at 20% -10%,rgba(93,255,122,.12),transparent 55%);animation:dfx-pulse var(--beat) ease-out infinite}
+.dance-fx .beams{position:absolute;left:62%;top:-6vh;width:0;height:0}
+.dance-fx .beams i{position:absolute;left:-60px;top:0;width:120px;height:140vh;transform-origin:50% 0;background:linear-gradient(180deg,rgba(255,255,255,.5),transparent 85%);clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);mix-blend-mode:screen;opacity:.16}
+.dance-fx .beams i:nth-child(1){background:linear-gradient(180deg,#5dff7a,transparent 85%);animation:dfx-sweep calc(var(--beat)*8) ease-in-out infinite}
+.dance-fx .beams i:nth-child(2){background:linear-gradient(180deg,#c78bff,transparent 85%);animation:dfx-sweep calc(var(--beat)*8) ease-in-out infinite reverse}
+.dance-fx .beams i:nth-child(3){background:linear-gradient(180deg,#d9984a,transparent 85%);animation:dfx-sweep calc(var(--beat)*6) ease-in-out calc(var(--beat)*-2) infinite}
+.dance-fx .beams i:nth-child(4){background:linear-gradient(180deg,#5b9fb8,transparent 85%);animation:dfx-sweep calc(var(--beat)*6) ease-in-out calc(var(--beat)*-4) infinite reverse}
+.dance-fx .floor{position:absolute;right:6vw;bottom:0;width:50vw;height:15vh;display:grid;grid-template-columns:repeat(12,1fr);gap:3px;transform:perspective(500px) rotateX(58deg);transform-origin:50% 100%;opacity:.75}
+.dance-fx .floor i{background:#1a2a1a;border-radius:2px;animation:dfx-tile calc(var(--beat)*4) steps(1) infinite;animation-delay:calc(var(--beat)*var(--d) * -1)}
+.dance-fx.fever .floor i{animation-duration:var(--beat)}
+.dance-fx.fever:before{background:radial-gradient(ellipse at 70% 100%,rgba(240,138,115,.35),transparent 60%),radial-gradient(ellipse at 30% 0,rgba(199,139,255,.3),transparent 60%)}
+
+@keyframes dfx-in{from{opacity:0}}
+@keyframes dfx-pulse{0%{opacity:1}100%{opacity:.45}}
+@keyframes dfx-sweep{0%,100%{transform:rotate(-38deg)}50%{transform:rotate(38deg)}}
+@keyframes dfx-spin{to{transform:rotate(360deg)}}
+@keyframes dfx-tile{0%{background:#5dff7a55;box-shadow:0 0 12px #5dff7a}25%{background:#c78bff55;box-shadow:0 0 12px #c78bff}50%{background:#1a2a1a;box-shadow:none}75%{background:#d9984a55;box-shadow:0 0 12px #d9984a}}
+
+
+/* ---- HUD (top right, under the clock) ---- */
+.dance-hud{position:absolute;z-index:9;right:96px;top:200px;width:330px;padding:11px 13px;border-radius:12px;background:#0b0f08ee;box-shadow:0 0 0 2px var(--pk),0 0 40px rgba(199,139,255,.35);font:11px 'DM Mono';color:var(--dim);animation:dh-in .35s cubic-bezier(.2,1.6,.4,1)}
+.dance-hud .dh-top{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dance-hud .dh-live{display:flex;align-items:center;gap:7px;font:700 12px 'Pixelify Sans';letter-spacing:.2em;color:var(--pk)}
+.dance-hud .dh-live i{width:9px;height:9px;border-radius:50%;background:var(--pk);box-shadow:0 0 10px var(--pk);animation:dh-blink var(--beat) steps(1) infinite}
+.dance-hud .dh-bpm{margin-left:auto;font:600 10px 'Pixelify Sans';letter-spacing:.14em;color:var(--cr)}
+.dance-hud button{flex:none;white-space:nowrap;border:0;cursor:pointer;font:700 9.5px 'Pixelify Sans';letter-spacing:.1em;padding:4px 7px;border-radius:4px;background:#1d2615;color:var(--cr)}
+.dance-hud button:hover{background:var(--pk);color:#160a22}
+.dance-hud .dh-src{display:flex;align-items:baseline;gap:8px;margin-top:8px;font:10px 'DM Mono';color:var(--dim);white-space:nowrap;overflow:hidden}
+.dance-hud .dh-src b{font:700 10px 'Pixelify Sans';letter-spacing:.16em;color:var(--cr)}
+.dance-hud .dh-src span{overflow:hidden;text-overflow:ellipsis}
+.dance-hud.music{box-shadow:0 0 0 2px var(--ne),0 0 40px rgba(93,255,122,.35)}.dance-hud.music .dh-src b{color:var(--ne)}
+.dance-hud .dh-hype{display:grid;grid-template-columns:auto 1fr 54px;gap:8px;align-items:center;margin-top:10px;font:700 10px 'Pixelify Sans';letter-spacing:.18em;color:var(--am)}
+.dance-hud .dh-meter{height:12px;border-radius:3px;background:repeating-linear-gradient(90deg,#1b2412 0 4px,#161d10 4px 5px);overflow:hidden}
+.dance-hud .dh-meter i{display:block;height:100%;background:linear-gradient(90deg,#5dff7a,#d9984a,#f08a73,#c78bff);box-shadow:0 0 12px #c78bff;transition:width .15s}
+.dance-hud .dh-hype b{text-align:right;color:var(--cr);font-size:13px}
+.dance-hud small{display:block;margin-top:7px;font-size:10px}
+.dance-hud kbd{font:700 9px 'Pixelify Sans';padding:1px 5px;border-radius:3px;background:#1d2615;color:var(--cr)}
+@keyframes dh-in{from{transform:scale(.6) rotate(-4deg);opacity:0}}
+@keyframes dh-blink{50%{opacity:.2}}
+
+/* ---- notes rising off him ---- */
+.dance-bits{position:absolute;z-index:3;right:6vw;width:50vw;bottom:22vh;height:0;pointer-events:none}
+.dance-bits span{position:absolute;bottom:0;font:700 34px 'Pixelify Sans';text-shadow:0 0 14px currentColor,0 3px 0 #000;animation:db-rise 1.9s ease-out forwards}
+@keyframes db-rise{0%{transform:translate(0,0) scale(.4) rotate(0);opacity:0}15%{opacity:1}100%{transform:translate(var(--dx),-48vh) scale(1.2) rotate(30deg);opacity:0}}
+
+/* ---- the page dances ---- */
+.home.dancing .giant{animation:dg-bounce var(--beat) cubic-bezier(.3,0,.4,1) infinite;transform-origin:50% 100%}
+.home.dancing .giant canvas{filter:drop-shadow(0 0 40px rgba(199,139,255,.45)) drop-shadow(0 0 20px rgba(93,255,122,.3)) drop-shadow(0 18px 0 rgba(0,0,0,.4))}
+.home.dancing.mv-spin .giant{animation:dg-spin calc(var(--beat)*2) cubic-bezier(.5,0,.3,1) 2}
+.home.dancing.mv-headbang .giant{animation:dg-bang calc(var(--beat)/2) ease-in-out infinite}
+.home.dancing.mv-wiggle .giant{animation:dg-wiggle calc(var(--beat)/2) ease-in-out infinite}
+.home.dancing.mv-freeze .giant{animation:none;transform:rotate(-6deg) scale(1.04)}
+.home.dancing.mv-freeze .giant canvas{filter:drop-shadow(0 0 30px #5b9fb8) saturate(.6) brightness(1.2)}
+.home.dancing.fever .giant{animation:dg-bounce calc(var(--beat)/2) cubic-bezier(.3,0,.4,1) infinite}
+.home.dancing .mega{opacity:.07;animation:dm-pulse var(--beat) ease-out infinite;color:var(--pk)}
+.home.dancing .stat{animation:ds-hop var(--beat) cubic-bezier(.3,0,.4,1) infinite}
+.home.dancing .slip{animation:dsl-wob calc(var(--beat)*2) ease-in-out infinite;animation-delay:calc(var(--beat)*-.5)}
+.home.dancing .slip:nth-child(even){animation-direction:reverse}
+.home.dancing .arm{box-shadow:0 0 0 2px var(--pk),0 0 30px rgba(199,139,255,.3)}
+.home.dancing:not(.armlive) .arm .jr .meter i{animation:dj-jig var(--beat) ease-in-out infinite}   /* no arm: show what it would do */
+.home.dancing:not(.armlive) .arm .jr:nth-child(3) .meter i{animation-delay:calc(var(--beat)*-.25)}
+.home.dancing:not(.armlive) .arm .jr:nth-child(4) .meter i{animation-delay:calc(var(--beat)*-.5);animation-duration:calc(var(--beat)/2)}
+.home.dancing:not(.armlive) .arm .jr:nth-child(5) .meter i{animation-delay:calc(var(--beat)*-.75)}
+.home.dancing:not(.armlive) .arm .jr:nth-child(6) .meter i{animation-duration:calc(var(--beat)*2)}
+.home.dancing:not(.armlive) .arm .jr:nth-child(7) .meter i{animation-duration:calc(var(--beat)/2)}
+.home.dancing .talk,.home.dancing .quick{display:none}
+.home.dancing .talk:hover,.home.dancing .talk:focus-within{opacity:1}
+.home.dancing .dock{display:none}
+
+@keyframes dg-bounce{0%,100%{transform:translateY(0) scale(1,1)}12%{transform:translateY(0) scale(1.06,.92)}45%{transform:translateY(-4.5vh) scale(.96,1.05) rotate(-2deg)}75%{transform:translateY(-1vh) rotate(2deg)}}
+@keyframes dg-spin{0%{transform:none}50%{transform:translateY(-6vh) rotateY(180deg)}100%{transform:rotateY(360deg)}}
+@keyframes dg-bang{0%,100%{transform:rotate(0)}50%{transform:rotate(7deg) translateY(1.5vh)}}
+@keyframes dg-wiggle{0%,100%{transform:skewX(0)}25%{transform:skewX(-7deg) translateX(-1vw)}75%{transform:skewX(7deg) translateX(1vw)}}
+@keyframes dm-pulse{0%{transform:translateY(-52%) scale(1.03)}100%{transform:translateY(-52%) scale(1)}}
+@keyframes ds-hop{0%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
+@keyframes dsl-wob{0%,100%{transform:rotate(var(--r,0deg)) translateX(0)}50%{transform:rotate(calc(var(--r,0deg) * -3)) translateX(6px)}}
+@keyframes dj-jig{0%,100%{width:var(--w)}50%{width:calc(var(--w) + 22%)}}
+
+/* ---- dance moves dock (replaces the mood dock) ---- */
+.dance-dock{position:absolute;z-index:9;right:14px;top:72px;bottom:20px;width:64px;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.dance-dock button{position:relative;border:0;cursor:pointer;padding:7px 0 5px;border-radius:8px;background:#1a1224cc;backdrop-filter:blur(6px);font:600 16px 'Pixelify Sans';color:#e3cff7;box-shadow:inset 0 -3px 0 #0008,0 0 0 1px #3a2a4d;transition:.12s;animation:dd-in .3s backwards}
+.dance-dock button:nth-child(2){animation-delay:.04s}.dance-dock button:nth-child(3){animation-delay:.08s}.dance-dock button:nth-child(4){animation-delay:.12s}.dance-dock button:nth-child(5){animation-delay:.16s}.dance-dock button:nth-child(6){animation-delay:.2s}.dance-dock button:nth-child(7){animation-delay:.24s}
+.dance-dock button small{display:block;font:400 9px 'DM Mono';color:#a58fc0}
+.dance-dock button kbd{position:absolute;left:-6px;top:-5px;font:700 8.5px 'Pixelify Sans';padding:1px 4px;border-radius:3px;background:var(--pk);color:#160a22}
+.dance-dock button:hover{transform:translateX(-6px);background:#2a1c3a}
+.dance-dock button.on{background:var(--pk);color:#160a22;box-shadow:0 0 16px rgba(199,139,255,.7)}.dance-dock button.on small{color:#160a22}
+.dance-dock button.hype{background:#3a2a12;color:var(--am);box-shadow:inset 0 -3px 0 #0008,0 0 0 1px var(--am)}
+@keyframes dd-in{from{transform:translateX(80px);opacity:0}}
+
+/* ---- FEVER ---- */
+.dance-fever{position:absolute;z-index:10;left:50%;top:38%;transform:translate(-50%,-50%);font:700 clamp(60px,9vw,150px)/1 'Pixelify Sans';color:var(--cr);letter-spacing:.06em;text-shadow:0 0 30px #c78bff,0 0 60px #f08a73,0 8px 0 #000;pointer-events:none;animation:df-pop .5s cubic-bezier(.2,1.8,.4,1),df-hue 1s linear infinite}
+@keyframes df-pop{from{transform:translate(-50%,-50%) scale(.2) rotate(-12deg)}}
+@keyframes df-hue{0%{color:#5dff7a}33%{color:#f3ecb2}66%{color:#c78bff}}
+.dance-confetti{position:absolute;inset:0;z-index:10;pointer-events:none;overflow:hidden}
+.dance-confetti i{position:absolute;top:-20px;width:9px;height:13px;animation:dc-fall var(--d) cubic-bezier(.3,.6,.6,1) forwards}
+@keyframes dc-fall{to{transform:translate(var(--dx),110vh) rotate(var(--rot))}}
+
+/* calmer for people who asked for less motion: lights stay, the bouncing stops */
+@media (prefers-reduced-motion:reduce){
+  .dance-fx *,.dance-fx:before,.home.dancing .giant,.home.dancing .stat,.home.dancing .slip,.home.dancing .mega,.home.dancing .arm .jr .meter i,.dance-bits span{animation:none!important}
+  .dance-bits{display:none}
+}
+
+/* the song's parts: a breakdown calms everything to half time; the drop shakes the page */
+.home.dancing.chill{--beat:calc(var(--dance-beat,.4839s)*2)}
+.dance-fx.chill{opacity:.45;transition:opacity .8s}
+.dance-fx{transition:opacity .3s}
+.dh-part{font:700 12px/1 'Pixelify Sans',monospace;letter-spacing:.12em;color:#9fb3c8;margin:2px 0 6px;animation:dh-blink calc(var(--beat)*2) steps(2) infinite}
+.dh-part.drop{color:#f08a73;text-shadow:0 0 10px #f08a73}
+.home.dancing.drop{animation:dd-shake var(--beat) cubic-bezier(.3,0,.4,1) infinite}
+@keyframes dd-shake{0%{transform:translate(0,0)}8%{transform:translate(-3px,4px)}16%{transform:translate(3px,-2px)}30%,100%{transform:translate(0,0)}}
+.dance-drop{font-size:clamp(80px,13vw,210px);animation:dd-slam .45s cubic-bezier(.2,1.8,.4,1),df-hue .6s linear infinite}
+@keyframes dd-slam{0%{transform:translate(-50%,-50%) scale(3);opacity:0}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.home.dancing.drop{animation:none}}
+
+/* build-up: the lights tighten as the drop gets near; the last four beats count down */
+.dance-fx.build{opacity:.8}
+.dance-fx.build .floor i{animation-duration:calc(var(--beat)/2)}
+.dh-part.build{color:#f3ecb2;text-shadow:0 0 10px #d9984a}
+.dance-count{position:absolute;z-index:10;left:50%;top:40%;transform:translate(-50%,-50%);font:700 clamp(70px,11vw,170px)/1 'Pixelify Sans';color:#f3ecb2;text-shadow:0 0 24px #d9984a,0 8px 0 #000;pointer-events:none;animation:dc-tick var(--beat) cubic-bezier(.2,.9,.3,1) both}
+@keyframes dc-tick{0%{transform:translate(-50%,-50%) scale(1.6);opacity:0}25%{opacity:1}100%{transform:translate(-50%,-50%) scale(.9);opacity:.15}}
+
+
+/* ---- the music visualizer: where the chat was ---- */
+.dance-viz{position:absolute;z-index:1;left:calc(min(300px,20vw) + 34px);right:84px;top:16vh;bottom:0;pointer-events:none;background:radial-gradient(ellipse at 50% 80%,#c78bff1a,transparent 65%);animation:dfx-in .4s}   /* behind Cyph (.giant is z 2) */
+.dance-viz canvas{display:block;width:100%;height:100%}
+.dance-viz.calm{opacity:.7}

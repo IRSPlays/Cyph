@@ -1,0 +1,135 @@
+/* Cyph explains by showing: the lesson player (ui/Explainer.tsx). Everything moves with CSS only, driven by --d delays. */
+.ex{display:flex;flex-direction:column;gap:10px;border-radius:14px;background:linear-gradient(180deg,#0c150c,#091009);box-shadow:0 0 0 1px #1d2815,0 12px 40px rgba(0,0,0,.35);padding:12px 14px 10px;color:var(--cr);outline:none;min-width:0;position:relative;overflow:hidden}
+.ex:focus-visible{box-shadow:0 0 0 2px var(--ne)}
+.ex:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(60% 50% at 50% 0,rgba(93,255,122,.07),transparent 70%)}
+.ex-head{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.ex-head b{font:italic 400 19px/1.1 'Instrument Serif';color:var(--cr)}
+.ex-by{font:600 9px 'Pixelify Sans';letter-spacing:.16em;padding:3px 7px;border-radius:99px;white-space:nowrap}
+.ex-by.code{background:rgba(93,255,122,.12);color:var(--ne)}.ex-by.cyph{background:rgba(217,152,74,.14);color:var(--am)}
+.ex-stage{min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:6px 2px;position:relative;animation:exIn .45s ease-out both}
+.ex.big .ex-stage{min-height:340px}
+.ex-title{font:600 11px 'Pixelify Sans';letter-spacing:.2em;color:var(--am);text-transform:uppercase;align-self:flex-start;animation:rise .5s both}
+.ex-say{min-height:2.9em;font:14px/1.45 'DM Mono';color:#dfe9cc;text-align:left}.ex.big .ex-say{font-size:16px}
+.ex-caret{display:inline-block;width:7px;height:1em;margin-left:2px;vertical-align:-2px;background:var(--ne);animation:blink .8s steps(2) infinite}
+.ex-hint{font:11px 'DM Mono';color:var(--dim);margin-top:8px;animation:rise .6s 1.4s both}
+.rich .katex{font-size:1.05em}
+
+/* controls */
+.ex-bar{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.ex-dots{display:flex;gap:5px;flex:1;min-width:0}
+.ex-dots button{flex:1;max-width:46px;height:6px;border:0;padding:0;border-radius:3px;background:#1d2815;cursor:pointer;position:relative;overflow:hidden}
+.ex-dots button.d{background:var(--ne);box-shadow:0 0 8px rgba(93,255,122,.5)}
+.ex-dots button.n{background:#2b3a1f}.ex-dots button u{position:absolute;inset:0;background:var(--ne);transform-origin:left;transform:scaleX(0);animation:fill linear forwards}
+.ex-ctl{display:flex;gap:6px}
+.ex-btn{border:0;border-radius:8px;min-width:34px;height:30px;padding:0 10px;font:700 11px 'Pixelify Sans';letter-spacing:.1em;background:#1a2412;color:#c9d6b3;cursor:pointer;transition:.12s}
+.ex-btn:hover:not(:disabled){background:#243318;color:var(--cr);transform:translateY(-1px)}.ex-btn:disabled{opacity:.35;cursor:default}
+.ex-btn.go{background:var(--ne);color:#0d120a}.ex-btn.on{background:var(--tl);color:#06120f}
+
+/* pascal */
+.ex-pascal{display:flex;flex-direction:column;align-items:center;gap:5px}
+.ex-pascal .pr{display:flex;gap:6px;align-items:center;position:relative}
+.ex-pascal .rn{position:absolute;left:-26px;font:10px 'DM Mono';color:#4c5a41}
+.ex-pascal .pc{min-width:34px;height:30px;padding:0 6px;display:grid;place-items:center;border-radius:8px;background:#142010;color:#cfe0b8;font:600 14px 'DM Mono';box-shadow:inset 0 0 0 1px #223019;opacity:0;animation:pop .5s cubic-bezier(.2,1.5,.4,1) var(--d) both}
+.ex-pascal .pc:not(.sum){color:#8aa073}
+.ex-pascal .pr:not(.hl) .pc{animation:pop .5s cubic-bezier(.2,1.5,.4,1) var(--d) both,flash .7s ease var(--fd) 1}
+.ex-pascal .pr:last-of-type .pc{animation:pop .5s cubic-bezier(.2,1.5,.4,1) var(--d) both}
+.ex-pascal.has-hl .pr.hl .pc{animation:pop .5s cubic-bezier(.2,1.5,.4,1) var(--d) both,hlit .8s ease var(--hl) forwards;color:#0d120a}
+.ex-pascal.has-hl .pr:not(.hl) .pc{animation:pop .5s cubic-bezier(.2,1.5,.4,1) var(--d) both,flash .7s ease var(--fd) 1,dimto .6s ease var(--hl) forwards}
+
+/* build */
+.ex-build{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%}
+.bd-tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 4px;align-items:center}
+.bd-wrap{display:flex;align-items:center;gap:4px;opacity:0;animation:drop .6s cubic-bezier(.2,1.3,.4,1) var(--d) both}
+.bd-plus{font:600 18px 'DM Mono';color:var(--dim);padding:0 2px}
+.bd-tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 12px;border-radius:10px;background:#142010;box-shadow:inset 0 0 0 1px #2a3a1f;font-size:17px}
+.bd-tile small{font:10px 'DM Mono';color:var(--dim);letter-spacing:.05em}
+.bd-res{display:flex;align-items:center;gap:10px;padding:8px 16px;border-radius:99px;background:rgba(93,255,122,.1);box-shadow:0 0 0 1px var(--ne),0 0 22px rgba(93,255,122,.2);font-size:18px;opacity:0;animation:rise .6s var(--d) both}
+.bd-res span{font:600 10px 'Pixelify Sans';letter-spacing:.18em;color:var(--ne)}
+
+/* expand */
+.ex-expand{display:flex;flex-direction:column;gap:12px;width:100%}
+.xl{display:flex;flex-direction:column;gap:2px;opacity:0;padding:6px 10px;border-radius:10px;border-left:3px solid transparent;animation:lineIn .6s ease-out var(--d) both,dimOut .5s ease var(--d2) forwards;overflow-x:auto;overflow-y:hidden}
+.xl.last{animation:lineIn .6s ease-out var(--d) both,glowBox 1.4s ease calc(var(--d) + .5s) forwards;border-left-color:var(--ne)}
+.xl .xt{font-size:19px;white-space:nowrap}.ex.big .xl .xt{font-size:23px}
+.xl small{font:11.5px 'DM Mono';color:var(--am)}
+
+/* table */
+.ex-table{display:flex;flex-direction:column;gap:4px;width:100%;max-width:460px}
+.ex-table .tr{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;padding:7px 10px;border-radius:8px;background:#101a0d;font:13px 'DM Mono';text-align:center;opacity:0;animation:rise .5s ease-out var(--d) both}
+.ex-table .th{background:transparent;color:var(--am);font:600 10px 'Pixelify Sans';letter-spacing:.14em;opacity:1;animation:none}
+.ex-table .tr.focus{animation:rise .5s ease-out var(--d) both,rowHit .9s ease var(--fo) forwards}
+.ex-table sup{font-size:.7em}
+
+/* graph + number line */
+.ex-graph,.ex-nl{width:100%;max-width:460px;height:auto;overflow:visible}
+.ex-graph .gr{stroke:#18230f;stroke-width:1}.ex-graph .ga{stroke:#3d4d30;stroke-width:1.4}
+.ex-graph .gt,.ex-nl text{font:9px 'DM Mono';fill:#6b7a5e}.ex-graph .gl{font:600 10px 'Pixelify Sans';fill:var(--am)}
+.ex-graph .gc{fill:none;stroke:var(--ne);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;filter:drop-shadow(0 0 6px rgba(93,255,122,.5));animation:draw 2s ease-in-out .2s forwards}
+.ex-graph .gm{opacity:0;animation:pop .5s cubic-bezier(.2,1.5,.4,1) var(--d) both;transform-box:fill-box;transform-origin:center}
+.ex-graph .gm circle{fill:var(--am)}.ex-graph .gm text{font:600 10px 'DM Mono';fill:var(--cr)}
+.ex-nl .nl-line{stroke:#52633f;stroke-width:2}.ex-nl .nl-tick{stroke:#52633f}
+.ex-nl .nl-shade{fill:rgba(93,255,122,.25);transform-box:fill-box;transform-origin:left;animation:grow 1.1s ease .5s both}
+.ex-nl .nl-mark{opacity:0;animation:pop .5s cubic-bezier(.2,1.5,.4,1) var(--d) both;transform-box:fill-box;transform-origin:center}
+.ex-nl .nl-mark circle{fill:var(--am)}.ex-nl .nl-mark text{font:600 11px 'DM Mono';fill:var(--cr)}
+
+/* compare + flow */
+.ex-compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
+.ex-compare .cp{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:#101a0d;animation:slideL .6s ease-out both}
+.ex-compare .cp.r{animation-name:slideR}.ex-compare .cp b{font:600 11px 'Pixelify Sans';letter-spacing:.16em;color:var(--am)}
+.ex-compare .cp.r b{color:var(--tl)}.ex-compare p{font:12.5px/1.4 'DM Mono';opacity:0;animation:rise .5s var(--d) both}
+.ex-flow{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%}
+.ex-flow .fw{display:flex;flex-direction:column;align-items:center;opacity:0;animation:rise .55s ease-out var(--d) both}
+.ex-flow .fn{display:flex;gap:10px;align-items:center;padding:8px 16px;border-radius:10px;background:#142010;box-shadow:inset 0 0 0 1px #2a3a1f;font:13px 'DM Mono'}
+.ex-flow .fn u{text-decoration:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--ne);color:#0d120a;font:700 10px 'Pixelify Sans'}
+.ex-flow .fa{color:var(--ne);font-size:16px;line-height:1.1}.ex-flow .fl{font:italic 14px 'Instrument Serif';color:var(--am);opacity:0;animation:rise .6s var(--d) both}
+
+/* callouts */
+.ex-call{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:14px;background:#101a0d;width:100%;box-shadow:inset 0 0 0 1px #223019;animation:pop .6s cubic-bezier(.2,1.4,.4,1) both}
+.ex-call .ci{font-size:26px;line-height:1;animation:bob 2.4s ease-in-out infinite}
+.ex-call p{font:15.5px/1.5 'DM Mono';margin:0 0 8px;opacity:0;animation:rise .6s ease-out var(--d) both}
+.ex.big .ex-call p{font-size:18px}
+.ex-call.warn{box-shadow:inset 0 0 0 1px #8a4a3a,0 0 22px rgba(240,138,115,.12);animation:pop .6s cubic-bezier(.2,1.4,.4,1) both,shake .5s ease .5s 1}.ex-call.warn .ci{color:var(--co)}
+.ex-call.mnemonic{background:linear-gradient(135deg,#17241a,#10190f);box-shadow:0 0 0 1px var(--ne),0 0 26px rgba(93,255,122,.18)}.ex-call.mnemonic p{font:italic 24px/1.25 'Instrument Serif';color:var(--cr)}
+.ex-call.idea .ci{color:var(--am)}.ex-call.tip .ci{color:var(--ne)}
+
+/* the end card */
+.ex-lock{display:flex;flex-direction:column;gap:12px;animation:exIn .5s both;min-height:210px}
+.lk-h{display:flex;justify-content:space-between;align-items:center}.lk-h span{font:600 11px 'Pixelify Sans';letter-spacing:.22em;color:var(--ne)}
+.lk-mem{padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,#17241a,#10190f);box-shadow:0 0 0 1px #2d4a30;animation:rise .6s var(--d) both}
+.lk-m{font:italic 22px/1.25 'Instrument Serif';color:var(--cr);margin-bottom:6px}
+.lk-mem ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:5px}.lk-mem li{font:12.5px/1.4 'DM Mono';color:#bccaa5;padding-left:16px;position:relative;opacity:0;animation:rise .5s var(--d) both}
+.lk-mem li:before{content:"▸";position:absolute;left:0;color:var(--ne)}
+.lk-ck{display:flex;flex-direction:column;gap:8px;animation:rise .6s var(--d) both}
+.lk-q{font:14px/1.4 'DM Mono'}.lk-q span{font:600 10px 'Pixelify Sans';letter-spacing:.18em;color:var(--am);margin-right:8px}
+.lk-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}
+.lk-o{position:relative;border:0;border-radius:10px;padding:10px;background:#142010;color:var(--cr);font:600 15px 'DM Mono';cursor:pointer;box-shadow:inset 0 0 0 1px #2a3a1f;transition:.15s}
+.lk-o:hover:not(:disabled){background:#1c2d16;transform:translateY(-2px)}
+.lk-o.ok{background:rgba(93,255,122,.18);box-shadow:inset 0 0 0 2px var(--ne);animation:pop .5s cubic-bezier(.2,1.6,.4,1)}.lk-o.no{background:rgba(240,138,115,.16);box-shadow:inset 0 0 0 2px var(--co);animation:shake .45s}.lk-o.dim{opacity:.4}
+.lk-why{font:12.5px/1.45 'DM Mono';animation:rise .4s both}.lk-why.ok{color:var(--ne)}.lk-why.no{color:var(--co)}
+
+/* sparks */
+.burst{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.burst i{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--c);animation:spark .8s ease-out forwards}
+
+@keyframes exIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{opacity:0;transform:scale(.3)}100%{opacity:1;transform:scale(1)}}
+@keyframes drop{0%{opacity:0;transform:translateY(-22px) scale(.8)}100%{opacity:1;transform:none}}
+@keyframes lineIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@keyframes dimOut{to{opacity:.42}}
+@keyframes glowBox{0%{background:rgba(93,255,122,0);box-shadow:none}100%{background:rgba(93,255,122,.09);box-shadow:inset 0 0 0 1px rgba(93,255,122,.5),0 0 22px rgba(93,255,122,.15)}}
+@keyframes flash{0%,100%{box-shadow:inset 0 0 0 1px #223019}40%{box-shadow:inset 0 0 0 2px var(--am),0 0 14px rgba(217,152,74,.55);background:#2b2412}}
+@keyframes hlit{to{background:var(--ne);box-shadow:0 0 18px rgba(93,255,122,.6);transform:scale(1.12)}}
+@keyframes dimto{to{opacity:.35}}
+@keyframes rowHit{to{background:rgba(93,255,122,.14);box-shadow:inset 0 0 0 1.5px var(--ne);color:var(--cr)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes slideL{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+@keyframes slideR{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes shake{0%,100%{transform:none}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes fill{to{transform:scaleX(1)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes spark{from{transform:rotate(var(--a)) translateX(0);opacity:1}to{transform:rotate(var(--a)) translateX(var(--r));opacity:0}}
+@media (max-width:520px){.ex-compare{grid-template-columns:1fr}.ex-pascal .pc{min-width:28px;height:26px;font-size:12px}.xl .xt{font-size:16px}}
+@media (prefers-reduced-motion:reduce){.ex *,.ex{animation-duration:.01ms!important;animation-delay:0s!important}.ex-graph .gc{stroke-dashoffset:0}}

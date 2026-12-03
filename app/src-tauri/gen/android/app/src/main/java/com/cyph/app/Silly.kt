@@ -84,11 +84,9 @@ abstract class SillyWidget : AppWidgetProvider() {
     /** A tap. Runs on a background thread, so it may sleep between animation frames (keep the total under about 8 s). */
     open fun act(ctx: Context, what: String) {}
 
-    private fun size(mgr: AppWidgetManager, id: Int): Sz {
-        val o = mgr.getAppWidgetOptions(id)
-        val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-        val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-        return Sz(if (w > 0) w else defW, if (h > 0) h else defH)
+    private fun size(ctx: Context, mgr: AppWidgetManager, id: Int): Sz {
+        val (w, h) = Edge.dims(ctx, mgr.getAppWidgetOptions(id), defW, defH)
+        return Sz(w, h)
     }
 
     private fun build(ctx: Context, sz: Sz) = RemoteViews(ctx.packageName, layout).also { fill(ctx, it, sz) }
@@ -96,14 +94,14 @@ abstract class SillyWidget : AppWidgetProvider() {
 
     fun redraw(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
-        for (id in ids(ctx)) mgr.updateAppWidget(id, build(ctx, size(mgr, id)))
+        for (id in ids(ctx)) mgr.updateAppWidget(id, build(ctx, size(ctx, mgr, id)))
     }
 
     /** One animation frame: only the views `f` touches change. */
     protected fun frame(ctx: Context, f: (RemoteViews, Sz) -> Unit) {
         val mgr = AppWidgetManager.getInstance(ctx)
         for (id in ids(ctx)) {
-            val sz = size(mgr, id)
+            val sz = size(ctx, mgr, id)
             mgr.partiallyUpdateAppWidget(id, RemoteViews(ctx.packageName, layout).also { f(it, sz) })
         }
     }
@@ -122,11 +120,11 @@ abstract class SillyWidget : AppWidgetProvider() {
     protected fun pause(ms: Long) = try { Thread.sleep(ms) } catch (_: InterruptedException) {}
 
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        for (id in ids) mgr.updateAppWidget(id, build(ctx, size(mgr, id)))
+        for (id in ids) mgr.updateAppWidget(id, build(ctx, size(ctx, mgr, id)))
     }
 
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle) {
-        mgr.updateAppWidget(id, build(ctx, size(mgr, id)))
+        mgr.updateAppWidget(id, build(ctx, size(ctx, mgr, id)))
     }
 
     override fun onReceive(ctx: Context, i: Intent) {

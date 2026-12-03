@@ -64,7 +64,6 @@ function setReply(s: ChatState, text: string, streaming: boolean): ChatState {
   return withMood(next, text);
 }
 
-/** The server's transcript replaces ours, unless a turn is in flight (its own events are the live truth then). */
 /** True when `text` is the message we just sent ourselves and are still waiting on an answer for. */
 function echoOfOwn(s: ChatState, text: string): boolean {
   for (let i = s.messages.length - 1; i >= 0; i--) {
@@ -83,12 +82,30 @@ function dedupe(list: HistoryMessage[]): HistoryMessage[] {
   });
 }
 
+const SENT = /\s*\[sent (a photo|(\d+) photos)\]/;
+const flat = (t: string) => t.replace(/\s+/g, " ").trim();
+
+/** The server's transcript replaces ours, unless a turn is in flight (its own events are the live truth then). The server
+ *  keeps no pictures, so the ones this device sent are put back on the matching message, and its "[sent a photo]" note
+ *  becomes a picture count instead of text. */
 function fromHistory(s: ChatState, list: HistoryMessage[]): ChatState {
   if (s.busy || s.messages.some((m) => m.streaming)) return s;
   let id = s.nextId;
-  const messages: Message[] = dedupe(list).map((m) => ({
-    id: id++, role: m.role === "user" ? "user" : "cyph", text: m.text, src: m.src, t: m.t,
-  }));
+  const mine = s.messages.filter((m) => m.role === "user" && m.pics?.length).map((m) => ({ text: flat(m.text), pics: m.pics, used: false }));
+  const messages: Message[] = dedupe(list).map((m) => {
+    const out: Message = { id: id++, role: m.role === "user" ? "user" : "cyph", text: m.text, src: m.src, t: m.t };
+    const note = m.role === "user" ? SENT.exec(m.text) : null;
+    if (note) {
+      out.text = m.text.replace(SENT, "").trim();
+      out.imgs = note[2] ? Number(note[2]) : 1;
+      const hit = mine.find((p) => !p.used && p.text === flat(out.text));
+      if (hit) {
+        hit.used = true;
+        out.pics = hit.pics;
+      }
+    }
+    return out;
+  });
   const last = [...list].reverse().find((m) => m.role === "assistant");
   return withMood({ ...s, messages, nextId: id }, last?.text ?? "");
 }
@@ -109,9 +126,15 @@ export function chatReducer(s: ChatState, a: Action): ChatState {
   switch (m.type) {
     case "ready":
       return { ...s, connected: true };
+    case "mirror":
+      // the event can reach the window that sent the message too (a plain `listen` is a listener on every target)
+      if (echoOfOwn(s, m.text)) return s;
+      return { ...push(s, { role: "user", text: m.text, imgs: m.images || undefined }), busy: true };
     case "disconnected":
       // a turn cut off by the drop must not stay "streaming", or history can never replace it
-      return { ...s, messages: s.messages.map((x) => (x.streaming ? { ...x, streaming: false } : x)), connected: false, busy: false };
+      const cut = { ...s, messages: s.messages.map((x) => (x.streaming ? { ...x, streaming: false } : x)), connected: false, busy: false };
+      // a message that never got its answer must say so, or it just sits there unanswered
+      return s.busy ? push(cut, { role: "system", text: "The connection dropped before Cyph answered. Check you are online and send it again." }) : cut;
     case "unpaired":
       return { ...push(s, { role: "system", text: "This device was unpaired. Pair it again to keep chatting." }), connected: false, busy: false };
     case "delta": {

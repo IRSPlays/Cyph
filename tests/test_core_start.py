@@ -31,7 +31,9 @@ class TestServerLimits(unittest.TestCase):
         # Oversized WebSocket frames are refused by uvicorn itself (ws_max_size), so the config is checked here
         # without starting a server.
         config = make_config(lambda *a: None, CoreConfig(), "core.crt", "core.key")
-        self.assertEqual((config.limit_concurrency, config.timeout_keep_alive, config.ws_max_size), (32, 5, 65536))
+        self.assertEqual((config.limit_concurrency, config.timeout_keep_alive, config.ws_max_size), (32, 5, 8 * 1024 * 1024))
+        # a chat message with the most pictures the app sends (each <= 1.2 MB of base64) must fit in one frame
+        self.assertGreater(config.ws_max_size, 4 * 1_200_000 + 100_000)
         self.assertEqual((config.ssl_certfile, config.ssl_keyfile, config.access_log), ("core.crt", "core.key", False))
 
 

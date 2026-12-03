@@ -1,6 +1,6 @@
 
 .pg-memory .page{grid-template-columns:270px minmax(0,1fr) 360px;padding-bottom:24px}
-.pg-memory .rail{display:flex;flex-direction:column;gap:10px;min-height:0}
+.pg-memory .prail{display:flex;flex-direction:column;gap:10px;min-height:0}
 .pg-memory .file{display:block;width:100%;text-align:left;border:0;cursor:pointer;padding:11px 12px;border-radius:9px;background:#10170b;color:var(--tx);box-shadow:inset 0 0 0 1px #1d2815;transition:.12s;font:inherit}
 .pg-memory .file:hover{background:#162010}.pg-memory .file.on{background:#16241a;box-shadow:inset 0 0 0 2px var(--ne),0 0 20px rgba(93,255,122,.14)}
 .pg-memory .file h5{font:500 13px 'DM Mono';display:flex;justify-content:space-between}
@@ -41,7 +41,11 @@
 .pg-memory .conf.on{display:flex}.pg-memory .conf span{flex:1}
 
 .pg-memory .side{display:flex;flex-direction:column;gap:14px;min-height:0}
+.pg-memory .side .cp.warn{flex:0 1 auto;max-height:44%;overflow-y:auto}.pg-memory .side>.cp:last-child{min-height:210px}
 .pg-memory .prop{padding:11px 12px;border-radius:9px;background:#10170b;box-shadow:inset 0 0 0 1px #1d2815;margin-bottom:8px}
+.pg-memory .sg{display:flex;gap:6px;margin-bottom:8px}
+.pg-memory .prop .about{font:10px 'DM Mono';letter-spacing:.08em;color:var(--ne);margin-bottom:4px}
+.pg-memory .prop .about.person,.pg-memory .prop .about.pet{color:#ffd24d}.pg-memory .prop .about span{color:var(--cr);letter-spacing:0}
 .pg-memory .prop .why{font:10px 'DM Mono';color:var(--dim);margin-bottom:5px}
 .pg-memory .prop q{display:block;quotes:none;font:italic 20px/1.18 'Instrument Serif';color:var(--cr);margin-bottom:8px}
 .pg-memory .prop .row{display:flex;gap:6px;align-items:center}

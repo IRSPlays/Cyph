@@ -1,0 +1,121 @@
+/* ============ Freeform-style board for the iPad ============
+ * The board owns the whole screen (over the rail and the Study header). Glass bars float over an endless canvas. */
+.fb{--fb-bg:#fbfaf6;--fb-dot:#c9c6bb;--fb-glass:rgba(250,250,248,.82);--fb-ic:#1d1d1f;--fb-dim:#8a8a8e;--fb-line:rgba(0,0,0,.08);--fb-acc:#2f6fdf;--fb-on:rgba(47,111,223,.13);--fb-tx:#1d1d1f;
+  position:fixed;inset:0;z-index:80;background:var(--fb-bg);color:var(--fb-tx);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow:hidden}
+.fb.dark{--fb-bg:#0f150c;--fb-dot:#2d3a23;--fb-glass:rgba(24,31,18,.84);--fb-ic:#e8e4d8;--fb-dim:#7f8d6d;--fb-line:rgba(255,255,255,.08);--fb-acc:#5dff7a;--fb-on:rgba(93,255,122,.16);--fb-tx:#ece7d8}
+.fb-stage{position:absolute;inset:0;touch-action:none;background-color:var(--fb-bg);cursor:default;overscroll-behavior:none}
+.fb.bg-dots .fb-stage{background-image:radial-gradient(circle,var(--fb-dot) 1.1px,transparent 1.4px)}
+.fb.bg-grid .fb-stage{background-image:linear-gradient(var(--fb-line) 1px,transparent 1px),linear-gradient(90deg,var(--fb-line) 1px,transparent 1px)}
+.fb.bg-lines .fb-stage{background-image:linear-gradient(var(--fb-line) 1px,transparent 1px)}
+.fb.bg-plain .fb-stage{background-image:none}
+.fb-stage.inking{cursor:crosshair}
+.fb-stage.connecting .fbi{cursor:pointer}
+.fb-world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.fb-ink{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.fb-live{z-index:5}
+.fb-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:var(--fb-dim);font:17px/1.6 -apple-system,system-ui,sans-serif;pointer-events:none}
+
+/* items */
+.fbi{position:absolute;box-sizing:border-box;touch-action:none}
+.fbi.sel{outline:2.5px solid var(--fb-acc);outline-offset:3px;border-radius:4px}
+.fbi .fb-tx{white-space:pre-wrap;word-break:break-word;outline:0;line-height:1.25}
+.fbi.editing .fb-tx{-webkit-user-select:text;user-select:text;cursor:text;min-height:1.2em}
+.fbi.sticky{border-radius:3px;padding:16px 16px;color:#1d1d1f;box-shadow:0 1px 2px rgba(0,0,0,.12),0 8px 22px rgba(0,0,0,.12);overflow:hidden}
+.fb.dark .fbi.sticky{box-shadow:0 10px 26px rgba(0,0,0,.55)}
+.fbi.sticky .fb-tx{font-size:20px;height:100%}
+.fbi.text{padding:4px 6px}
+.fbi.text .fb-tx{font-weight:500}
+.fbi.shape{display:grid;place-items:center;text-align:center;padding:14px}
+.fbi.shape .fb-shp{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fbi.shape .fb-tx{position:relative;color:var(--fb-tx)}
+.fbi.image img,.fbi.pdf_page img{width:100%;height:100%;object-fit:cover;border-radius:6px;display:block;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.fbi.link{background:var(--fb-glass);border-radius:12px;padding:0 14px;display:flex;align-items:center;box-shadow:0 0 0 1px var(--fb-line),0 4px 14px rgba(0,0,0,.08)}
+.fbi.link .fb-tx{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--fb-acc);font-weight:600}
+.fb-rz{position:absolute;right:-11px;bottom:-11px;width:22px;height:22px;border-radius:50%;background:#fff;border:2.5px solid var(--fb-acc);box-shadow:0 2px 6px rgba(0,0,0,.25);transform-origin:center;cursor:nwse-resize}
+
+/* glass */
+.fb-top,.fb-pal,.fb-zoom,.fb-ctx,.fb-pop,.fb-banner,.fb-sync{background:var(--fb-glass);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);box-shadow:0 0 0 .5px var(--fb-line),0 8px 30px rgba(0,0,0,.14)}
+.fb button{font:inherit;color:var(--fb-ic);background:none;border:0;-webkit-tap-highlight-color:transparent}
+
+/* top bar */
+.fb-top{position:absolute;z-index:10;left:max(env(safe-area-inset-left),14px);right:max(env(safe-area-inset-right),14px);top:max(env(safe-area-inset-top),12px);height:56px;border-radius:18px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;gap:8px}
+.fb-grp{display:flex;align-items:center;gap:2px;min-width:0}
+.fb-ins{position:absolute;left:50%;transform:translateX(-50%)}
+.fb-b{width:46px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none}
+.fb-b.wide{width:auto;display:flex;gap:2px;padding:0 10px 0 4px;color:var(--fb-acc);font-size:17px}
+.fb-b.wide svg{stroke:var(--fb-acc)}
+.fb-b:active{background:var(--fb-on)}
+.fb-b.on{background:var(--fb-on);color:var(--fb-acc)}
+.fb-b:disabled{opacity:.3}
+.fb-title{font-size:17px;font-weight:600;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px 0 4px}
+
+/* popovers */
+.fb-pop{position:absolute;z-index:12;top:calc(max(env(safe-area-inset-top),12px) + 64px);border-radius:16px;padding:10px}
+.fb-pop.shapes{left:50%;transform:translateX(-50%);display:flex;gap:4px}
+.fb-pop.shapes button{width:56px;height:56px;border-radius:12px;display:grid;place-items:center}
+.fb-pop.shapes button:active{background:var(--fb-on)}
+.fb-pop.more{right:max(env(safe-area-inset-right),14px);width:280px;display:flex;flex-direction:column;gap:8px;padding:14px}
+.fb-lbl{font-size:12px;font-weight:600;color:var(--fb-dim);text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+.fb-seg{display:flex;background:var(--fb-line);border-radius:10px;padding:2px}
+.fb-seg button{flex:1;height:34px;border-radius:8px;font-size:14px}
+.fb-seg button.on{background:var(--fb-bg);box-shadow:0 1px 4px rgba(0,0,0,.15);font-weight:600}
+.fb-row{display:flex;align-items:center;gap:10px;height:46px;border-radius:10px;padding:0 8px;font-size:16px;text-align:left}
+.fb-row:active{background:var(--fb-on)}
+.fb .danger,.fb .danger svg{color:#e5484d;stroke:#e5484d}
+
+/* selection bar */
+.fb-ctx{position:absolute;z-index:9;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border-radius:14px;white-space:nowrap;max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none}
+.fb-ctx::-webkit-scrollbar{display:none}
+.fb-ctx button{height:42px;min-width:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 9px;font-size:14px;flex:none}
+.fb-ctx button:active{background:var(--fb-on)}
+.fb-sw{width:28px!important;min-width:28px!important;height:28px!important;padding:0!important;border-radius:50%!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15);margin:0 2px}
+.fb-sw.on{box-shadow:0 0 0 2.5px var(--fb-bg),0 0 0 4.5px var(--fb-acc)}
+
+/* the Pencil palette, docked at the bottom like PencilKit's */
+.fb-pal{position:absolute;z-index:10;left:50%;transform:translateX(-50%);bottom:max(env(safe-area-inset-bottom),14px);height:84px;border-radius:22px;display:flex;align-items:flex-end;gap:10px;padding:0 10px 0 16px;max-width:calc(100vw - 28px);overflow-x:auto;scrollbar-width:none}
+.fb-pal::-webkit-scrollbar{display:none}
+.fb-pal>.fb-b{align-self:center}
+.fb-nibs{display:flex;align-items:flex-end;gap:6px;height:100%;overflow:hidden;padding-top:6px}
+.fb-nibs button{height:100%;display:flex;align-items:flex-end;padding:0 3px}
+.fb-nib{transform:translateY(12px);transition:transform .18s cubic-bezier(.3,1.4,.5,1)}
+.fb-nib.on{transform:translateY(-2px)}
+.fb-sep{width:1px;align-self:center;height:40px;background:var(--fb-line);flex:none}
+.fb-sizes,.fb-cols{display:flex;align-items:center;gap:4px;align-self:center}
+.fb-sizes button{width:34px;height:40px;border-radius:10px;display:grid;place-items:center}
+.fb-sizes button i{display:block;border-radius:50%;background:var(--fb-ic)}
+.fb-sizes button.on{background:var(--fb-on)}
+.fb-cols .fb-sw{width:30px!important;height:30px!important}
+
+/* zoom + status + banner */
+.fb-zoom{position:absolute;z-index:10;left:max(env(safe-area-inset-left),14px);bottom:max(env(safe-area-inset-bottom),14px);height:44px;border-radius:14px;display:flex;align-items:center;padding:0 4px}
+.fb-zoom button{width:38px;height:38px;border-radius:10px;display:grid;place-items:center}
+.fb-zoom button svg{width:18px;height:18px}
+.fb-zoom .pct{width:58px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.fb-sync{position:absolute;z-index:10;right:max(env(safe-area-inset-right),14px);bottom:max(env(safe-area-inset-bottom),14px);border-radius:12px;padding:10px 14px;font-size:13px;color:#c27c00}
+.fb-banner{position:absolute;z-index:11;left:50%;transform:translateX(-50%);top:calc(max(env(safe-area-inset-top),12px) + 68px);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;font-size:15px;font-weight:500}
+.fb-banner button{background:var(--fb-acc);color:#fff;border-radius:10px;height:36px;padding:0 14px;font-weight:600}
+.fb.dark .fb-banner button{color:#0d120a}
+@media (max-width:1000px){
+  .fb-title{max-width:120px}
+  .fb-b.wide span{display:none}
+  .fb-ins{position:static;transform:none}
+  .fb-top{overflow-x:auto;scrollbar-width:none}
+}
+@media (max-width:760px){ .fb-title{display:none} }
+
+/* ============ the board gallery (Freeform's All Boards) ============ */
+.fbg{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 8px 40px}
+.fbg-bar{display:flex;align-items:center;gap:14px;margin:4px 0 16px}
+.fbg-q{flex:1;max-width:420px;height:44px;border-radius:12px;border:0;background:#141b0f;box-shadow:inset 0 2px 6px #000b;color:var(--cr);padding:0 16px;font:15px 'DM Mono'}
+.fbg-n{font:11px 'DM Mono';color:var(--dim)}
+.fbg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px 18px}
+.fbg-card{border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;gap:4px;color:var(--cr);-webkit-tap-highlight-color:transparent}
+.fbg-th{aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:radial-gradient(circle,#d6d3c8 1px,transparent 1.3px) 0 0/14px 14px,#fbfaf6;box-shadow:0 6px 22px #0009,0 0 0 1px #ffffff14;display:grid;place-items:center;margin-bottom:6px;transition:transform .15s}
+.fbg-card:active .fbg-th{transform:scale(.97)}
+.fbg-th svg{display:block}
+.fbg-card b{font:600 15px -apple-system,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbg-card small{font:12px -apple-system,system-ui,sans-serif;color:var(--dim)}
+.fbg-new .fbg-th{background:#141b0f;box-shadow:inset 0 0 0 2px #2c3820;color:var(--ne)}
+.fbg-new .fbg-th svg{width:46px;height:46px}
+.fbg-empty{width:100%;height:100%}

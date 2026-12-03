@@ -24,6 +24,34 @@ class TestCommandChecks(SyncCase):
         self.assertNotIn("evil", s)
         self.assertEqual([e["name"] for e in s["expressions"]], ["happy"])
 
+    def test_dance_commands(self):
+        self.assertEqual(check_command({"cmd": "dance", "on": True, "bpm": "124", "x": 1}), {"cmd": "dance", "on": True, "bpm": 124.0})
+        self.assertEqual(check_command({"cmd": "dance", "on": False}), {"cmd": "dance", "on": False})
+        self.assertEqual(check_command({"cmd": "dance", "move": "spin"}), {"cmd": "dance", "move": "spin"})
+        self.assertEqual(check_command({"cmd": "dance", "on": True, "music": True}), {"cmd": "dance", "on": True, "music": True})
+        for bad in ({"cmd": "dance"}, {"cmd": "dance", "on": "yes"}, {"cmd": "dance", "on": True, "bpm": 500},
+                    {"cmd": "dance", "move": "moonwalk"}, {"cmd": "dance", "on": True, "music": 1}):
+            with self.assertRaises(Rejected):
+                check_command(bad)
+
+    def test_dance_state_is_bounded(self):
+        s = clean_state({"dance": {"on": True, "bpm": 999, "src": "music", "beats": 12.5, "move": "spin" * 9,
+                                   "device": "Headphones (CMF Buds 2 Plus)" * 5, "conf": 0.8, "evil": 1}})
+        d = s["dance"]
+        self.assertEqual(d["bpm"], 200.0)
+        self.assertEqual((d["on"], d["src"], d["beats"], d["conf"]), (True, "music", 12.5, 0.8))
+        self.assertEqual(len(d["move"]), 12)
+        self.assertEqual(len(d["device"]), 60)
+        self.assertNotIn("evil", d)
+        self.assertNotIn("src", clean_state({"dance": {"on": True, "src": "radio"}})["dance"])
+        d = clean_state({"dance": {"on": True, "section": "chill", "energy": 7, "move": "drop"}})["dance"]
+        self.assertEqual((d["section"], d["energy"], d["move"]), ("chill", 1.0, "drop"))
+        self.assertNotIn("section", clean_state({"dance": {"on": True, "section": "<b>"}})["dance"])
+        d = clean_state({"dance": {"on": True, "bands": [0.5, 2, -1] + [0.1] * 40}})["dance"]
+        self.assertEqual(d["bands"][:3], [0.5, 1.0, 0.0])
+        self.assertEqual(len(d["bands"]), 32)
+        self.assertNotIn("bands", clean_state({"dance": {"on": True, "bands": ["x"]}})["dance"])
+
 
 class TestArmApi(SyncCase):
     def test_offline_means_409_and_an_empty_state(self):

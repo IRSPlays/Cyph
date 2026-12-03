@@ -5,18 +5,21 @@ import { api } from "../lib/api";
 import { useArm } from "../lib/armStore";
 import { parseMood } from "../lib/chat";
 import { say, useChatState } from "../lib/chatStore";
+import { usePaced } from "../lib/pace";
 import { clockOf, dateOf, dayLabel, useClock } from "../lib/clock";
 import { formatLeft, KIND_COLOR } from "../lib/day";
 import { MAX_PICS, toPic } from "../lib/pics";
-import { setPrefs } from "../lib/prefs";
+import { toggleNap, useNap } from "../lib/nap";
 import { planRange } from "../lib/resources";
 import { useResource } from "../lib/store";
 import { toast } from "../lib/toast";
 import type { Pic, PlanEvent } from "../lib/types";
 import { CyphCanvas } from "../ui/CyphCanvas";
-import { MicButton } from "../ui/MicButton";
 import { Rich } from "../ui/Rich";
+import { TalkButton } from "../ui/TalkButton";
+import { LiveButton, LivePanel } from "../ui/Realtime";
 import { Shell } from "../ui/Shell";
+import { DanceLayer, SONG, useDanceKey } from "../ui/DanceMode";
 import "../styles/home.css";
 
 const KEYS = ["happy", "curious", "excited", "love", "sleepy", "smug", "think", "dance", "shy", "grumpy"];
@@ -30,12 +33,18 @@ const JOINT_COLOR = ["#2f9d8f", "#5b9fb8", "#8be37a", "#5dff7a", "#f3ecb2", "#f0
 export function Home() {
   const clock = useClock();
   const chat = useChatState();
+  const shownMsgs = usePaced(chat.messages);          // in talk mode his words show as he says them
   const arm = useArm();
   const plan = useResource(planRange(clock.date, 1));
   const [text, setText] = useState("");
+  const [focused, setFocused] = useState(false);
+  const compact = focused || text.length > 0;     // while typing, the picture / Talk / Live buttons step aside
   const [engine, setEngine] = useState<CyphEngine | null>(null);
+  const napping = useNap(engine);
   const [mood, setMood] = useState("rest");
   const hist = useRef<HTMLDivElement>(null);
+  const [dancing, setDancing, songMode] = useDanceKey();      // Shift+D, Ctrl+Shift+D = the song
+  const [stage, setStage] = useState("");
 
   useEffect(() => {
     if (!engine) return;
@@ -44,7 +53,7 @@ export function Home() {
   }, [engine]);
   useEffect(() => {
     hist.current?.scrollTo({ top: hist.current.scrollHeight });
-  }, [chat.messages]);
+  }, [shownMsgs]);
 
   const events = (plan.data ?? []).filter((e) => e.date === clock.date && e.status !== "skipped");
   const timed = events.filter((e) => e.time);
@@ -53,7 +62,9 @@ export function Home() {
   const streaming = chat.messages.some((m) => m.role === "cyph" && m.streaming);
   const thinking = chat.busy && !streaming;
   const typing = text.length > 0;
-  const pres = thinking
+  const pres = dancing
+    ? ["speak", "DANCING", "absolutely losing it"]
+    : thinking
     ? ["think", "THINKING", "give him a second"]
     : streaming
       ? ["speak", "TALKING", mood]
@@ -102,9 +113,9 @@ export function Home() {
     }
   };
 
-  const lastC = chat.messages.map((m) => m.role).lastIndexOf("cyph");
+  const lastC = shownMsgs.map((m) => m.role).lastIndexOf("cyph");
   let lastDay = "";
-  const rows = chat.messages.map((m, i) => {
+  const rows = shownMsgs.map((m, i) => {
     const day = m.t ? dateOf(m.t) : "";
     let sep = null;
     if (day && day !== lastDay) {
@@ -153,7 +164,7 @@ export function Home() {
           <div className="msg c latest">
             <div className="bub">
               <div className="hd"><i /><i /><i />CYPH ─ {(tag ?? "rest").toUpperCase()}<b>{stamp}{via}</b></div>
-              <div className="bd">{body.includes("$") ? <Rich text={body} inline /> : body}{m.streaming && <span className="caret" />}</div>
+              <div className={"bd" + (body.length > 280 ? " long" : "")}>{body.includes("$") ? <Rich text={body} inline /> : body}{m.streaming && <span className="caret" />}</div>
             </div>
           </div>
         );
@@ -163,7 +174,7 @@ export function Home() {
             <div className="tm">{stamp}</div>
             <div>
               <span className="mt">{tag ?? ""}</span>
-              <div className="tx">{body.includes("$") ? <Rich text={body} inline /> : body}</div>
+              <div className={"tx" + (body.length > 280 ? " long" : "")}>{body.includes("$") ? <Rich text={body} inline /> : body}</div>
             </div>
             <div className="acts">
               <button onClick={() => void say("❤️ (that last one)")}>♥ REACT</button>
@@ -202,14 +213,13 @@ export function Home() {
       : `${dayLabel(clock.date)} · NOTHING MORE TODAY`;
   const quick = ["Plan tomorrow with me", "Quiz me on physics", "How's my week looking?"];
   const mute = () => {
-    setPrefs({ mutedUntil: Date.now() + 3600_000 });
-    engine?.setMood("sleepy", 20);
-    toast("Muted for an hour. He'll nap.");
+    toggleNap(napping);
+    toast(napping ? "He's awake." : "Quiet for an hour. He'll nap.");
   };
   const css = (o: Record<string, string>) => o as React.CSSProperties;
 
   return (
-    <Shell page="home" buddy={false} className="home">
+    <Shell page="home" buddy={false} className={"home" + (dancing ? " dancing" + stage + (arm.present ? " armlive" : "") : "")}>
       <div className="mega">{bigClock}</div>
       <div className="stat">
         <span>{bigClock}</span>
@@ -253,14 +263,14 @@ export function Home() {
               </div>
             );
           })}
-          <div className="st"><span>{arm.present ? "● link" : "○ link"}</span><b className={arm.present ? "ok" : "bad"}>{arm.present ? `${arm.state.mode ?? ""} · ${arm.state.mood ?? "rest"}` : "not connected"}</b></div>
+          <div className="st"><span>{arm.present ? "● link" : "○ link"}</span><b className={arm.present ? "ok" : "bad"}>{dancing && arm.present && arm.state.dance?.on ? `dancing · ${Math.round(arm.state.dance.bpm ?? 0)} BPM${arm.state.dance.src === "music" ? " · your music" : ""}` : dancing && !arm.present ? "dancing · screen only" : arm.present ? `${arm.state.mode ?? ""} · ${arm.state.mood ?? "rest"}` : "not connected"}</b></div>
           {!arm.present && <p>{arm.connected ? "No arm is plugged into your PC. Cyph works fine without it." : "The arm agent isn't running on your PC. Cyph works fine without it."}</p>}
           <p><a href="#/arm" style={{ color: "var(--ne)" }}>Open the arm page →</a></p>
         </div>
         <div className="quick">
           <div className="lbl">Ask him</div>
           {quick.map((q) => <button key={q} onClick={() => send(q)}>{q}</button>)}
-          <button onClick={mute}>Mute him for an hour</button>
+          <button onClick={mute}>{napping ? "Wake him up" : "Quiet him for an hour"}</button>
         </div>
       </div>
 
@@ -289,7 +299,7 @@ export function Home() {
               ))}
             </div>
           )}
-          <div className="cmd">
+          <div className={"cmd" + (compact ? " typing" : "")}>
             <span className="p">▸</span>
             <input value={text} placeholder="say something to him… (paste a picture too)" autoComplete="off"
               onChange={(e) => { setText(e.target.value); engine?.lookAt(-0.5, 0.9); }}
@@ -297,16 +307,21 @@ export function Home() {
                 const files = [...e.clipboardData.items].filter((it) => it.kind === "file" && it.type.startsWith("image/")).map((it) => it.getAsFile()).filter((f): f is File => !!f);
                 if (files.length) { e.preventDefault(); void addPics(files); }
               }}
-              onKeyDown={(e) => e.key === "Enter" && send()} onBlur={() => engine?.lookAt(null)} />
+              onKeyDown={(e) => e.key === "Enter" && send()} onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); engine?.lookAt(null); }} />
             <input ref={fileIn} type="file" accept="image/*" multiple hidden onChange={(e) => { void addPics([...(e.target.files ?? [])]); e.target.value = ""; }} />
-            <button className="key" title="Attach a picture" aria-label="attach a picture" onClick={() => fileIn.current?.click()}>📎 PIC</button>
-            <MicButton />
+            <div className="cmd-acts">
+              <button className="key" title="Attach a picture" aria-label="attach a picture" onClick={() => fileIn.current?.click()}>📎 PIC</button>
+              <TalkButton />
+              <LiveButton />
+            </div>
             <button className="key live" onClick={() => send()}>SEND</button>
           </div>
+          <LivePanel />
         </div>
       </div>
 
       <div className="shadowline" />
+      {dancing && <DanceLayer key={songMode ? "song" : "free"} engine={engine} song={songMode ? SONG : undefined} onExit={() => setDancing(false)} onStage={setStage} />}
       <div className="giant"><CyphCanvas fill={0.97} max={46} onEngine={setEngine} /></div>
       <div className="dock">
         {KEYS.filter((k) => MOODS.includes(k)).map((k) => (

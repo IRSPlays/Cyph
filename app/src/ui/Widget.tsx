@@ -7,14 +7,19 @@ import { onServerMessage, say, startChat, useChatState } from "../lib/chatStore"
 import { useClock } from "../lib/clock";
 import { currentBlock, formatLeft, hhmm, KIND_COLOR, nextBlock, toBlocks } from "../lib/day";
 import { ipc } from "../lib/ipc";
+import { toggleNap, useNap } from "../lib/nap";
 import { getPrefs, isMuted, setPrefs, usePrefs } from "../lib/prefs";
 import { planRange } from "../lib/resources";
 import { useResource } from "../lib/store";
 import { onUnpaired, startSync, useSync } from "../lib/sync";
 import type { ClientEvent, PlanEvent } from "../lib/types";
-import { useTalkKey, useVoice } from "../lib/voiceStore";
+import { usePaced } from "../lib/pace";
+import { useLive } from "../lib/realtime";
+import { usePcPacer } from "../lib/talkSync";
+import { useTalk, useTalkKey, useVoice, voice } from "../lib/voiceStore";
 import { CyphCanvas } from "./CyphCanvas";
-import { MicButton } from "./MicButton";
+import { TalkButton } from "./TalkButton";
+import { LiveChip } from "./Realtime";
 import "../styles/widget.css";
 
 const SCALE = { S: 5, M: 7, L: 9 } as const;
@@ -34,8 +39,12 @@ export function Widget() {
   const prefs = usePrefs();
   const sync = useSync();
   const arm = useArm();
-  const vc = useVoice();
+  const talk = useTalk(true);                  // here Talk may bring a screenshot of the screen
+  const vc = talk;
+  const live = useLive();
   useTalkKey();
+  usePcPacer();
+  const msgs = usePaced(chat.messages);
   const plan = useResource(planRange(clock.date, 1));
   const root = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<CyphEngine | null>(null);
@@ -46,6 +55,9 @@ export function Widget() {
   const [own, setOwn] = useState(false); // the bubble answers something typed here, not something he started
   const [problem, setProblem] = useState("");
   const [text, setText] = useState("");
+  const speakTyped = useRef(false);            // the answer to something typed here is spoken on the PC
+  const [looked, setLooked] = useState(false);    // a screenshot went with the last thing typed
+  const lp = useRef<{ t?: ReturnType<typeof setTimeout>; held: boolean; down?: boolean }>({ held: false });
   const [now, setNow] = useState(Date.now());
   const inside = useRef(false);
   const hoverT = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -70,10 +82,14 @@ export function Widget() {
   const quiet = muted || prefs.passive || prefs.snoozeUntil > now;
 
   /* ---- his speech bubble ---- */
+  const speakingRef = useRef(false);
+  const bubbleRef = useRef(false);
+  const bdRef = useRef<HTMLDivElement>(null);
   const closeBubbleSoon = useCallback((ms = BUBBLE_MS) => {
     clearTimeout(bubbleT.current);
     bubbleT.current = setTimeout(() => {
       if (inside.current) return closeBubbleSoon(4000); // never takes it away while the pointer is on it
+      if (speakingRef.current) return closeBubbleSoon(2000); // nor while he is still saying it (the text is done long before the speech)
       setBubble(false);
       setOwn(false);
       setProblem("");
@@ -87,14 +103,25 @@ export function Widget() {
 
   useEffect(() => {
     const on = (e: ClientEvent) => {
-      if (e.type === "delta") {
+      if (e.type === "mirror") {                     // you sent something from the main window: his answer is a reply to you
+        ownRef.current = true;
+        setOwn(true);
+        setProblem("");
+        setBubble(true);
+      } else if (e.type === "delta") {
         clearTimeout(bubbleT.current);
         openBubble(ownRef.current);
       } else if (e.type === "final") {
         lastFinal.current = Date.now();
+        setLooked(false);
+        if (speakTyped.current) {
+          speakTyped.current = false;
+          if (!isMuted(getPrefs()) && !getPrefs().passive) void voice.say(e.text);   // quiet or passive: no speech
+        }
         openBubble(ownRef.current);
         closeBubbleSoon();
       } else if (e.type === "error") {
+        speakTyped.current = false;
         setProblem(e.message);
         setBubble(true);
         setOwn(true);
@@ -150,31 +177,68 @@ export function Widget() {
     setProblem("");
     setOwn(true);
     ownRef.current = true;
-    const sent = await say(t);
+    const shot = await ipc.screenFor(t).catch(() => null);        // only when the words point at the screen
+    const pics = shot ? [{ mime: "image/jpeg", data: shot, url: `data:image/jpeg;base64,${shot}` }] : [];
+    speakTyped.current = true;
+    const sent = await say(t, pics);
+    if (!sent) speakTyped.current = false;
     if (sent) {
+      setLooked(pics.length > 0);
       setText("");
       engine?.listen(false);
       setBubble(true);
     }
   };
-  useEffect(() => engine?.listen(text.length > 0), [engine, text]);
+  useEffect(() => engine?.listen(text.length > 0 || talk.rec), [engine, text, talk.rec]);
+  useEffect(() => {                                                // talking to him: his answer is a reply to you
+    if (!talk.rec) return;
+    ownRef.current = true;
+    setOwn(true);
+    setProblem("");
+    setBubble(true);
+  }, [talk.rec]);
 
-  const lastC = chat.messages.findLastIndex((m) => m.role === "cyph");
-  const lastU = chat.messages.findLastIndex((m) => m.role === "user");
-  const reply = lastC >= 0 && (lastC > lastU || !own) ? chat.messages[lastC] : undefined;
+  const lastC = msgs.findLastIndex((m) => m.role === "cyph");
+  const lastU = msgs.findLastIndex((m) => m.role === "user");
+  const reply = lastC >= 0 && (lastC > lastU || !own) ? msgs[lastC] : undefined;
   const parsed = parseMood(reply?.text ?? "");
   const thinking = chat.busy && !chat.messages.some((m) => m.streaming);
-  const shown = (bubble || thinking) && (own || !quiet);
-  const bubbleText = problem || parsed.body || (thinking ? "…" : "");
+  const shown = (bubble || thinking || talk.rec) && (own || !quiet);
+  const sv = useVoice();
+  const speaking = sv.v.state === "speaking";
+  speakingRef.current = speaking;
+  // while he speaks the bubble stays; when he stops it goes after the usual time
+  useEffect(() => {
+    if (speaking) {
+      clearTimeout(bubbleT.current);
+      openBubble(ownRef.current);
+    } else if (bubbleRef.current) closeBubbleSoon();
+  }, [speaking, openBubble, closeBubbleSoon]);
+  const bubbleText = problem || (talk.rec ? "Listening… let go of me to send it" : parsed.body || (thinking || reply?.streaming ? (looked ? "Looking at your screen…" : "…") : ""));
   const bubbleMood = (parsed.mood ?? chat.mood).toUpperCase();
+  bubbleRef.current = shown;
+  // the bubble follows what he says: while the text streams it shows the newest lines, while he speaks it scrolls along at the
+  // speed of speech (about 15 characters a second), so what he is saying now is what you see
+  useEffect(() => {
+    const el = bdRef.current;
+    if (!el) return;
+    if (!speaking) return void (el.scrollTop = el.scrollHeight);
+    const len = bubbleText.length, t0 = performance.now(), dur = Math.max(1500, (len / 15) * 1000);
+    el.scrollTop = 0;
+    let raf = 0;
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / dur);
+      el.scrollTop = k * Math.max(0, el.scrollHeight - el.clientHeight);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [speaking, bubbleText]);
 
   /* ---- him: muted, hover peek, boop ---- */
-  useEffect(() => {
-    if (!engine) return;
-    if (muted) engine.setMood("sleepy", 90);
-  }, [engine, muted]);
+  useNap(engine); // asleep while muted, awake again when it ends: the same as the main window
   const wake = () => {
-    if (muted) setPrefs({ mutedUntil: 0 });
+    if (muted) toggleNap(true);
     engine?.poke();
   };
   const enter = () => {
@@ -197,41 +261,97 @@ export function Widget() {
     }, 450);
   };
 
-  /* ---- the window follows the content ---- */
+  /* ---- the layers (bubble, quick chat, menu) fade in and out. The window itself never changes size (resizing a transparent
+     window flashed it): it is fixed and big, the page sits in its bottom-right corner, and the Rust side lets the mouse through
+     everywhere except over what is drawn, which is reported here. ---- */
+  const floatWanted = peek || shown || menu;
+  const [floatMounted, setFloatMounted] = useState(false);
+  const [floatIn, setFloatIn] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    if (floatWanted) {
+      setFloatMounted(true);
+      raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setFloatIn(true)); });   // laid out first, then fade in
+    } else {
+      setFloatIn(false);
+      t = setTimeout(() => setFloatMounted(false), 240);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+    };
+  }, [floatWanted]);
+
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    let t: ReturnType<typeof setTimeout>;
-    const fit = () => {
-      clearTimeout(t);
-      t = setTimeout(() => void ipc.widgetFit(Math.ceil(el.offsetWidth), Math.ceil(el.offsetHeight)), 30);
+    let raf = 0;
+    let sent = "";
+    const report = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const rects: number[][] = [];
+        el.querySelectorAll<HTMLElement>(".cycol,.bub,.peek,.ctx").forEach((n) => {
+          if (n.offsetParent === null && getComputedStyle(n).position !== "fixed") return;   // not displayed
+          const r = n.getBoundingClientRect();
+          if (r.width < 2 || r.height < 2) return;
+          const grip = n.classList.contains("cycol") ? 22 : 0;                                // the drag handle floats above it
+          rects.push([Math.floor(r.left - 8), Math.floor(r.top - 8 - grip), Math.ceil(r.right + 8), Math.ceil(r.bottom + 8)]);
+        });
+        const k = JSON.stringify(rects);
+        if (k === sent) return;
+        sent = k;
+        void ipc.widgetHit(rects).catch(() => {});
+      });
     };
-    const ro = new ResizeObserver(fit);
+    const ro = new ResizeObserver(report);
     ro.observe(el);
-    fit();
+    const mo = new MutationObserver(report);
+    mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+    el.addEventListener("transitionend", report);
+    el.addEventListener("animationend", report);
+    report();
     return () => {
       ro.disconnect();
-      clearTimeout(t);
+      mo.disconnect();
+      el.removeEventListener("transitionend", report);
+      el.removeEventListener("animationend", report);
+      cancelAnimationFrame(raf);
     };
+  }, []);
+  // over a part of the window that lets the mouse through he never sees it leave: the Rust side says so
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let dead = false;
+    void ipc.onWidgetCursor((inside) => { if (!inside) leaveRef.current(); }).then((f) => { if (dead) f(); else off = f; });
+    return () => { dead = true; off?.(); };
   }, []);
 
   /* ---- the right-click menu ---- */
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(false);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const away = (e: PointerEvent) => { if (!(e.target as HTMLElement | null)?.closest?.(".ctx")) close(); };
     addEventListener("blur", close);
-    addEventListener("keydown", key);
+    addEventListener("pointerdown", away, true);
     return () => {
       removeEventListener("blur", close);
-      removeEventListener("keydown", key);
+      removeEventListener("pointerdown", away, true);
     };
   }, [menu]);
+  /* Escape closes only the top layer: the menu, else the bubble / quick chat (three changes at once made the window jump) */
+  const layers = useRef({ menu, peek, shown });
+  layers.current = { menu, peek, shown };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      setBubble(false);
-      setPeek(false);
+      if (layers.current.menu) setMenu(false);
+      else if (layers.current.peek) setPeek(false);
+      else setBubble(false);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -249,20 +369,38 @@ export function Widget() {
     muteFor(d.getTime() - Date.now());
   };
   const open = (route: string) => void ipc.showMain(route);
+  /* ---- hold him to talk: a quick click is the boop, holding is Talk (let go to send) ---- */
+  const cyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !talk.available) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the release is still seen over the avatar */ }
+    lp.current.held = false;
+    lp.current.down = true;
+    clearTimeout(lp.current.t);
+    lp.current.t = setTimeout(() => {
+      lp.current.held = true;
+      void talk.press();
+    }, 380);
+  };
+  const cyUp = () => {
+    if (!lp.current.down) return;               // pointerup and lostpointercapture both come: once
+    lp.current.down = false;
+    clearTimeout(lp.current.t);
+    if (lp.current.held) talk.stop();
+  };
   const picks = (): [string, () => void, string?][] => [
     ["Open Cyph", () => open("home")],
     ["Quick chat", () => { setMenu(false); setPeek(true); setTimeout(() => document.getElementById("wpin")?.focus(), 80); }],
     ["Size: small", () => setPrefs({ size: "S" }), prefs.size === "S" ? "✓" : ""],
     ["Size: medium", () => setPrefs({ size: "M" }), prefs.size === "M" ? "✓" : ""],
     ["Size: large", () => setPrefs({ size: "L" }), prefs.size === "L" ? "✓" : ""],
-    ["Mute for 1 hour", () => muteFor(3600_000)],
-    ["Mute until tomorrow", untilTomorrow],
+    muted ? ["Wake him up", () => { toggleNap(true); setMenu(false); }] : ["Quiet for 1 hour", () => muteFor(3600_000)],
+    ["Quiet until tomorrow", untilTomorrow],
     ["Passive only (no speech)", () => setPrefs({ passive: !prefs.passive }), prefs.passive ? "✓" : ""],
     ["Hide companion", () => void ipc.widgetHide()],
     ["Quit Cyph", () => void ipc.quitApp()],
   ];
 
-  const cls = ["w", "sz-" + prefs.size.toLowerCase(), muted && "muted", shown && "bub-on", peek && "peek-on", menu && "menu-on"].filter(Boolean).join(" ");
+  const cls = ["w", "sz-" + prefs.size.toLowerCase(), muted && "muted", talk.rec && "rec", shown && "bub-on", peek && "peek-on", menu && "menu-on", floatMounted && "fl-mount", floatIn && "fl-in"].filter(Boolean).join(" ");
   const mutedUntilText = muted ? fmtClock(prefs.mutedUntil) : "";
 
   return (
@@ -271,7 +409,7 @@ export function Widget() {
         <div className="float">
           <div className="bub">
             <div className="hd"><i /><i /><i />CYPH ─ <span>{bubbleMood}</span><b>{reply?.t ? fmtClock(reply.t * 1000) : fmtClock(now)}</b></div>
-            <div className={"bd" + (problem ? " err" : "")}>
+            <div ref={bdRef} className={"bd" + (problem ? " err" : "")}>
               {bubbleText}
               {(reply?.streaming || thinking) && !problem && <span className="caret" />}
             </div>
@@ -314,12 +452,12 @@ export function Widget() {
               <span style={{ color: "var(--ne)" }}>▸</span>
               <input id="wpin" value={text} placeholder="a quick word with Cyph…" autoComplete="off" onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void send()} />
-              <MicButton short />
+              <TalkButton short screen />
               <button className="key live" onClick={() => void send()}>GO</button>
             </div>
             <div className="acts2">
               <button className="key" onClick={() => open("home")}>OPEN HOME</button>
-              <button className="key" onClick={() => muteFor(3600_000)}>MUTE 1H</button>
+              <button className="key" onClick={() => (muted ? toggleNap(true) : muteFor(3600_000))}>{muted ? "WAKE HIM" : "QUIET 1H"}</button>
               <button className="key" onClick={() => open("calendar")}>PLAN</button>
             </div>
           </div>
@@ -335,7 +473,9 @@ export function Widget() {
 
         <div className="cycol hit" onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
           <div className="grip" data-tauri-drag-region>⠿ DRAG · RIGHT-CLICK FOR MENU</div>
-          <div className="cyw" onClick={wake}>
+          <LiveChip />
+          <div className="cyw" title="Hold me to talk. Let go to send." onPointerDown={cyDown} onPointerUp={cyUp} onPointerCancel={cyUp} onLostPointerCapture={cyUp}
+            onClick={() => { if (lp.current.held) { lp.current.held = false; return; } wake(); }}>
             <CyphCanvas scale={SCALE[prefs.size]} onEngine={setEngine} />
             <div className="zzz">zzz</div>
           </div>
@@ -365,7 +505,7 @@ export function Widget() {
               <span className="l">
                 <span><i className={sync.connected ? "" : "x"} />SERVER</span>
                 <span><i className={arm.present ? (arm.state.estop ? "o" : "") : "x"} />ARM</span>
-                <span><i className={vc.tone} />MIC</span>
+                <span title="he hears nothing unless you hold him or press Talk"><i className={live.phase === "live" ? "" : vc.available ? (talk.rec ? "" : "o") : "x"} />{live.phase === "live" ? (live.muted ? "MIC MUTED" : "MIC OPEN · LIVE") : vc.available ? (talk.rec ? "LISTENING" : "MIC CLOSED") : "NO VOICE"}</span>
               </span>
             </div>
           </div>

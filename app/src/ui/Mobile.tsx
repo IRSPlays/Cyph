@@ -2,6 +2,10 @@ import { Rich } from "./Rich";
 import { useEffect, useRef, useState } from "react";
 import { useArm } from "../lib/armStore";
 import { parseMood } from "../lib/chat";
+import { useBrain } from "../lib/brain";
+import { usePhoneTalk } from "../lib/phoneVoice";
+import { LivePhoneButton, LiveSheet } from "./Realtime";
+import { usePaced } from "../lib/pace";
 import { say, useChatState } from "../lib/chatStore";
 import { dateOf, dayLabel, useClock } from "../lib/clock";
 import { ipc } from "../lib/ipc";
@@ -11,6 +15,7 @@ import { useSync } from "../lib/sync";
 import { toast, useToast } from "../lib/toast";
 import type { Pic } from "../lib/types";
 import { CyphCanvas } from "./CyphCanvas";
+import { MobileMemory } from "./MobileMemory";
 import { MobilePlan } from "./MobilePlan";
 import { CardList, ImportBox, NewNote, NoteEditor, NoteList, PaperBox, PracticeBox, SearchBox, SourceList, SourceView, TutorBox } from "./StudyParts";
 import { Notebooks } from "./StudyInk";
@@ -27,11 +32,12 @@ import { hasNative, native, notifyNow, pushAlarms, pushSnapshot } from "../lib/n
 import { planRange } from "../lib/resources";
 import "../styles/mobile.css";
 
-type Tab = "chat" | "plan" | "study" | "more";
+type Tab = "chat" | "plan" | "study" | "memory" | "more";
 const TABS: [Tab, string, string][] = [
   ["chat", "◉", "CYPH"],
   ["plan", "▤", "PLAN"],
   ["study", "✎", "STUDY"],
+  ["memory", "✦", "MEMORY"],
   ["more", "⚙", "MORE"],
 ];
 
@@ -78,11 +84,12 @@ function NativeFeed() {
 export function Mobile({ onUnpaired }: { onUnpaired: () => void }) {
   const [tab, setTab] = useState<Tab>(() => {
     const k = location.hash.replace(/^#\/?/, "").split(/[?/]/)[0];
-    return (["chat", "plan", "study", "more"] as string[]).includes(k) ? (k as Tab) : "chat";
+    return (["chat", "plan", "study", "memory", "more"] as string[]).includes(k) ? (k as Tab) : "chat";
   });
   const sync = useSync();
+  const brain = useBrain();
   const t = useToast();
-  const go = (k: Tab) => {
+  const go =(k: Tab) => {
     setTab(k);
     location.hash = "/" + k;
   };
@@ -90,13 +97,18 @@ export function Mobile({ onUnpaired }: { onUnpaired: () => void }) {
     <div className="mob">
       <div className="mhd">
         <b>CYPH<em>/</em>{tab === "chat" ? "CHAT" : tab.toUpperCase()}</b>
-        <span><i className={"ledi" + (sync.connected ? "" : " x")} />{sync.connected ? "synced" : "offline"}</span>
+        <span>
+          <i className={"ledi" + (brain.tone ? " " + brain.tone : "")} title={brain.title} />{brain.label.toLowerCase()}
+          <em className="mdot">·</em>
+          <i className={"ledi" + (sync.connected ? "" : " x")} />{sync.connected ? "synced" : "offline"}
+        </span>
       </div>
       {hasNative && <NativeFeed />}
       <div className="mbody">
         {tab === "chat" && <Chat />}
         {tab === "plan" && <MobilePlan />}
         {tab === "study" && <Study />}
+        {tab === "memory" && <MobileMemory />}
         {tab === "more" && <More onUnpaired={onUnpaired} />}
       </div>
       <div className="mtabs">
@@ -109,25 +121,36 @@ export function Mobile({ onUnpaired }: { onUnpaired: () => void }) {
   );
 }
 
+/** The Talk button's icon: a microphone, a stop square while recording, three dots while he hears you, a speaker while he talks. */
+function TalkIcon({ phase }: { phase: string }) {
+  const p = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+  if (phase === "rec") return <svg {...p} fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2.5" /></svg>;
+  if (phase === "hearing") return <svg {...p} fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
+  if (phase === "speaking") return <svg {...p}><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" /><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /></svg>;
+  return <svg {...p}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></svg>;
+}
+
 function Chat() {
   const chat = useChatState();
-  const prefs = usePrefs();
   const [text, setText] = useState("");
+  const [focused, setFocused] = useState(false);
+  const typing = focused || text.length > 0;      // while typing, the picture / Talk / Live buttons step aside
   const [pics, setPics] = useState<Pic[]>([]);
   const fileIn = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const clock = useClock();
+  const talk = usePhoneTalk();
 
-  const lastC = chat.messages.map((m) => m.role).lastIndexOf("cyph");
-  const lastU = chat.messages.map((m) => m.role).lastIndexOf("user");
-  const latest = lastC > lastU ? chat.messages[lastC] : undefined; // his answer to the newest thing you said
+  const hist = usePaced(chat.messages); // in talk mode his words show as he says them
+  const lastC = hist.map((m) => m.role).lastIndexOf("cyph");
+  const lastU = hist.map((m) => m.role).lastIndexOf("user");
+  const latest = lastC > lastU ? hist[lastC] : undefined; // his answer to the newest thing you said
   const streaming = !!latest?.streaming;
   const thinking = chat.busy && !streaming;
-  const hist = chat.messages.filter((m) => m !== latest);
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [chat.messages, thinking]);
+  }, [hist, thinking]);
 
   const addPics = async (files: File[]) => {
     for (const f of files) {
@@ -168,28 +191,22 @@ function Chat() {
         </div>
       );
     } else if (m.role === "cyph") {
-      row = <div className="m">{(() => { const b = parseMood(m.text).body; return b.includes("$") ? <Rich text={b} inline /> : b; })()}</div>;
+      row = <div className={"m" + (m === latest ? " now" : "")}>{(() => { const b = parseMood(m.text).body; return b.includes("$") ? <Rich text={b} inline /> : b; })()}{m.streaming && <span className="caret" />}</div>;
     } else {
       row = <div className={"m t" + (m.ok === false || m.role === "system" ? " bad" : "")}>⚙ {m.text}{m.role === "event" ? (m.ok === false ? " failed" : " ok") : ""}</div>;
     }
     return <div key={m.id} className="mrow">{sep}{row}</div>;
   });
 
-  const body = latest ? parseMood(latest.text).body : "";
-  const muted = isMuted(prefs);
   return (
     <div className="mchat">
+      <LiveSheet />
       <div className="msgs" ref={list}>
         {rows}
+        {thinking && <div className="m now"><span className="dots"><i /><i /><i /></span></div>}
         {chat.messages.length === 0 && !thinking && <div className="m t">· say hi ·</div>}
       </div>
       <div className="cy">
-        {(body || thinking) && !muted ? (
-          <div className="m now">
-            {thinking ? <span className="dots"><i /><i /><i /></span> : body}
-            {streaming && <span className="caret" />}
-          </div>
-        ) : <div className="m now quiet" />}
         <div className="cyface"><CyphCanvas scale={3} /></div>
       </div>
       {pics.length > 0 && (
@@ -199,11 +216,22 @@ function Chat() {
           ))}
         </div>
       )}
-      <div className="min">
+      <div className={"min" + (typing ? " typing" : "")}>
         <input ref={fileIn} type="file" accept="image/*" multiple hidden onChange={(e) => { void addPics([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <button className="pic" aria-label="attach a picture" onClick={() => fileIn.current?.click()}>＋</button>
-        <input value={text} placeholder={chat.connected ? "Say something to Cyph…" : "Cyph is offline…"} autoComplete="off" enterKeyHint="send"
-          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} />
+        {talk.supported && (
+          <button className={"talk" + (talk.phase === "rec" ? " rec" : talk.phase === "speaking" ? " say" : "")} style={{ ["--lvl" as string]: talk.level }}
+            aria-label={talk.phase === "rec" ? "send what you said" : talk.phase === "speaking" ? "stop him and talk" : "talk to Cyph"}
+            disabled={!chat.connected || talk.phase === "hearing"}
+            onPointerDown={(e) => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); void talk.press(); }}
+            onPointerUp={talk.release}>
+            <TalkIcon phase={talk.phase} />
+          </button>
+        )}
+        <LivePhoneButton />
+        <input value={text} placeholder={talk.phase === "rec" ? "Listening… tap ■ to send" : talk.phase === "hearing" ? "Hearing you…" : chat.connected ? "Say something to Cyph…" : "Cyph is offline…"} autoComplete="off" enterKeyHint="send"
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
         <button className="go" aria-label="send" disabled={!text.trim() && !pics.length} onClick={send}>➤</button>
       </div>
     </div>

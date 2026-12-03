@@ -13,7 +13,7 @@ import re
 from datetime import date, timedelta
 
 from . import answers as ans
-from .study import SYSTEM, StudyError, _int, new_id, now_iso, parse_json, sysfor, today
+from .study import SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
 DEVICES = {"phone": {"minutes": 8, "cards": 10, "questions": 1}, "desk": {"minutes": 15, "cards": 14, "questions": 2}}
@@ -273,7 +273,17 @@ class Engine:
             if due:
                 sid = max(due)[1]
                 return next(t for t in rows if t["subject_id"] == sid)
-        return rows[0]
+        top = rows[0]
+        if len(rows) > 1 and top["id"] == self._yesterday_topic():          # a different weak topic from yesterday, when there is one
+            alt = next((t for t in rows[1:4] if t["label"] in ("new", "weak") and t["id"] != top["id"]), None)
+            if alt:
+                return alt
+        return top
+
+    def _yesterday_topic(self):
+        """The topic of the most recent session before today, so the days do not all look the same."""
+        r = self.st.one("SELECT info FROM sessions WHERE day<? ORDER BY day DESC, started DESC LIMIT 1", (today().isoformat(),))
+        return _j(r["info"], {}).get("topic") if r else None
 
     def _retry(self, skip_topic=None):
         """One question he got wrong a couple of days ago (or argued about) and has not got right since."""
@@ -502,13 +512,15 @@ class Engine:
                          "(SELECT COUNT(*) FROM attempts a WHERE a.question_id=q.id AND a.score>=a.max AND a.at>=?) AS right "
                          "FROM questions q WHERE q.topic_id=? AND q.state='active'", (week, topic["id"]))
         rows = [r for r in rows if r["id"] not in avoid and not r["right"]]
-        rows.sort(key=lambda r: (r["origin"] != "source", r["last"] or ""))
-        if len(rows) < n:
+        rows.sort(key=lambda r: (bool(r["last"]), r["origin"] != "source", r["last"] or ""))      # never-seen first, then the longest ago
+        fresh = sum(1 for r in rows if not r["last"])
+        want_new = max(0, max(n - len(rows), (n + 1) // 2 - fresh))       # every session has at least half new questions
+        if want_new:
             try:
-                made = set(self._write_questions(topic, n - len(rows)))
+                made = set(self._write_questions(topic, want_new))
             except StudyError:
                 made = set()
-            rows += [r for r in self.st.q("SELECT * FROM questions WHERE topic_id=? AND state='active'", (topic["id"],)) if r["id"] in made]
+            rows = [r for r in self.st.q("SELECT * FROM questions WHERE topic_id=? AND state='active'", (topic["id"],)) if r["id"] in made] + rows
         if device == "phone" and not self.writing(topic["subject_id"]):
             rows = [r for r in rows if self._ensure_quick(r)]
         return rows[:n]
@@ -520,7 +532,7 @@ class Engine:
                   '"correct": index, "final_label": name of the numeric answer or "", "explain": one sentence}.\n'
                   f"Question: {q['text']}\nAnswer: {q['answer']}")
         try:
-            quick = quick_of(parse_json(self.ai.generate(SYSTEM, prompt)))
+            quick = quick_of(parse_json(generate_light(self.ai, SYSTEM, prompt)))
         except StudyError:
             quick = None
         if quick:
@@ -702,7 +714,7 @@ class Engine:
     def _checklist(self, q) -> list[str]:
         """What a strong answer to a writing question has. Made once and kept on the question."""
         try:
-            got = parse_json(self.ai.generate(sysfor(self._subj(q['subject_id'])['name']),
+            got = parse_json(generate_light(self.ai, sysfor(self._subj(q['subject_id'])['name']),
                                               "List the 3 to 5 things a top-band answer to this question must do, as short checklist lines he can tick "
                                               "himself. Reply with a JSON array of strings.\nQuestion: " + q["text"]))
         except StudyError:

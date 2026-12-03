@@ -1,24 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { startChat, stopChat, watchLink } from "../lib/chatStore";
 import { ipc } from "../lib/ipc";
 import { useRoute } from "../lib/route";
 import { onUnpaired, reconnectSync, startSync, stopSync, syncLooksDead } from "../lib/sync";
+import { usePcPacer } from "../lib/talkSync";
 import { useTalkKey } from "../lib/voiceStore";
-import { Arm } from "../pages/Arm";
-import { Calendar } from "../pages/Calendar";
-import { Home } from "../pages/Home";
-import { Memory } from "../pages/Memory";
-import { Settings } from "../pages/Settings";
-import { Study } from "../pages/Study";
-import { useIsMobile } from "../lib/mobile";
-import { Mobile } from "./Mobile";
-import { Pair } from "./Pair";
+import { isIPad, useIsMobile } from "../lib/mobile";
+
+/* Each layout loads only its own code and stylesheets: an iPad never loads the PC pages, and the PC never loads the iPad's. */
+const Arm = lazy(() => import("../pages/Arm").then((m) => ({ default: m.Arm })));
+const Calendar = lazy(() => import("../pages/Calendar").then((m) => ({ default: m.Calendar })));
+const Home = lazy(() => import("../pages/Home").then((m) => ({ default: m.Home })));
+const Memory = lazy(() => import("../pages/Memory").then((m) => ({ default: m.Memory })));
+const Settings = lazy(() => import("../pages/Settings").then((m) => ({ default: m.Settings })));
+const Study = lazy(() => import("../pages/Study").then((m) => ({ default: m.Study })));
+const PhoneApp = lazy(() => import("../phone/PhoneApp").then((m) => ({ default: m.PhoneApp })));
+const Pair = lazy(() => import("./Pair").then((m) => ({ default: m.Pair })));
+const IPadApp = lazy(() => import("../ipad/IPadApp").then((m) => ({ default: m.IPadApp })));
+const IPadPair = lazy(() => import("../ipad/IPadApp").then((m) => ({ default: m.IPadPair })));
 
 export default function App() {
   const [paired, setPaired] = useState<boolean | null>(null);
   const route = useRoute();
   const mobile = useIsMobile();
   useTalkKey();
+  usePcPacer();
   const refresh = useCallback(() => {
     void ipc.getSettings().then((s) => setPaired(s.paired));
   }, []);
@@ -50,20 +56,25 @@ export default function App() {
   }, []);
 
   if (paired === null) return null;
-  if (!paired) return <Pair onPaired={() => setPaired(true)} />;
-  if (mobile) return <Mobile onUnpaired={() => setPaired(false)} />;
-  switch (route) {
-    case "calendar":
-      return <Calendar />;
-    case "memory":
-      return <Memory />;
-    case "arm":
-      return <Arm />;
-    case "settings":
-      return <Settings />;
-    case "study":
-      return <Study />;
-    default:
-      return <Home />;
+  return <Suspense fallback={null}>{pick()}</Suspense>;
+
+  function pick() {
+    if (!paired) return isIPad ? <IPadPair onPaired={() => setPaired(true)} /> : <Pair onPaired={() => setPaired(true)} />;
+    if (isIPad) return <IPadApp />;
+    if (mobile) return <PhoneApp onUnpaired={() => setPaired(false)} />;
+    switch (route) {
+      case "calendar":
+        return <Calendar />;
+      case "memory":
+        return <Memory />;
+      case "arm":
+        return <Arm />;
+      case "settings":
+        return <Settings />;
+      case "study":
+        return <Study />;
+      default:
+        return <Home />;
+    }
   }
 }

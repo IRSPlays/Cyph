@@ -1,0 +1,32 @@
+/* The Cyph panel that sits beside Study work (ui/CyphPanel.tsx) */
+.cp-panel{display:flex;flex-direction:column;min-height:0;min-width:0;border-radius:16px;background:#080f08;box-shadow:0 0 0 1px #1d2815,0 0 38px rgba(93,255,122,.06);overflow:hidden;height:100%}
+.cp-top{display:flex;align-items:center;gap:12px;padding:10px 14px;background:linear-gradient(180deg,#101c0f,#0a120a);border-bottom:1px solid #16210f}
+.cp-face{width:72px;height:60px;display:grid;place-items:center;flex:none;border-radius:12px;background:#05090a;box-shadow:inset 0 0 0 1px #1d2815;overflow:hidden}
+.cp-face canvas{image-rendering:pixelated;max-width:100%;max-height:100%}
+.cp-who{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}.cp-who b{font:italic 22px/1 'Instrument Serif';color:var(--cr)}.cp-who small{font:11.5px 'DM Mono';color:var(--dim)}
+.cp-feed{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:14px;scroll-behavior:smooth}
+.cp-empty{display:flex;flex-direction:column;gap:12px;padding:10px 2px;animation:rise .6s both}.cp-empty p{font:italic 21px/1.25 'Instrument Serif';color:var(--cr)}
+.cp-chips{display:flex;flex-wrap:wrap;gap:7px}
+.cp-chip{border:0;border-radius:99px;padding:8px 13px;font:12.5px 'DM Mono';color:#cfe0b8;background:#132011;box-shadow:inset 0 0 0 1px #243718;cursor:pointer;transition:.14s;animation:rise .5s both}
+.cp-chip:hover{background:#1c3016;color:var(--cr);transform:translateY(-2px);box-shadow:inset 0 0 0 1px var(--ne),0 4px 14px rgba(93,255,122,.12)}
+.cp-msg{display:flex;flex-direction:column;gap:9px;animation:rise .4s both}.cp-msg.user{align-items:flex-end}
+.cp-bub{max-width:92%;padding:10px 13px;border-radius:14px 14px 14px 4px;background:#142010;color:#e0ead0;font:13.5px/1.5 'DM Mono';box-shadow:inset 0 0 0 1px #223019}
+.cp-bub.me{border-radius:14px 14px 4px 14px;background:rgba(93,255,122,.12);color:var(--cr);box-shadow:inset 0 0 0 1px rgba(93,255,122,.3)}
+.cp-bub.think{display:flex;gap:5px;padding:13px 16px}.cp-bub.think i{width:7px;height:7px;border-radius:50%;background:var(--ne);animation:cpDot 1s ease-in-out infinite}
+.cp-bub.think i:nth-child(2){animation-delay:.15s}.cp-bub.think i:nth-child(3){animation-delay:.3s}
+.cp-old{align-self:flex-start;border:0;border-radius:10px;padding:8px 12px;font:12px 'DM Mono';color:var(--am);background:#141b0c;cursor:pointer;box-shadow:inset 0 0 0 1px #2a2f14}
+.cp-old:hover{background:#1c2410}
+.cp-in{display:flex;gap:7px;padding:10px 12px;border-top:1px solid #16210f;background:#0a120a}
+.cp-in input{flex:1;min-width:0;border:0;border-radius:10px;padding:10px 12px;background:#05090a;color:var(--cr);font:13.5px 'DM Mono';box-shadow:inset 0 0 0 1px #1d2815;outline:none}
+.cp-in input:focus{box-shadow:inset 0 0 0 1.5px var(--ne)}
+.cp-panel.big .cp-feed{padding:18px}.cp-panel.big .cp-bub{font-size:14.5px}.cp-panel.big .cp-face{width:92px;height:76px}
+@keyframes cpDot{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-5px);opacity:1}}
+
+/* a phone sheet and a desktop drawer around the panel */
+.cp-sheet{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(2,6,2,.62);backdrop-filter:blur(3px);animation:fadeIn .25s both}
+.cp-sheet .cp-panel{height:min(88vh,760px);border-radius:20px 20px 0 0;animation:sheetUp .38s cubic-bezier(.2,.9,.3,1) both}
+.cp-fab{position:fixed;right:16px;bottom:96px;z-index:40;border:0;border-radius:99px;padding:11px 16px 11px 12px;display:flex;align-items:center;gap:9px;font:700 12px 'Pixelify Sans';letter-spacing:.14em;color:#0d120a;background:var(--ne);box-shadow:0 6px 22px rgba(93,255,122,.35);cursor:pointer;animation:fabIn .5s cubic-bezier(.2,1.5,.4,1) both}
+.cp-fab:active{transform:scale(.96)}.cp-fab i{width:22px;height:22px;border-radius:50%;background:#0d120a;display:grid;place-items:center;color:var(--ne);font-style:normal;font-size:13px}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes fabIn{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}

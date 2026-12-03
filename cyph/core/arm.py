@@ -23,6 +23,8 @@ GRIPS = ("open", "close")
 FORCES = ("gentle", "firm", "max")
 LOOKS = ("left", "right", "up", "down", "center")
 GESTURES = ("nod", "shake", "chomp", "flap", "wag")
+DANCE_MOVES = ("wiggle", "spin", "headbang", "wave", "boop", "freeze", "fever", "groove", "sway", "bounce")   # = body.py
+DANCE_SRC = ("beat", "music", "wait")
 GOAL_MAX = 300
 BRAIN_STATES = ("idle", "running", "done", "failed", "stopped")
 NAME = re.compile(r"^[a-z]{2,16}$")
@@ -80,12 +82,33 @@ def check_command(c) -> dict:
     if kind in ("voice", "ptt"):
         if not isinstance(c.get("on"), bool):
             raise Rejected(f"{kind} needs on: true or false")
+        if kind == "ptt" and c.get("cancel") is True and not c["on"]:
+            return {"cmd": "ptt", "on": False, "cancel": True}          # let go and throw away what was recorded
+        if kind == "ptt" and c["on"] and c.get("screen") is True:
+            return {"cmd": "ptt", "on": True, "screen": True}          # started from the minimized window: may bring a screenshot
         return {"cmd": kind, "on": c["on"]}
     if kind == "voice_cfg":
         try:
             return {"cmd": "voice_cfg", "set": check_change(c.get("set"))}
         except BadSetting as e:
             raise Rejected(str(e))
+    if kind == "say":                                     # a line for the PC to speak (the minimized window's typed chat)
+        text = c.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+            raise Rejected("say needs some text (at most 4000 characters)")
+        return {"cmd": "say", "text": text}
+    if kind == "rt":                                      # Realtime Mode: start or stop it, share the screen, mute the mic
+        out: dict = {"cmd": "rt"}
+        for k in ("on", "screen", "muted"):
+            if k in c:
+                if not isinstance(c[k], bool):
+                    raise Rejected(f"rt {k} must be true or false")
+                out[k] = c[k]
+        if c.get("remote") is True and out.get("on") is True:
+            out["remote"] = True                          # the phone's microphone and speaker, not this PC's
+        if len(out) == 1:
+            raise Rejected("rt needs on, screen or muted")
+        return out
     if kind in ("voice_test", "sleep", "task_stop"):
         return {"cmd": kind}
     if kind == "task":                                    # a short instruction for the arm; the agent plans and checks every move
@@ -113,6 +136,36 @@ def check_command(c) -> dict:
         if c.get("name") not in GESTURES:
             raise Rejected("gesture is nod, shake, chomp, flap or wag")
         return {"cmd": "gesture", "name": c["name"]}
+    if kind == "dance":                                   # dance mode: on/off (also the keepalive), tempo, a move
+        out = {"cmd": "dance"}
+        if "on" in c:
+            if not isinstance(c["on"], bool):
+                raise Rejected("dance on is true or false")
+            out["on"] = c["on"]
+        if "bpm" in c:
+            out["bpm"] = _num(c["bpm"], 60.0, 200.0, "bpm")
+        if "music" in c:
+            if not isinstance(c["music"], bool):
+                raise Rejected("dance music is true or false")
+            out["music"] = c["music"]
+        if "wait" in c:                                   # no built-in beat: stand still until music plays
+            if not isinstance(c["wait"], bool):
+                raise Rejected("dance wait is true or false")
+            out["wait"] = c["wait"]
+        if "song" in c:                                   # song mode: the arm dances off this song's map
+            if c["song"] is not None and not (isinstance(c["song"], str) and re.fullmatch(r"[a-z0-9_-]{1,32}", c["song"])):
+                raise Rejected("dance song is a song name or null")
+            out["song"] = c["song"]
+            if c["song"] is not None:
+                out["pos"] = _num(c.get("pos"), 0.0, 3600.0, "pos")       # where the song is, seconds
+                out["lag"] = _num(c.get("lag", 0), -2000.0, 2000.0, "lag")  # ms: the sound comes out this late
+        if "move" in c:
+            if c["move"] not in DANCE_MOVES:
+                raise Rejected("dance move is one of " + ", ".join(DANCE_MOVES))
+            out["move"] = c["move"]
+        if "on" not in out and "move" not in out and "song" not in out:
+            raise Rejected("dance needs on or a move")
+        return out
     if kind in ("speak", "listen"):
         if not isinstance(c.get("on"), bool):
             raise Rejected(f"{kind} needs on: true or false")
@@ -150,6 +203,19 @@ def _clean_voice(v: dict) -> dict:
     if isinstance(v.get("voices"), list):
         o["voices"] = [{"id": x["id"], "name": str(x.get("name", ""))[:20]} for x in v["voices"][:20]
                        if isinstance(x, dict) and x.get("id") in VOICE_IDS]
+    rt = v.get("rt")
+    if isinstance(rt, dict) and rt.get("phase") in ("off", "loading", "live"):
+        r: dict = {"phase": rt["phase"]}
+        for k in ("screen", "muted", "remote"):
+            r[k] = rt.get(k) is True
+        r["who"] = rt["who"] if rt.get("who") in ("you", "him", "quiet") else "quiet"
+        r["text"] = rt["text"][-400:] if isinstance(rt.get("text"), str) else ""
+        if _isnum(rt.get("since")):
+            r["since"] = round(float(rt["since"]), 1)
+        for k in ("err", "ended"):
+            if isinstance(rt.get(k), str):
+                r[k] = rt[k][:160]
+        o["rt"] = r
     d = v.get("devices")
     if isinstance(d, dict):
         o["devices"] = {k: [str(n)[:60] for n in d.get(k, [])[:24]] for k in ("mics", "speakers") if isinstance(d.get(k), list)}
@@ -210,6 +276,30 @@ def clean_state(s) -> dict:
         if isinstance(p, dict) and _isnum(p.get("x")) and _isnum(p.get("y")):
             c["person"] = {"x": round(max(-1.0, min(1.0, float(p["x"]))), 3), "y": round(max(-1.0, min(1.0, float(p["y"]))), 3)}
         out["cam"] = c
+    dn = s.get("dance")                      # dance mode: tempo, where in the beat, where the music comes from
+    if isinstance(dn, dict) and isinstance(dn.get("on"), bool):
+        d: dict = {"on": dn["on"]}
+        if dn.get("src") in DANCE_SRC:
+            d["src"] = dn["src"]
+        if _isnum(dn.get("bpm")):
+            d["bpm"] = round(max(60.0, min(200.0, float(dn["bpm"]))), 2)
+        if _isnum(dn.get("beats")):
+            d["beats"] = round(float(dn["beats"]), 3)
+        if _isnum(dn.get("conf")):
+            d["conf"] = round(max(0.0, min(1.0, float(dn["conf"]))), 2)
+        if _isnum(dn.get("energy")):
+            d["energy"] = round(max(0.0, min(1.0, float(dn["energy"]))), 2)
+        if dn.get("section") in ("chill", "build", "groove"):   # breakdown, build-up (drop predicted); move "drop"
+            d["section"] = dn["section"]
+        b = dn.get("bands")                                  # the music's spectrum for the app's visualizer
+        if isinstance(b, list) and all(_isnum(x) for x in b[:32]):
+            d["bands"] = [round(max(0.0, min(1.0, float(x))), 2) for x in b[:32]]
+        if _isnum(dn.get("drop_in")):                         # beats until the predicted drop
+            d["drop_in"] = round(max(0.0, min(256.0, float(dn["drop_in"]))), 2)
+        for k, n in (("move", 12), ("device", 60), ("song", 32)):
+            if isinstance(dn.get(k), str):
+                d[k] = dn[k][:n]
+        out["dance"] = d
     if isinstance(s.get("held"), list):
         out["held"] = [str(x)[:12] for x in s["held"][:6]]
     br = s.get("brain")                      # the task the arm is on (Gemini Robotics-ER 2), if any
@@ -248,6 +338,7 @@ class ArmBridge:
         self._seq = 0
         self._frame_at = 0.0
         self._watch_until = 0.0
+        self._live: asyncio.Queue | None = None
 
     # ---- the agent's side -------------------------------------------------------------------------------
     def attach(self, name: str, out: asyncio.Queue):
@@ -257,6 +348,7 @@ class ArmBridge:
             self._agent, self._out, self._loop = name, out, asyncio.get_running_loop()
             self._seen = self.clock()
             self._frame = None
+            self._state.pop("noarm", None)      # a flag from the last agent (a stand-in body) must not outlive it
         if old is not None and old is not out:
             try:
                 old.put_nowait(None)                    # tells the old socket's writer to close
@@ -303,6 +395,49 @@ class ArmBridge:
             self._seq += 1
             self._frame, self._frame_at = data, now
         return True
+
+    # ---- the phone's Realtime Mode: its audio passes through here between the phone and the PC's Omni --------------------
+    # Nothing is stored. Phone -> PC is b"\x01" + 16 kHz PCM, PC -> phone is 24 kHz PCM; both are dropped, never queued up,
+    # when the other side is not keeping up.
+    def attach_live(self, out: asyncio.Queue):
+        """One phone at a time: a newer one replaces the older (which is told to close)."""
+        with self._mu:
+            old, self._live = self._live, out
+        if old is not None and old is not out:
+            try:
+                old.put_nowait(None)
+            except asyncio.QueueFull:
+                pass
+
+    def detach_live(self, out: asyncio.Queue):
+        with self._mu:
+            if self._live is out:
+                self._live = None
+
+    def live_taken(self, out: asyncio.Queue) -> bool:
+        with self._mu:
+            return self._live is out
+
+    def send_audio(self, pcm: bytes) -> bool:
+        with self._mu:
+            q, loop = self._out, self._loop
+        if q is None or loop is None:
+            return False
+        loop.call_soon_threadsafe(self._put, q, b"\x01" + pcm)
+        return True
+
+    def put_live(self, item):
+        """Audio (bytes) or a small dict from the PC, on to the phone."""
+        with self._mu:
+            q, loop = self._live, self._loop
+        if q is not None and loop is not None:
+            loop.call_soon_threadsafe(self._put, q, item)
+
+    def rt_state(self) -> dict:
+        with self._mu:
+            live = self._out is not None and self.clock() - self._seen < STALE_S
+            rt = (self._state.get("voice") or {}).get("rt") if live else None
+        return dict(rt) if isinstance(rt, dict) else {"phase": "off"}
 
     def watch(self):
         self._watch_until = self.clock() + WATCH_S

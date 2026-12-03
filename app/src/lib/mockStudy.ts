@@ -1,6 +1,7 @@
-/** The Study half of the in-memory mock server: same routes and shapes as cyph/core/study_api.py, with canned "model"
+/** The Study half of the in-memory mock server: same routes and shapes as cyph/core/study_api.py, with canned "model"
  *  answers, so Study can be built and clicked through in a plain browser. */
 import { createMockSession } from "./mockSession";
+import { mockCyph } from "./mockLesson";
 import type { BoardItem, InkStroke, StudyCard } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -220,6 +221,8 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     }
     if (route === "/study/due") return { cards: due(sid).slice(0, Number(qs.get("limit") ?? 30)).map((c) => ({ ...c, topic: topicName(c.topic_id) })) };
     if (route === "/study/stats") return stats(sid);
+    if (route === "/study/cyph") return mockCyph(String(b.message ?? ""));
+    if (route === "/study/cyph/cards") { changed("study"); return { saved: Array.isArray(b.cards) ? b.cards.length : 0 }; }
     if (route === "/study/tutor") {
       const step = Math.max(0, Math.min(3, Number(b.step ?? 0)));
       const hit = notes[0];

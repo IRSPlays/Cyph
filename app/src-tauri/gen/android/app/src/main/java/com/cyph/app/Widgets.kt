@@ -82,9 +82,7 @@ object Widgets {
         val kinds = listOf(Triple(Widget4x2::class.java, 0, 300 to 150), Triple(Widget2x2::class.java, 1, 156 to 156), Triple(WidgetFace::class.java, 2, 156 to 156), Triple(Widget2x1::class.java, 3, 156 to 64))
         for ((cls, kind, def) in kinds) {
             for (id in mgr.getAppWidgetIds(ComponentName(ctx, cls))) {
-                val o = mgr.getAppWidgetOptions(id)
-                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it > 0) it else def.first }
-                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it > 0) it else def.second }
+                val (w, h) = Edge.dims(ctx, mgr.getAppWidgetOptions(id), def.first, def.second)
                 mgr.updateAppWidget(id, build(ctx, kind, v, w, h))
             }
         }
@@ -141,6 +139,7 @@ object Widgets {
 open class BaseWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = Widgets.updateAll(ctx)
     override fun onEnabled(ctx: Context) = Widgets.updateAll(ctx)
+    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: android.os.Bundle) = Widgets.updateAll(ctx)
 }
 
 class Widget4x2 : BaseWidget()

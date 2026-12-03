@@ -5,6 +5,7 @@ import type {
   ChatRelay,
   DeviceRow,
   HistoryMessage,
+  MemoryArchiveItem,
   MemoryProposal,
   MemoryChange,
   PlanEvent,
@@ -59,9 +60,17 @@ export function createMockServer(): MockServer {
   const memory: Record<string, string[]> = {
     user: ["Haziq, Secondary 3, class Phoenix 1, Singapore.", "Wants brutal honesty. Hates glazing. Raw data and root causes over reassurance.", "Furry: his fursona is Cipher, a kemono. Cyph is allowed to joke about it."],
     memory: ["Prefers short replies unless he asks for more."],
-    people: ["Qaisarah is the parade commander on Tuesdays."],
+    people: ["Adam: classmate in 3 Phoenix. Crossed his boundaries once. Sits next to him in maths.", "Qaisarah: parade commander on Tuesdays, strict but fair.", "Mochi: his cat, orange, hates the vacuum."],
   };
-  const caps: Record<string, number> = { user: 5000, memory: 3500, people: 4000 };
+  const ago = (days: number) => new Date(Date.now() - days * 86400e3).toISOString().slice(0, 19);
+  let archiveN = 0;
+  const archive: MemoryArchiveItem[] = [
+    { file: "user", n: archiveN++, text: "Haziq plays Valorant on the Singapore server.", why: "replace", source: "digest", t: ago(1) },
+    { file: "people", n: archiveN++, text: "Adam sat next to him in maths today.", why: "merged", source: "consolidate", t: ago(4) },
+    { file: "memory", n: archiveN++, text: "Reminds Haziq about the physics worksheet on Fridays.", why: "remove", source: "app:Mock PC", t: ago(9) },
+    { file: "user", n: archiveN++, text: "Haziq hosts a Minecraft server for the class.", why: "replace", source: "curator", t: ago(12) },
+  ];
+  const caps: Record<string, number> = { user: 20000, memory: 10000, people: 16000 };
   const fileNames: Record<string, string> = { user: "USER.md", memory: "MEMORY.md", people: "people.md" };
   const log: MemoryChange[] = [];
   let logN = 0;
@@ -69,8 +78,9 @@ export function createMockServer(): MockServer {
     log.push({ n: logN++, t: new Date().toISOString().slice(0, 19), source, file: fileNames[key], action, old, new: nw, undone: false, ...(undoOf !== undefined ? { undo_of: undoOf } : {}) });
   };
   const proposals: MemoryProposal[] = [
-    { id: "p1", file: "user", text: "Parade is at 14:00 on Saturdays this term, not Tuesdays only.", why: "nightly review: from today's chat", t: Date.now() / 1000 - 600 },
-    { id: "p2", file: "memory", text: "Remind Haziq about the physics worksheet on Friday at 16:00.", why: "his own commitment: you told him remind me Friday", t: Date.now() / 1000 - 300 },
+    { id: "p1", file: "user", about: "him", who: "", text: "Parade is at 14:00 on Saturdays this term, not Tuesdays only.", why: "nightly review: from today's chat", t: Date.now() / 1000 - 600 },
+    { id: "p2", file: "people", about: "person", who: "Qaisarah", text: "Qaisarah: parade commander on Tuesdays, strict but fair.", why: "new person in chat", t: Date.now() / 1000 - 450 },
+    { id: "p3", file: "memory", about: "cyph", who: "", text: "Remind Haziq about the physics worksheet on Friday at 16:00.", why: "his own commitment: you told him remind me Friday", t: Date.now() / 1000 - 300 },
   ];
   const used = (key: string) => memory[key].reduce((a, e) => a + e.length + 3, 0);
 
@@ -111,17 +121,57 @@ export function createMockServer(): MockServer {
   };
   (window as unknown as { __mockArmPerson?: unknown }).__mockArmPerson = person;
   const task = { state: "idle" as "idle" | "running" | "done" | "stopped", goal: "", last: "", msg: "", calls: 0, secs: 0, t0: 0 };
+  // dance mode on the fake arm: its own beat, or "music" after window.__mockMusic(bpm) (null = the music stopped)
+  const dance = { on: false, bpm: 124, t0: 0, src: "beat" as "beat" | "music", move: null as string | null, moveEnd: 0, section: "groove" as "chill" | "build" | "groove", dropAt: 0 };
+  const danceBeats = () => ((Date.now() - dance.t0) / 1000) * dance.bpm / 60;
+  (window as unknown as { __mockMusic?: unknown }).__mockMusic = (bpm: number | null) => {
+    if (!dance.on) return;
+    const b = danceBeats();
+    if (bpm) { dance.bpm = bpm; dance.src = "music"; } else dance.src = "beat";
+    dance.t0 = Date.now() - (b * 60 / dance.bpm) * 1000;
+  };
+  // window.__mockDrop(): a breakdown, a build-up with the drop predicted 8 beats ahead, then the drop on that beat
+  // (needs __mockMusic first)
+  (window as unknown as { __mockDrop?: unknown }).__mockDrop = (chillMs = 3000) => {
+    if (!dance.on) return;
+    dance.section = "chill";
+    armLog("info", "dance: breakdown");
+    setTimeout(() => {
+      dance.section = "build";
+      dance.dropAt = Math.ceil(danceBeats()) + 8;
+      armLog("info", "dance: build-up, the drop is coming");
+      const wait = () => {
+        if (danceBeats() < dance.dropAt) { setTimeout(wait, 10); return; }
+        dance.section = "groove";
+        dance.move = "drop"; dance.moveEnd = dance.dropAt + 16;
+        armLog("mood", "dance: DROP (called it)");
+      };
+      wait();
+    }, chillMs);
+  };
+  // a fake spectrum on the fake music's beat: a kick thump low, hats high, a wobbling middle
+  const mockBands = () => {
+    const ph = danceBeats() % 1;
+    return Array.from({ length: 20 }, (_, i) => {
+      const kick = i < 5 ? Math.exp(-ph * 5) * (1 - i * 0.12) : 0;
+      const hat = i > 13 ? Math.exp(-(((ph + 0.5) % 1) * 9)) * 0.7 : 0;
+      const mid = 0.35 + 0.2 * Math.sin(Date.now() / 300 + i * 0.7);
+      return Math.round(Math.min(1, Math.max(kick, hat, mid * (i > 4 && i < 15 ? 1 : 0.5)) + Math.random() * 0.08) * 100) / 100;
+    });
+  };
   const armSnap = (withLog = false) => ({
     connected: arm.on, agent: arm.on ? "Mock arm agent" : "",
     state: arm.on ? {
       joints: arm.joints.map((v) => Math.round(v * 10) / 10), mode: arm.mode, mood: arm.mood, estop: arm.estop, backend: "COM15 (mock)", real: true, fps: 50,
+      dance: dance.on ? { on: true, src: dance.src, bpm: dance.bpm, beats: Math.round(danceBeats() * 1000) / 1000,
+        move: dance.move && danceBeats() < dance.moveEnd ? dance.move : null, bands: dance.src === "music" ? mockBands() : undefined, section: dance.section, drop_in: dance.section === "build" ? Math.round((dance.dropAt - danceBeats()) * 100) / 100 : null, ...(dance.src === "music" ? { device: "Headphones (CMF Buds 2 Plus)", conf: 0.86 } : {}) } : { on: false },
       tracking: arm.tracking, camera: true, held: [], rtt_ms: 12 + Math.round(Math.random() * 90) / 10, queued: 3, resets: 0,
       ctrl: { pos: arm.joints.map((v, i) => Math.round((v - Math.sin(armT + i) * 0.4) * 10) / 10), tgt: arm.target, torque: !arm.estop, moving: true, free: 29, uptime_ms: Date.now() - armT0 + 184000 },
       cam: { state: "live" as const, fps: 29.7, w: 640, h: 360, stereo: true, det: "yunet", bright: 118, motion: 0.4, dist_cm: 90, person: person() },
       expressions: EXPR.map(([name, secs, passive]) => ({ name, secs, passive })),
       brain: { ...task, secs: task.state === "running" ? Math.round((Date.now() - task.t0) / 100) / 10 : task.secs },
       voice: {
-        state: (!voice.on && !voice.ptt ? "off" : voice.asleep ? "asleep" : voice.ptt ? "hearing" : voice.say) as "off" | "asleep" | "hearing" | "idle" | "thinking" | "speaking", on: voice.on, mode: voice.cfg.mode as "always" | "ptt", asleep: voice.asleep, ptt: voice.ptt,
+        state: (voice.ptt ? "hearing" : voice.say) as "off" | "asleep" | "hearing" | "idle" | "thinking" | "speaking", on: voice.on, mode: voice.cfg.mode as "always" | "ptt", asleep: voice.asleep, ptt: voice.ptt,
         level: voice.ptt || voice.say === "hearing" ? 0.3 + 0.5 * Math.abs(Math.sin(Date.now() / 150)) : 0, stt: "cartesia ink-2", tts: "cartesia sonic", cfg: voice.cfg as unknown as import("./types").VoiceCfg,
         voices: VOICES.map(([id, name]) => ({ id, name })), mic: "#3 Iriun Webcam (mock)", speaker: "#5 CMF Buds 2 (mock)",
         devices: { mics: ["Iriun Webcam", "Microphone Array", "USB Mic"], speakers: ["CMF Buds 2", "Speakers", "HDMI"] },
@@ -130,13 +180,15 @@ export function createMockServer(): MockServer {
     ...(withLog ? { log: arm.log.slice(-60) } : {}),
   });
   const VOICES = [["630ed21c-2c5c-41cf-9d82-10a7fd668370", "Corey"], ["86e30c1d-714b-4074-a1f2-1cb6b552fb49", "Carson"], ["30894953-bcce-41fe-892c-15ce19c843ff", "Parker"]];
-  const voice = { on: true, ptt: false, asleep: false, say: "idle" as "idle" | "hearing" | "thinking" | "speaking", cfg: { on: true, mode: "always", barge_in: true, sleep_after_min: 3, volume: 0.9, speed: 1, voice: VOICES[0][0], end_silence: 0.45, mic: "Iriun", speaker: "CMF Buds 2" } as Record<string, unknown> };
+  const voice = { on: false, ptt: false, asleep: false, say: "idle" as "idle" | "hearing" | "thinking" | "speaking", cfg: { on: false, mode: "ptt", barge_in: true, sleep_after_min: 3, volume: 0.9, speed: 1, voice: VOICES[0][0], end_silence: 0.45, mic: "Iriun", speaker: "CMF Buds 2" } as Record<string, unknown> };
   (window as unknown as { __mockVoice?: unknown }).__mockVoice = (state: "idle" | "hearing" | "thinking" | "speaking") => { voice.say = state; emit({ type: "arm", ...armSnap() }); };
   let armT = 0;
   setInterval(() => {
     armT += 0.2;
     if (arm.on && !arm.estop) {
-      arm.joints = arm.joints.map((v, i) => v + (arm.target[i] + (arm.mode === "manual" ? 0 : Math.sin(armT * (0.6 + i * 0.2) + i) * (arm.mode === "calm" ? 2 : 6)) - v) * 0.25);
+      const b = dance.on ? danceBeats() : 0;
+      arm.joints = arm.joints.map((v, i) => v + (arm.target[i] + (dance.on ? [40, 8, 9, 18, 32, 25][i] * Math.sin(Math.PI * b / [4, 1, 1, 1, 2, 1][i] + i)
+        : arm.mode === "manual" ? 0 : Math.sin(armT * (0.6 + i * 0.2) + i) * (arm.mode === "calm" ? 2 : 6)) - v) * 0.5);
     }
     if (arm.on && subs.size) emit({ type: "arm", ...armSnap() });
   }, 200);
@@ -222,7 +274,7 @@ export function createMockServer(): MockServer {
         }
         if (vc.cmd === "task_stop") { if (task.state === "running") Object.assign(task, { state: "stopped", msg: "stopped by you", secs: (Date.now() - task.t0) / 1000 }); emit({ type: "arm", ...armSnap() }); return { ok: true }; }
         if (vc.cmd === "sleep") { voice.asleep = true; emit({ type: "arm", ...armSnap() }); return { ok: true }; }
-        const c = b as { cmd: string; name?: string; index?: number; angle?: number; action?: string; mode?: "calm" | "alive" | "manual"; on?: boolean; dir?: string };
+        const c = b as { cmd: string; name?: string; index?: number; angle?: number; action?: string; mode?: "calm" | "alive" | "manual"; on?: boolean; dir?: string; move?: string; bpm?: number };
         if (c.cmd === "estop") {
           arm.estop = !!c.on;
           armLog(c.on ? "error" : "info", c.on ? "E-STOP: output frozen, torque off" : "released: torque on, at rest");
@@ -246,6 +298,10 @@ export function createMockServer(): MockServer {
           arm.target = [135, 135, 135, 135, 135, 135];
         } else if (["pet", "wake", "stop", "demo", "look", "gesture", "speak", "listen"].includes(String(c.cmd))) {
           armLog("mood", `${c.cmd}${c.dir ? " " + c.dir : ""}${c.name ? " " + c.name : ""} (from app)`);
+        } else if (c.cmd === "dance") {
+          if (typeof c.move === "string") { dance.move = c.move; dance.moveEnd = danceBeats() + 8; armLog("mood", `dance move ${c.move}`); }
+          else if (c.on && !dance.on) { Object.assign(dance, { on: true, bpm: Number(c.bpm ?? 124), t0: Date.now(), src: "beat", move: null }); arm.mood = "dance"; armLog("mood", "dance: on"); }
+          else if (!c.on && dance.on) { dance.on = false; arm.mood = "rest"; armLog("info", "dance: stopped"); }
         } else if (c.cmd === "track") {
           arm.tracking = !!c.on;
           armLog("info", "tracking " + (arm.tracking ? "on" : "off"));
@@ -287,7 +343,19 @@ export function createMockServer(): MockServer {
       }
       if (route === "/memory" && method === "GET")
         return { files: Object.keys(memory).map((k) => ({ key: k, file: fileNames[k], heading: k, used: used(k), cap: caps[k] })) };
-      if (route === "/memory/overview") return { daily_today: 3, daily_yesterday: 5, imports: 1, sessions: 412 };
+      if (route === "/brain") return { mode: "auto", pc_up: true, chat: "lfm3", provider: "pc", model: "LFM3-VL 2B", short: "LFM3", last: "lfm3", last_model: "LFM3-VL 2B" };
+      if (route === "/memory/overview") return { daily_today: 3, daily_yesterday: 5, imports: 1, sessions: 412, archived: archive.length, snapshots: 14, digest: { last_run: new Date(Date.now() - 16 * 3600e3).toISOString().slice(0, 19), applied: 3, refused: 1, archived: 2, merged: 2 } };
+      if (route === "/memory/archive" && method === "GET") return { items: [...archive].reverse() };
+      if ((m = route.match(/^\/memory\/archive\/(user|memory|people)\/(\d+)\/restore$/))) {
+        const i = archive.findIndex((a) => a.file === m![1] && a.n === Number(m![2]));
+        if (i < 0) return fail(409, "that one is not in the archive any more");
+        const [a] = archive.splice(i, 1);
+        memory[a.file].push(a.text);
+        logChange("app:Mock PC", a.file, "add", null, a.text);
+        changed("memory");
+        changed("memory_log");
+        return { file: a.file, text: a.text };
+      }
       if (route === "/memory/proposals" && method === "GET") return { proposals };
       if ((m = route.match(/^\/memory\/proposals\/([^/]+)\/(accept|reject)$/))) {
         const i = proposals.findIndex((p) => p.id === m![1]);

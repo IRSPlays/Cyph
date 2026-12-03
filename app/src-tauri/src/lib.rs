@@ -29,12 +29,17 @@ pub fn run() {
             if let Some(main) = app.get_webview_window("main") {
                 let handle = app.handle().clone();
                 let watched = main.clone();
+                let was_min = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
                 main.on_window_event(move |ev| match ev {
                     // closing the main window ends the app, companion and all
                     tauri::WindowEvent::CloseRequested { .. } => handle.exit(0),
                     // there is no "minimized" event on Windows, but minimizing resizes the window: look then
                     tauri::WindowEvent::Resized(_) => {
                         let minimized = watched.is_minimized().unwrap_or(false);
+                        // a drag-resize sends hundreds of these: act only when minimized really changed
+                        if was_min.swap(minimized, std::sync::atomic::Ordering::SeqCst) == minimized {
+                            return;
+                        }
                         let handle = handle.clone();
                         tauri::async_runtime::spawn(async move {
                             if minimized {
@@ -60,6 +65,7 @@ pub fn run() {
             commands::api,
             commands::chat_connect,
             commands::chat_say,
+            commands::screen_for,
             commands::chat_disconnect,
             commands::events_connect,
             commands::events_disconnect,
@@ -67,6 +73,7 @@ pub fn run() {
             commands::arm_watch_start,
             commands::arm_watch_stop,
             widget::widget_fit,
+            widget::widget_hit,
             widget::widget_hide,
             widget::show_main,
             widget::quit_app
