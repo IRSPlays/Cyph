@@ -508,6 +508,16 @@ def main(argv=None):
             print(f"no arm on {a.port} ({type(e).__name__}: {e}); running without it", flush=True)
             backend, noarm = SimBackend(), True
     body = Body(backend, wild=max(0.2, min(2.0, a.wild)))
+    # the camera's lens and mount, from cyph/.env: CYPH_CAMERA_HFOV / CYPH_CAMERA_VFOV in degrees, CYPH_CAMERA_TILTS=0 when
+    # it turns with the base but not with the wrist
+    try:
+        if read_env("CYPH_CAMERA_HFOV"):
+            body.hfov = max(30.0, min(170.0, float(read_env("CYPH_CAMERA_HFOV"))))
+        if read_env("CYPH_CAMERA_VFOV"):
+            body.vfov = max(15.0, min(120.0, float(read_env("CYPH_CAMERA_VFOV"))))
+    except ValueError:
+        print("CYPH_CAMERA_HFOV / CYPH_CAMERA_VFOV in cyph/.env are not numbers: using the defaults", flush=True)
+    body.cam_tilts = read_env("CYPH_CAMERA_TILTS").lower() not in ("0", "no", "false", "off")
     first = body.backend.read()
     if first is not None and not first["torque"]:        # the last agent's shutdown cut torque; a new one must turn it back on
         body.backend.stop()
@@ -528,7 +538,9 @@ def main(argv=None):
     if not a.no_camera:
         try:
             from .vision import Camera, resolve_camera
-            camera = Camera(resolve_camera(a.camera, 1), body, mirror=a.mirror)
+            # cyph/.env can pin the camera: CYPH_CAMERA=<index> and CYPH_CAMERA_API=dshow|msmf (used when --camera is auto)
+            choice = read_env("CYPH_CAMERA") if a.camera == "auto" and read_env("CYPH_CAMERA") else a.camera
+            camera = Camera(resolve_camera(choice, 1), body, mirror=a.mirror, api=read_env("CYPH_CAMERA_API") or None)
             camera.start()
         except Exception as e:                           # no opencv, no camera: the arm still works
             camera = None

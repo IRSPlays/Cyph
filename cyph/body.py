@@ -129,6 +129,16 @@ TRACK_SMOOTH = 0.65        # weight of the newest detection (was 0.4): less lag
 TRACK_KV = 2.6          # centre mode: deg/s of slew per degree of error (a 0.4 s time constant)
 TRACK_DEAD_DEG = 1.5    # centre mode: ignore errors smaller than this (servo deadband)
 TRACK_LOST_S = 4.0      # give the pose back this long after the face is lost
+# With a camera that does not tilt (cam_tilts False) the whole body joins in, around where the arm was left: the shoulder
+# leans toward the face's height (the elbow counters it, like the proud pose, so the tip does not swing) and the wrist
+# roll cocks the head into a turn. Kept small: shoulder and elbow can reach the table.
+TRACK_LEAN_K = 0.7      # shoulder degrees per degree of face elevation
+TRACK_LEAN = 10.0       # most the shoulder leans either way
+TRACK_ELBOW_K = -0.8    # elbow offset per degree of shoulder lean
+TRACK_ROLL_K = 0.4      # head-cock degrees per degree of sideways error
+TRACK_ROLL = 12.0
+TRACK_BODY_SPEED = 45.0
+TRACK_JOINTS = (0, 1, 2, 3, 4)   # every joint follow-me may hold (not the gripper)
 CALM_AFTER_S = 180.0   # no conversation for this long (voice off, or quiet): idle becomes small, quiet passive moves
 CONVO_HOLD_S = 25.0   # idle moods stay off this long after the last sign of conversation
 
@@ -543,6 +553,10 @@ class Body:
         # arm, so this never changes: from the real picture it is at the lower right, about (620, 615) of 0-1000.
         self.grip_ref = (0.24, 0.23)
         self.track_mode = "centre"     # "centre": camera rides the arm, keep the face in the middle
+        # whether the camera tilts with the wrist. A camera that only turns with the base (the Logi C270 mount) must not
+        # be centred by the wrist: the face never moves in its picture, so the error is added again every frame and the
+        # wrist climbs to its limit. Then the wrist aims straight at the face's height instead.
+        self.cam_tilts = True
         self._track_seen = None        # timestamp of the last detection acted on (centre mode)
         self.track_sign = -1.0         # +x in the image -> base angle DOWN (found on the real arm)
         self._track_in = None          # (nx, ny, T_seen), smoothed
@@ -738,9 +752,13 @@ class Body:
         with self._tlock:
             self.tracking = bool(on)
             self._track_in = None
+            # the lean and the head-cock are measured from the pose follow-me started in: _home moves with every held
+            # joint, so leaning from it would ratchet the shoulder a little further each frame
+            self._track_anchor = list(self._home)
             self._track_lost_at = None
             if not on:
-                self._task_tgt[0] = self._task_tgt[3] = None
+                for j in TRACK_JOINTS:
+                    self._task_tgt[j] = None
         self._log("info", f"tracking {'on' if on else 'off'}")
 
     def track_input(self, nx, ny, dist=None):
@@ -793,9 +811,16 @@ class Body:
         if abs(bearing) > TRACK_DEAD_DEG:
             cur_b = float(self.frame[0]) + self.track_sign * self.track_gain * bearing
             bspd = max(10.0, min(TRACK_BASE_SPEED, TRACK_KV * abs(bearing)))
-        if abs(elev) > TRACK_DEAD_DEG:
-            cur_w = float(self.frame[3]) + ex.PITCH_UP * elev
-            wspd = max(10.0, min(TRACK_TILT_SPEED, TRACK_KV * abs(elev)))
+        if self.cam_tilts:
+            if abs(elev) > TRACK_DEAD_DEG:
+                cur_w = float(self.frame[3]) + ex.PITCH_UP * elev
+                wspd = max(10.0, min(TRACK_TILT_SPEED, TRACK_KV * abs(elev)))
+        else:                                              # open loop: the face's height in the picture IS the tilt
+            tgt = CENTER[3] + ex.PITCH_UP * max(-TRACK_PITCH, min(TRACK_PITCH, elev))
+            err = tgt - float(self.frame[3])
+            if abs(err) > TRACK_DEAD_DEG:
+                cur_w = tgt
+                wspd = max(10.0, min(TRACK_TILT_SPEED, TRACK_KV * abs(err)))
         return cur_b, cur_w, bspd, wspd
 
     def aim_at(self, nx, ny, dist=None, align="gripper"):
@@ -1129,7 +1154,17 @@ class Body:
             else:
                 base, wrist = self.aim_targets(nx, ny, dist)
             self.track_info = (nx, ny, base, dist)
-            for j, tgt, spd in ((0, base, bspd), (3, wrist, wspd)):
+            moves = [(0, base, bspd), (3, wrist, wspd)]
+            if not self.cam_tilts:                         # the rest of the body follows too
+                elev = math.degrees(math.atan(-ny * math.tan(math.radians(self.vfov / 2.0))))
+                side = math.degrees(math.atan(nx * math.tan(math.radians(self.hfov / 2.0))))
+                lean = max(-TRACK_LEAN, min(TRACK_LEAN, TRACK_LEAN_K * elev))
+                roll = max(-TRACK_ROLL, min(TRACK_ROLL, TRACK_ROLL_K * side))
+                anc = getattr(self, "_track_anchor", None) or list(self._home)
+                moves += [(1, anc[1] + ex.SHOULDER_UP * lean, TRACK_BODY_SPEED),
+                          (2, anc[2] + TRACK_ELBOW_K * lean, TRACK_BODY_SPEED),
+                          (4, anc[4] + roll, TRACK_BODY_SPEED)]
+            for j, tgt, spd in moves:
                 lo, hi = TASK_LIMITS[j]
                 tgt = max(lo, min(hi, tgt))
                 old = self._task_tgt[j]
@@ -1140,7 +1175,8 @@ class Body:
             if self._track_lost_at is None:
                 self._track_lost_at = self.T
             elif self.T - self._track_lost_at > TRACK_LOST_S:
-                self._task_tgt[0] = self._task_tgt[3] = None    # let the moods have it back
+                for j in TRACK_JOINTS:                          # let the moods have it back
+                    self._task_tgt[j] = None
 
     def _apply_task(self, p):
         """Blend the direct-control targets over the mood output (lock held)."""

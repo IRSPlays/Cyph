@@ -179,8 +179,11 @@ class Detector:
 
 
 class Camera:
-    def __init__(self, index, body=None, track=True, mirror=False):
+    def __init__(self, index, body=None, track=True, mirror=False, api=None):
         self.index = index
+        # api "dshow" / "msmf" forces one backend and skips the stereo mode: a plain webcam such as the Logi C270
+        # hangs on open under MSMF but works at once under DirectShow
+        self.api = {"dshow": cv2.CAP_DSHOW, "msmf": cv2.CAP_MSMF}.get(str(api or "").lower())
         self.body = body
         self.track = track
         self.mirror = mirror               # flip left/right if the image is mirrored
@@ -281,7 +284,8 @@ class Camera:
 
     def _grab_open(self):
         """Open the camera, preferring the 30 fps stereo mode. Returns cap or None."""
-        attempts = [(None, STEREO_MODE), (cv2.CAP_DSHOW, (1280, 720)), (None, None)]
+        attempts = ([(self.api, (1280, 720)), (self.api, None)] if self.api is not None
+                    else [(None, STEREO_MODE), (cv2.CAP_DSHOW, (1280, 720)), (None, None)])
         for api, size in attempts:
             cap = _open(self.index, api, size)
             if not cap.isOpened():
