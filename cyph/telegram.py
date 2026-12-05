@@ -41,6 +41,11 @@ IDLE_SAVE_S, IDLE_END_S = 180.0, 600.0
 SERVER_CHAT_MODEL = "gemini-3.8-flash"      # ordinary chat on the server, which has no GPU for a local model
 CURATE_EVERY = 6
 MAX_MSG = 4000
+# how much of the conversation the server's model sees: up to 1000 messages, newest first, within ~57k tokens of text.
+# With the ~28k tokens of memory and the system prompt that is about 100k in all. It was 14 messages and he forgot
+# what was said ten minutes earlier. The PC's small local model ("plain") keeps 14.
+HISTORY_MSGS = 1000
+HISTORY_CHARS = 200_000
 APP_TURN_TIMEOUT_S = 90                # an app chat turn that takes longer is stopped (Telegram is not limited)
 APP_TIMEOUT_REPLY = "[sad] That took too long, so I stopped. Try again?"
 _TAGS = re.compile(r"\[[^\]]{1,40}\]")
@@ -92,6 +97,22 @@ def load_token() -> str | None:
                     return val
     return None
 
+
+
+def fit_history(msgs: list[dict], max_chars: int) -> list[dict]:
+    """The newest messages whose text fits in max_chars (pictures count as nothing: only their words take room)."""
+    def size(m):
+        c = m.get("content")
+        if isinstance(c, str):
+            return len(c)
+        return sum(len(p.get("text", "")) for p in c if isinstance(p, dict)) if isinstance(c, list) else 0
+    out, used = [], 0
+    for m in reversed(msgs):
+        used += size(m)
+        if used > max_chars and out:
+            break
+        out.append(m)
+    return out[::-1]
 
 class TelegramError(RuntimeError):
     pass
@@ -411,7 +432,8 @@ class Brain:
                 system += "\n\n" + DEEP_HINT
             if dec.big and not app:
                 system += "\n\n" + TELEGRAM_BIG + ("\n\n" + self.agent.prompt() if self.agent else "")
-            history = self.shared.load(14)[:-1] + [{"role": "user", "content": content}]
+            history = (self.shared.load(14) if plain else fit_history(self.shared.load(HISTORY_MSGS), HISTORY_CHARS))[:-1] + [
+                {"role": "user", "content": content}]
             if plain:                                   # earlier answers that copied the time bracket would teach it again
                 from .pcllm import strip_echo
                 history = [dict(h, content=strip_echo(h["content"])) if isinstance(h.get("content"), str) else h
@@ -916,7 +938,8 @@ def run_service(a=None, server: bool = False):
         extra = dict(cfg=LocalConfig(llm=getattr(a, "llm", "lfm3"), port=getattr(a, "llm_port", 0) or 0, max_tokens=400))
     brain = Brain(store=store, curator=curator, shared=SharedChat(), log=log, router=Router(),
                   big=OpenRouterClient() if use_or else GeminiClient(budget=budget), mode=BrainMode(MODE_FILE), agent=Agent(),
-                  summary=RollingSummary(openrouter_generate() if use_or else gemini_generate("gemini-3.5-flash-lite"), log=log),
+                  summary=RollingSummary(openrouter_generate() if use_or else gemini_generate("gemini-3.5-flash-lite"), log=log,
+                                         window=HISTORY_MSGS, ttl_s=24 * 3600),   # it covers what no longer fits
                   **extra)
     brain.big_label = big_label if server else BIG_LABEL
     from .memory_index import MemoryIndex

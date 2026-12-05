@@ -41,7 +41,8 @@ CURATOR_VIEW = {"user": 40000, "memory": 20000, "people": 40000}
 # entries that do not fit are picked by relevance to what he just said (see snapshot). "small" is for the local model.
 PROMPT_BUDGET = {
     "small": {"user": 5000, "memory": 3500, "people": 4000},
-    "full": {"user": 10000, "memory": 5000, "people": 8000},
+    # the server's free models take 100k+ tokens and cost the same at any size: give him nearly everything he knows
+    "full": {"user": 40000, "memory": 20000, "people": 35000},
     # "what do you notice about me?": a question about patterns needs the whole picture, not the few entries that
     # share words with the question, so it gets (nearly) all of every file and two weeks of daily notes.
     "deep": {"user": 45000, "memory": 20000, "people": 35000},

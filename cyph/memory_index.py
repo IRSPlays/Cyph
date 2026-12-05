@@ -24,8 +24,8 @@ from .memory import _STOP as _STOP_WORDS
 
 EMBED_MODEL = "gemini-embedding-001"
 GEMMA_MODEL = "google/embeddinggemma-2"
-RETRIEVAL_BUDGET = 8000             # characters on top of the pinned entries (~2.9k chars): about 11k in all, ~2.7k tokens
-                                    # (room for a whole person card, up to 3500, plus the other relevant entries)
+RETRIEVAL_BUDGET = 60000            # characters on top of the pinned entries (~2.9k chars): about 63k in all, ~18k tokens.
+                                    # Was 8000 (~2.7k tokens) and he forgot things; the free models cost the same at any size
 CORE_N = 6                          # the first entries of USER.md always go in (who he is)
 RECENT_N = 2                        # the newest entries of each file always go in
 EMBED_TIMEOUT_S = 2.0

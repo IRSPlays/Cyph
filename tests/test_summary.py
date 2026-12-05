@@ -113,7 +113,7 @@ check(bool(sm3.get()), "after a reply, the old messages get summarised in the ba
 brain.reply("remind me what we were doing")
 sysmsg = llm.calls[-1][0]["content"]
 check("Earlier in this conversation" in sysmsg and "servo project" in sysmsg, "the next turn's prompt carries the summary")
-check(len([m for m in llm.calls[-1] if m["role"] != "system"]) <= 16, "while the model still only sees the recent messages")
+check(len([m for m in llm.calls[-1] if m["role"] != "system"]) >= 24, "and the model sees the whole recent conversation (100k-token budget)")
 
 print("\nALL SUMMARY TESTS PASSED" if not fails else f"\n{fails} FAILURES")
 sys.exit(1 if fails else 0)

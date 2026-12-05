@@ -27,7 +27,7 @@ MAX_BODY = 14 * 1024 * 1024        # a few phone photos, base64
 
 
 class SharedChat:
-    def __init__(self, path=None, keep: int = 200, max_age_s: float = 3 * 3600):
+    def __init__(self, path=None, keep: int = 1000, max_age_s: float = 24 * 3600):   # was 3 h: a day still counts
         self.path, self.keep, self.max_age_s = Path(path) if path else SHARED, keep, max_age_s
         self.lock = threading.Lock()
 
