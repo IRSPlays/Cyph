@@ -56,7 +56,7 @@ body = sse(delta(content="Hel"), delta(content="lo"),
            delta(tool_calls=[{"index": 0, "id": "c1", "function": {"name": "add_task", "arguments": '{"ti'}}]),
            delta(tool_calls=[{"index": 0, "function": {"arguments": 'tle": "x"}'}}]),
            {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
-c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(handler_for(body)))
+c = O.OpenRouterClient(key="k", reasoning=False, transport=httpx.MockTransport(handler_for(body)))
 out = asyncio.run(run(c, [{"role": "user", "content": "hi"}],
                       [{"type": "function", "function": {"name": "add_task", "parameters": {}}}]))
 check("".join(v for k, v in out if k == "text") == "Hello", "text streams")
@@ -64,6 +64,9 @@ check(out[-1] == ("tools", [{"id": "c1", "name": "add_task", "arguments": '{"tit
 check(seen["auth"] == "Bearer k", "the key goes in the Authorization header")
 check(seen["body"]["model"] == O.CHAT_MODELS[0] and seen["body"]["models"] == O.CHAT_MODELS, "free model first, with OpenRouter's fallback list")
 check(seen["body"]["reasoning"] == {"enabled": False} and seen["body"]["tools"], "reasoning off, tools sent")
+on = O.OpenRouterClient(key="k", reasoning=True, max_tokens=2500).body([{"role": "user", "content": "hi"}], [])
+check(on["reasoning"] == {"effort": "medium", "exclude": True} and on["max_tokens"] == 2500 + O.REASONING_EXTRA_TOKENS,
+      "reasoning on: thinking kept out of the reply, with room for the answer on top")
 
 # a PDF part changes shape; images pass through
 msgs = O.to_openrouter([{"role": "user", "content": [{"type": "text", "text": "read"},

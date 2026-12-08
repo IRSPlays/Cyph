@@ -20,6 +20,13 @@ URL = "https://openrouter.ai/api/v1"
 CHAT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"]
 LIGHT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free"]
 ASK_TIMEOUT_S = 90.0
+# Cyph's chat thinks before he answers (CYPH_OR_REASONING=off turns it off). The thinking is kept out of the reply and
+# spends its own tokens, so the answer gets room on top of it. Background jobs (memory, summary) never think.
+REASONING_EXTRA_TOKENS = 4000
+
+
+def reasoning_from_env() -> bool:
+    return (env_get("CYPH_OR_REASONING") or "on").strip().lower() not in ("0", "off", "false", "no")
 OUT_OF_REQUESTS = ("[sad] I have used up today's free thinking on OpenRouter, so I cannot answer until it resets "
                    "(8 am Singapore time). Nothing is lost: ask me again then.")
 BLOCKED = ("[confused] The model's filter refused that message, so I have no answer. It is usually a false alarm "
@@ -110,10 +117,11 @@ class OpenRouterClient:
     """Streams like router.GeminiClient: yields ("text", str) pieces and finally ("tools", [calls])."""
 
     def __init__(self, models: list[str] | None = None, max_tokens: int = 2500, key: str | None = None,
-                 reasoning: bool = False, transport=None):
+                 reasoning: bool | None = None, transport=None):
         self.models = models or models_from_env("CYPH_OR_CHAT_MODELS", CHAT_MODELS)
         self.model = self.models[0]
-        self.max_tokens, self._key, self.reasoning = max_tokens, key, reasoning
+        self.max_tokens, self._key = max_tokens, key
+        self.reasoning = reasoning_from_env() if reasoning is None else reasoning
         self.transport = transport                 # tests pass an httpx.MockTransport
         self.sigs: dict = {}                       # unused; GeminiClient callers read it
         self.last_blocked = ""
@@ -127,13 +135,13 @@ class OpenRouterClient:
 
     def body(self, messages, tools, stream: bool = True) -> dict:
         b = {"model": self.models[0], "messages": to_openrouter(messages), "stream": stream,
-             "max_tokens": self.max_tokens}
+             "max_tokens": self.max_tokens + (REASONING_EXTRA_TOKENS if self.reasoning else 0)}
         if len(self.models) > 1:
             b["models"] = self.models              # OpenRouter's own fallback: the next model if the first fails
         if tools:
             b["tools"] = tools
-        if not self.reasoning:                     # Nemotron thinks by default: seconds Cyph's chat does not need
-            b["reasoning"] = {"enabled": False}
+        effort = (env_get("CYPH_OR_REASONING_EFFORT") or "medium").strip().lower()
+        b["reasoning"] = {"effort": effort, "exclude": True} if self.reasoning else {"enabled": False}
         return b
 
     async def stream(self, messages, tools):
