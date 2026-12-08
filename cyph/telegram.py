@@ -41,11 +41,25 @@ IDLE_SAVE_S, IDLE_END_S = 180.0, 600.0
 SERVER_CHAT_MODEL = "gemini-3.8-flash"      # ordinary chat on the server, which has no GPU for a local model
 CURATE_EVERY = 6
 MAX_MSG = 4000
-# how much of the conversation the server's model sees: up to 1000 messages, newest first, within ~57k tokens of text.
-# With the ~28k tokens of memory and the system prompt that is about 100k in all. It was 14 messages and he forgot
-# what was said ten minutes earlier. The PC's small local model ("plain") keeps 14.
-HISTORY_MSGS = 1000
+# how much of the conversation the server's model sees word for word: the last 60 messages (it was 14, and he forgot
+# what was said ten minutes earlier). Older messages reach it only through the rolling summary, and facts through
+# memory and search (the big budgets). 1000 messages was tried: he read dozens of his own replies each turn and
+# copied their habits until every answer opened the same way. The PC's small local model ("plain") keeps 14.
+HISTORY_MSGS = 60
 HISTORY_CHARS = 200_000
+from .bridge import DATA as _DATA
+HISTORY_FROM = _DATA / "user" / "history_from.json"
+
+
+def history_from() -> float:
+    """Messages before this time are not shown to the model word for word (the summary still has them). Set when his
+    recent replies fell into a habit he kept copying; the apps still show the whole chat."""
+    try:
+        return float(json.loads(HISTORY_FROM.read_text(encoding="utf-8")).get("t", 0))
+    except (OSError, ValueError, AttributeError):
+        return 0.0
+
+
 APP_TURN_TIMEOUT_S = 90                # an app chat turn that takes longer is stopped (Telegram is not limited)
 APP_TIMEOUT_REPLY = "[sad] That took too long, so I stopped. Try again?"
 _TAGS = re.compile(r"\[[^\]]{1,40}\]")
@@ -432,12 +446,20 @@ class Brain:
                 system += "\n\n" + DEEP_HINT
             if dec.big and not app:
                 system += "\n\n" + TELEGRAM_BIG + ("\n\n" + self.agent.prompt() if self.agent else "")
-            history = (self.shared.load(14) if plain else fit_history(self.shared.load(HISTORY_MSGS), HISTORY_CHARS))[:-1] + [
+            history = (self.shared.load(14) if plain else
+                       fit_history(self.shared.load(HISTORY_MSGS, history_from(), with_time=True), HISTORY_CHARS))[:-1] + [
                 {"role": "user", "content": content}]
             if plain:                                   # earlier answers that copied the time bracket would teach it again
                 from .pcllm import strip_echo
                 history = [dict(h, content=strip_echo(h["content"])) if isinstance(h.get("content"), str) else h
                            for h in history]
+            else:                                       # same for the big models: "4:13 PM on Monday, ..." openers
+                from .clock import unstamp
+                from .context import quiet_echo, timeline
+                history = [dict(h, content=unstamp(h["content"]))
+                           if h.get("role") == "assistant" and isinstance(h.get("content"), str) else h for h in history]
+                # his own repeated lines shown once, then when each of Haziq's messages was sent (see context.py)
+                history = timeline(quiet_echo(history), time.time())
             msgs = [{"role": "system", "content": system}] + history
             if not plain:
                 msgs = stamp(msgs, prev=prev)
@@ -447,6 +469,9 @@ class Brain:
             if plain:
                 from .pcllm import strip_echo
                 raw = strip_echo(raw)
+            else:
+                from .clock import unstamp
+                raw = unstamp(raw)
             out = tidy(raw) or "..."
             if app:
                 self.last_via = "lfm3" if use_pc and self.pc_chat.last == "pc" else "cloud"

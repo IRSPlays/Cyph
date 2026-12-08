@@ -39,11 +39,13 @@ class SharedChat:
         except (OSError, ValueError):
             return []
 
-    def load(self, n: int = 12) -> list[dict]:
-        """The last n messages that are recent enough to still be 'the same conversation'."""
+    def load(self, n: int = 12, since: float = 0.0, with_time: bool = False) -> list[dict]:
+        """The last n messages that are recent enough to still be 'the same conversation' (and newer than `since`).
+        with_time: each also carries "t", when it was written (context.timeline turns it into words)."""
         now = time.time()
-        recent = [m for m in self._read() if now - float(m.get("t", 0)) <= self.max_age_s]
-        return [{"role": m["role"], "content": m["content"]} for m in recent[-n:]]
+        recent = [m for m in self._read() if now - float(m.get("t", 0)) <= self.max_age_s and float(m.get("t", 0)) > since]
+        return [{"role": m["role"], "content": m["content"], **({"t": float(m.get("t", 0))} if with_time else {})}
+                for m in recent[-n:]]
 
     def history(self, n: int = 60) -> list[dict]:
         """The last n messages with who said them (src) and when (t), for the apps' transcript."""

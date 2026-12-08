@@ -299,7 +299,7 @@ def test_small_budget_ignores_index(tmp_path, monkeypatch):
 
 def test_mode_comes_from_env(monkeypatch):
     monkeypatch.delenv("CYPH_MEMORY_RETRIEVAL", raising=False)
-    assert MI.retrieval_mode() == "shadow"
+    assert MI.retrieval_mode() == "on"
     monkeypatch.setenv("CYPH_MEMORY_RETRIEVAL", "ON")
     assert MI.retrieval_mode() == "on"
     monkeypatch.setenv("CYPH_MEMORY_RETRIEVAL", "banana")

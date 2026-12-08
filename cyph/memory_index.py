@@ -24,13 +24,18 @@ from .memory import _STOP as _STOP_WORDS
 
 EMBED_MODEL = "gemini-embedding-001"
 GEMMA_MODEL = "google/embeddinggemma-2"
-RETRIEVAL_BUDGET = 60000            # characters on top of the pinned entries (~2.9k chars): about 63k in all, ~18k tokens.
-                                    # Was 8000 (~2.7k tokens) and he forgot things; the free models cost the same at any size
+RETRIEVAL_BUDGET = 14000            # characters on top of the pinned entries (~2.9k chars): ~17k in all, ~4k tokens.
+                                    # Was 8000 and he forgot things; 60000 buried every answer in recited memories
 CORE_N = 6                          # the first entries of USER.md always go in (who he is)
 RECENT_N = 2                        # the newest entries of each file always go in
 EMBED_TIMEOUT_S = 2.0
 COOLDOWN_S = 60.0                   # after the embedder fails or times out, do not ask it again for this long
 W_WORDS = 0.5                       # weight of shared words next to cosine similarity
+# recency (as in Generative Agents: relevance + recency): an entry written today gets up to W_RECENT more, halving every
+# HALF_LIFE_DAYS. Small next to a real match (cosine is 0..1), so it settles ties between related entries in favour of
+# what is true now ("mom is okay with it" over "parents were hostile") without pushing out what matters.
+W_RECENT = 0.15
+HALF_LIFE_DAYS = 7.0
 _BATCH = 100
 
 Embedder = Callable[[list, str], list]      # embed(texts, kind) with kind "query" or "document"
@@ -197,19 +202,23 @@ class MemoryIndex:
             self._down_until = time.time() + self.cooldown
             return None
 
-    def _scores(self, query: str, ents: dict, qwords: set, semantic):
+    def _scores(self, query: str, ents: dict, qwords: set, semantic, now: float | None = None):
         qv, vecs = semantic if semantic else (None, {})
+        times, now = self.store.written_times(), time.time() if now is None else now
         out = []
         for k, lst in ents.items():
             for i, e in enumerate(lst):
                 s = W_WORDS * len(qwords & self._words2(e)) / max(1, len(qwords))
+                t = times.get(e)
+                if t is not None:
+                    s += W_RECENT * 0.5 ** (max(0.0, now - t) / 86400 / HALF_LIFE_DAYS)
                 v = vecs.get(_hash(e))
                 if qv is not None and v and len(v) == len(qv):
                     s += cosine(qv, v)
                 out.append((s, k, i))
         return out
 
-    def retrieve(self, query: str, budget: int = RETRIEVAL_BUDGET) -> dict[str, list[str]] | None:
+    def retrieve(self, query: str, budget: int = RETRIEVAL_BUDGET, now: float | None = None) -> dict[str, list[str]] | None:
         """The entries of each file that go into a prompt for `query`, in file order; None when the embedder could not
         answer in time (the caller then uses MemoryStore.pick). A query with no content words ("ok") skips embedding."""
         try:
@@ -222,7 +231,7 @@ class MemoryIndex:
                 return None
             qwords = self._words2(query)
             used = 0
-            for s, k, i in sorted(self._scores(query, ents, qwords, semantic), key=lambda t: -t[0]):
+            for s, k, i in sorted(self._scores(query, ents, qwords, semantic, now), key=lambda t: -t[0]):
                 if (k, i) in chosen:
                     continue
                 cost = len(ents[k][i]) + 3
@@ -247,9 +256,10 @@ class MemoryIndex:
 
 # ---- switch and shadow log --------------------------------------------------------------------------------------------
 def retrieval_mode() -> str:
-    """CYPH_MEMORY_RETRIEVAL: "shadow" (default), "on" or "off"; anything else is off."""
+    """CYPH_MEMORY_RETRIEVAL: "on" (default since 2026-12-08, after 1200+ shadow runs), "shadow" or "off"; anything
+    else is off."""
     from .keys import env_get
-    m = env_get("CYPH_MEMORY_RETRIEVAL", "shadow").strip().lower()
+    m = env_get("CYPH_MEMORY_RETRIEVAL", "on").strip().lower()
     return m if m in ("off", "shadow", "on") else "off"
 
 

@@ -41,8 +41,9 @@ CURATOR_VIEW = {"user": 40000, "memory": 20000, "people": 40000}
 # entries that do not fit are picked by relevance to what he just said (see snapshot). "small" is for the local model.
 PROMPT_BUDGET = {
     "small": {"user": 5000, "memory": 3500, "people": 4000},
-    # the server's free models take 100k+ tokens and cost the same at any size: give him nearly everything he knows
-    "full": {"user": 40000, "memory": 20000, "people": 35000},
+    # a bit over the old 10k/5k/8k so he forgets less. 40k/20k/35k was tried: a dossier that size on every message
+    # made him recite it back ("You told him... You're soulmates...") instead of answering
+    "full": {"user": 14000, "memory": 7000, "people": 11000},
     # "what do you notice about me?": a question about patterns needs the whole picture, not the few entries that
     # share words with the question, so it gets (nearly) all of every file and two weeks of daily notes.
     "deep": {"user": 45000, "memory": 20000, "people": 35000},
@@ -66,12 +67,34 @@ MAX_ENTRY = 450                             # a NEW entry (an add, a proposal)
 # How long one entry may grow once things about the same subject are merged into it. A person's card in people.md holds
 # everything about them (it used to be cut at 450, so every new detail about Danky became another loose line).
 ENTRY_MAX = {"user": 1200, "memory": 1200, "people": 3500}
+RECENT_NOTE_DAYS = 14                       # an entry written within this many days says its age in the prompt ("noted 12h ago")
 DAILY_TAIL = 900                            # characters of each recent daily note that go in the prompt
 
 _SECRET = re.compile(
     r"AIza[0-9A-Za-z_\-]{20,}|sk-[A-Za-z0-9_\-]{16,}|ghp_[A-Za-z0-9]{20,}|\b[A-Za-z0-9_\-]{32,}\b|"
     r"pass(word|code)\s*(is|:|=)|api[ _-]?key|secret\s*(is|:|=)|token\s*(is|:|=)|\b\d{12,19}\b", re.I)
 _TAG = re.compile(r"\[[^\]]{1,40}\]")
+# What Cyph said or did is not a fact about Haziq. Stored, it comes back every turn as if it had just happened: "Cyph
+# promised he would stop announcing the time" made him apologise for it in 24 of 40 replies on 2026-12-08, and daily
+# lines like "Cyph reassured him..." fed his own recaps back to him.
+_CYPH_DID = re.compile(r"\bCyph(?:'s)? (?:has |had |then |also |again |repeatedly |is |was )*(?:promis|apologi[sz]|sa(?:id|ys)\b|"
+                       r"tell|told|reassur|remind|acknowledg|offer|comfort|recommend|agree|summari[sz]|encourag|affirm|"
+                       r"advis|shared)\w*", re.I)
+_CYPH_CLAUSE = re.compile(r"[,;]?\s*(?:while|and|as|but|after|then|where)?\s*" + _CYPH_DID.pattern + r"[^.;]*", re.I)
+_LINE_TIME = re.compile(r"^- (\d{2}):(\d{2}) ")
+
+
+def about_cyph(text: str) -> bool:
+    """The entry records what Cyph said or did (a promise, an apology, reassurance), not something about Haziq."""
+    return bool(_CYPH_DID.search(text or ""))
+
+
+def without_cyph(summary: str) -> str:
+    """A daily line with any clause about what Cyph said or did taken out ("" when nothing is left about Haziq)."""
+    s = _CYPH_CLAUSE.sub("", summary or "").strip(" ,;")
+    if not s or _CYPH_DID.search(s) or s.lower().startswith("cyph"):
+        return ""
+    return s if s.endswith((".", "!", "?")) else s + "."
 
 
 class Rejected(Exception):
@@ -149,6 +172,27 @@ def similar_pairs(entries: list[str]) -> list[tuple[int, int]]:
     return out
 
 
+def _ago(seconds: float) -> str:
+    if seconds < 3600:
+        return f"{max(1, round(seconds / 60))}m ago"
+    if seconds < 2 * 86400:
+        return f"{round(seconds / 3600)}h ago"
+    return f"{round(seconds / 86400)} days ago"
+
+
+def aged(text: str, day: date, now: datetime) -> str:
+    """Daily-note lines ("- 03:39 ...") with how long ago they were ("- 03:39 (15h ago) ..."), so a crisis at 3am is
+    not read at 6pm as if it were still going on."""
+    out = []
+    for line in text.splitlines():
+        m = _LINE_TIME.match(line)
+        if m:
+            then = datetime.combine(day, datetime.min.time()).replace(hour=int(m.group(1)), minute=int(m.group(2)))
+            line = f"- {m.group(1)}:{m.group(2)} ({_ago(max(0.0, (now - then).total_seconds()))}) " + line[m.end():]
+        out.append(line)
+    return "\n".join(out)
+
+
 class MemoryStore:
     def __init__(self, root=None):
         self.root = Path(root) if root else DATA_DIR
@@ -221,6 +265,34 @@ class MemoryStore:
         return {"file": key, "text": rec["text"]}
 
     # ---- files -------------------------------------------------------------------------------
+    def written_times(self) -> dict[str, float]:
+        """When each entry text was last written (an add, replace or merge), from changes.log, as epoch seconds. An entry
+        that was never logged (older than the log, or squeezed by consolidate) is not in it. Re-read only when the log
+        changes."""
+        p = self.root / "changes.log"
+        try:
+            st = p.stat()
+        except OSError:
+            return {}
+        sig = (st.st_mtime_ns, st.st_size)
+        cached = getattr(self, "_times", None)
+        if cached and cached[0] == sig:
+            return cached[1]
+        times: dict[str, float] = {}
+        try:
+            with open(p, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        rec = json.loads(line)
+                        if isinstance(rec.get("new"), str):
+                            times[rec["new"]] = datetime.fromisoformat(rec["t"]).timestamp()
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        continue
+        except OSError:
+            return {}
+        self._times = (sig, times)
+        return times
+
     def path(self, key: str) -> Path:
         return self.root / FILES[key][0]
 
@@ -285,6 +357,8 @@ class MemoryStore:
             raise Rejected(f"unknown file {key!r}")
         entries = self.entries(key)
         old = None
+        if action in ("add", "replace") and about_cyph(str(op.get("text") or "")):
+            raise Rejected("about what Cyph said or did")
         if action == "add":
             new = self.clean(op.get("text"), ENTRY_MAX[key] if key == "people" else MAX_ENTRY)
             n = _norm(new)
@@ -484,7 +558,8 @@ class MemoryStore:
                 used += cost
         return [ents[i] for i in sorted(chosen)], n - len(chosen)
 
-    def snapshot(self, today: date | None = None, query: str = "", budget: str = "small", index=None, mode: str | None = None) -> str:
+    def snapshot(self, today: date | None = None, query: str = "", budget: str = "small", index=None, mode: str | None = None,
+                 now: datetime | None = None) -> str:
         """The memory block of a system prompt. `budget` "small" suits the local model, "full" Gemini; with a `query`
         (what he just said) a file too big for its budget keeps what is relevant to it. With an `index` (memory_index.
         MemoryIndex) and budget "full": mode "on" sends what the index retrieves for the query, "shadow" (the default,
@@ -500,12 +575,18 @@ class MemoryStore:
                 got = index.retrieve(query, MI.RETRIEVAL_BUDGET)
                 if got is not None:
                     picks = {k: (got[k], len(self.entries(k)) - len(got[k])) for k in FILES}
+        now = now or datetime.now()
+        times, at = self.written_times(), now.timestamp()
+
+        def noted(e: str) -> str:                     # a recent entry says how old it is, so news is not read as history
+            t = times.get(e)
+            return f"{e} (noted {_ago(at - t)})" if t is not None and 0 <= at - t < RECENT_NOTE_DAYS * 86400 else e
         parts = []
         for key, (_f, heading, _cap) in FILES.items():
             ents, left = picks[key]
             if ents:
                 more = f"\n(+{left} more entries on file, not shown here)" if left else ""
-                parts.append(heading + ":\n" + "\n".join("- " + e for e in ents) + more)
+                parts.append(heading + ":\n" + "\n".join("- " + noted(e) for e in ents) + more)
         try:
             from .schedule import Schedule
             up = Schedule(self.root / "schedule.json").upcoming_text()
@@ -523,7 +604,7 @@ class MemoryStore:
                 if len(txt) > tail:
                     txt = "..." + txt[-tail:].split("\n", 1)[-1]
                 label = "Earlier today" if back == 0 else "Yesterday" if back == 1 else f"{d:%A %d %B}"
-                parts.append(label + ":\n" + txt)
+                parts.append(label + ":\n" + aged(txt, d, now))
         return "\n\n".join(parts)
 
     _NAME = re.compile(r"\b[A-Z][a-z]{2,}\b")
@@ -589,28 +670,31 @@ def render_transcript(turns: list[tuple[str, str]]) -> str:
 # ---------------------------------------------------------------------------------------------
 RULES = """You maintain the long-term memory of Cyph, a robot companion, about its user Haziq.
 You are given the current memory files and a new conversation. Output ONLY JSON:
-{"summary": "<one plain sentence about what happened or was discussed, or empty>",
+{"summary": "<one plain sentence about what is NEW: what Haziq did, told or felt that TODAY'S NOTES do not already say;
+ never what Cyph said or did; empty if nothing new>",
  "ops": [{"file": "user", "action": "add", "text": "<the entry>", "match": "<words from the entry to change or remove>"}]}
 "file" is exactly one of the three words user, memory or people, never several joined together. "action" is exactly
 one of add, replace or remove. Several edits are several objects in "ops"; no edits is an empty list.
 
 What to keep:
 - user: stable facts about Haziq: identity, school, projects, skills, hardware, preferences, habits, goals,
-  corrections ("I don't like X"), how he wants Cyph to behave. One standalone entry per fact, in the
-  third person ("Haziq ..."). Add "as of YYYY-MM" only to things that change (school year, project
-  status); never to stable facts like likes, identity or relationships.
+  corrections ("I don't like X"). One standalone entry per fact, in the third person ("Haziq ..."). Add "as of
+  YYYY-MM" only to things that change (school year, project status); never to stable facts like likes, identity or
+  relationships. Something that HAPPENED (a fight, a trip, a win) is an event: give it its date as "(YYYY-MM-DD)".
 - BE SPECIFIC. Keep the concrete details he gave: exact names (people, games, models, parts, places, projects),
   numbers, versions, dates, and the reason or detail behind a preference. "Haziq plays Valorant" is too thin if he
   also said which agents, his rank or who he plays with; "Haziq likes tech" is useless. An entry may use up to two
   sentences. Never pad with guesses, and never merge two different facts into one vague line.
-- memory: Cyph's own notes: standing decisions, things that worked or failed, running jokes, promises made.
+- memory: Cyph's own notes: standing rules for how Cyph should behave, things that worked or failed, running jokes.
+  How he wants Cyph to behave is written as a standing rule in the imperative, with no date and no story:
+  "Do not mention the time or date unless he asks.", never "Haziq asked Cyph to stop..." and never "Cyph promised...".
 - people: classmates, family, pets and others he mentions: their full name or nickname, who they are to him, how
   and where he knows them, specific things they did or are doing, and where things stand between them. When he tells you
   something real about a named person who is not in people.md yet (who they are, how he knows them, what they did
   or how he feels about them), add an entry for them now, even if the talk was about his mood.
 Rules:
-- Only record what Haziq himself said or clearly confirmed. Never record what Cyph said, jokes, role-play,
-  guesses, or camera events as facts.
+- Only record what Haziq himself said or clearly confirmed. Never record what Cyph said or did (no "Cyph reassured",
+  "Cyph apologized", "Cyph promised"), jokes, role-play, guesses, or camera events as facts.
 - A changed fact is a replace of the old entry, not a second add. Remove entries he says are wrong.
 - Skip small talk, one-off tasks, and temporary state. Prefer no edit to a doubtful edit.
 - Never store passwords, keys, tokens, card or ID numbers, or anything that looks like one.
@@ -702,7 +786,13 @@ class Curator:
         convo = render_transcript(turns)
         if not any(w == "user" for w, _ in turns) or len(convo) < 12:
             return {"applied": [], "rejected": [], "summary": ""}
+        dp = self.store.root / "daily" / f"{date.today():%Y-%m-%d}.md"
+        try:
+            notes = dp.read_text(encoding="utf-8").strip()[-3000:] if dp.exists() else ""
+        except OSError:
+            notes = ""
         out = parse_json(self._gen(f"{RULES}\n\nToday is {date.today():%Y-%m-%d}.\n\nCURRENT MEMORY\n{_files_block(self.store, convo)}\n\n"
+                                   f"TODAY'S NOTES (already written; do not repeat them in the summary)\n{notes or '(none yet)'}\n\n"
                                    f"NEW CONVERSATION\n{convo}\n"))
         res = self.store.apply(out.get("ops"), source)
         full = [(op, why) for op, why in res["rejected"] if why == "over the size cap"]
@@ -713,7 +803,7 @@ class Curator:
             res["applied"] += retry["applied"]
             res["rejected"] = [r for r in res["rejected"] if r not in full] + retry["rejected"]
         self.repair(res, source)
-        summary = str(out.get("summary") or "").strip()
+        summary = without_cyph(str(out.get("summary") or "").strip())
         if summary:
             self.store.append_daily(summary)
         res["summary"] = summary

@@ -49,7 +49,8 @@ SELF_NAME = re.compile(r"\b(I'?m|I am|it'?s|this is|call me|my name is|name'?s)\
 
 
 def strip_echo(text: str) -> str:
-    return SELF_NAME.sub(lambda m: m.group(1) + " Cyph", ECHO.sub("", text or ""))
+    from .clock import unstamp
+    return SELF_NAME.sub(lambda m: m.group(1) + " Cyph", unstamp(ECHO.sub("", text or "")))
 
 
 class MoodFilter:
