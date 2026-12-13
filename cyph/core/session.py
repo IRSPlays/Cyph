@@ -15,7 +15,7 @@ from datetime import date, timedelta
 
 from . import answers as ans
 from .mastery import topic_mastery
-from .study import SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
+from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
 DEVICES = {"phone": {"minutes": 8, "cards": 10, "questions": 1}, "desk": {"minutes": 15, "cards": 14, "questions": 2}}
@@ -277,9 +277,28 @@ class Engine:
         got = max([x[:10] for x in (a, b) if x] or [""])
         return (today() - date.fromisoformat(got)).days if got else 999
 
+    # ---- "test me" flags ---------------------------------------------------------------------------
+    def flag_topic(self, tid: str, reason: str) -> None:
+        """Ask for this topic in a coming mission. One unused flag per topic: a second one is dropped."""
+        if self.st.one("SELECT 1 FROM flags WHERE topic_id=? AND used=''", (tid,)):
+            return
+        self.st.run("INSERT INTO flags(id, topic_id, reason, created, used) VALUES(?,?,?,?,'')", (new_id("f"), tid, str(reason)[:200], now_iso()))
+
+    def flags(self) -> list[dict]:
+        """Unused flags, oldest first, with the topic's name."""
+        return self.st.q("SELECT f.id, f.topic_id, t.name, f.reason, f.created FROM flags f JOIN topics t ON t.id=f.topic_id "
+                         "WHERE f.used='' ORDER BY f.created, f.rowid")
+
     def _pick_topic(self, skip=(), subject_id=None):
         """The weakest topic, except that no subject goes quiet: one nobody has touched for 3 days (2 with a test within two weeks) gets
-        the next session, whatever else is weak. Otherwise one subject with lots of material would take every session."""
+        the next session, whatever else is weak. Otherwise one subject with lots of material would take every session.
+        A topic he flagged (a debrief said it was shaky) comes first of all, oldest flag first, when it has material."""
+        flagged = [f["topic_id"] for f in self.flags() if f["topic_id"] not in skip]
+        if flagged:
+            pool = {t["id"]: t for t in self.topics(subject_id) if t.get("code") != "unfiled" and self._has_material(t)}
+            hit = next((pool[f] for f in flagged if f in pool), None)
+            if hit:
+                return hit
         rows = [t for t in self.weakest(40, subject_id) if t["id"] not in skip and self._has_material(t)]
         if not rows:
             return None
@@ -635,6 +654,8 @@ class Engine:
                 "before": {t: self.strength(t) for t in tids}, "steps": p["steps"]}
         sid = new_id("z")
         self.st.run("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?,?,?)", (sid, day, p["kind"], device, json.dumps(steps), 0, "open", now_iso(), None, json.dumps(info)))
+        if info["topic"]:                                # the flag that asked for this topic has had its turn
+            self.st.run("UPDATE flags SET used=? WHERE topic_id=? AND used=''", (sid, info["topic"]))
         self.svc.changed("study")
         return self.view(sid)
 
@@ -1082,17 +1103,24 @@ class Engine:
         did = d["id"] if d else new_id("d")
         if not d:
             self.st.run("INSERT INTO debriefs VALUES(?,?,?,?,?,?)", (did, day, "[]", "{}", "open", now_iso()))
-        if not ask:                                      # finished: what he said becomes cards and strength
+        if not ask:                                      # finished: draft cards and "test me" flags. Self-report never writes marks.
+            flagged = []
             for t in topics:
                 subj = self._find_subject(t["subject"])
-                if not subj:
+                if not subj or t["state"] == "solid":
                     continue
-                self.st.add_attempt(subj["id"], t["topic"], "debrief", "Explained in a debrief", t["gap"], {"solid": 1, "shaky": 0.5, "missed": 0}[t["state"]], 1, t["gap"])
-            for c in (got.get("cards") or [])[:6]:
+                tid = self.st.topic(subj["id"], t["topic"])          # an unknown name lands on Unfiled, which flags nothing
+                row = self.st.one("SELECT name, code FROM topics WHERE id=?", (tid,))
+                if row and row["code"] != "unfiled":
+                    self.flag_topic(tid, f"debrief: {t['state']}" + (f" ({t['gap']})" if t["gap"] else ""))
+                    if row["name"] not in flagged:
+                        flagged.append(row["name"])
+            for c in (got.get("cards") or [])[:AI_CARD_CEILING]:
                 subj = self._find_subject(str(c.get("subject") or "")) if isinstance(c, dict) else None
                 if subj and str(c.get("front") or "").strip() and str(c.get("back") or "").strip():
-                    self.st.add_card(subj["id"], c["front"], c["back"], "approved", c.get("topic") or None)
+                    self.st.add_card(subj["id"], c["front"], c["back"], "draft", c.get("topic") or None, source_id="debrief")
                     result["cards"] += 1
+            result["receipt"] = {"drafts": result["cards"], "flagged": flagged, "marks_changed": 0}
         self.st.run("UPDATE debriefs SET turns=?, result=?, state=? WHERE id=?", (json.dumps(turns), json.dumps(result), "open" if ask else "done", did))
         self.svc.changed("study")
         return {"id": did, "turns": turns, "ask": ask, **result}

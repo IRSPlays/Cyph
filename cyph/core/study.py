@@ -168,6 +168,7 @@ CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, day TEXT, kind TEXT, de
 CREATE TABLE IF NOT EXISTS lessons(topic_id TEXT PRIMARY KEY, body TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY, subject_id TEXT, topic_id TEXT, kind TEXT, text TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS debriefs(id TEXT PRIMARY KEY, day TEXT, turns TEXT, result TEXT, state TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS flags(id TEXT PRIMARY KEY, topic_id TEXT, reason TEXT, created TEXT, used TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS homework(id TEXT PRIMARY KEY, subject_id TEXT, topic_id TEXT, title TEXT, due TEXT, plan_event_id TEXT,
   done INTEGER DEFAULT 0, created TEXT);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
@@ -632,7 +633,7 @@ class StudyStore:
         rows = self.q(sql + (" AND c.subject_id=?" if subject_id else "") + " ORDER BY c.created, c.rowid", (subject_id,) if subject_id else ())
         for r in rows:
             title, kind = r.pop("src_title"), r.pop("src_kind")
-            r["source_title"] = title or ("Debrief" if kind == "debrief" else "Cyph")
+            r["source_title"] = title or ("Debrief" if kind == "debrief" or r.get("source_id") == "debrief" else "Cyph")
         return rows
 
     def triage(self, cid: str, action: str, patch: dict | None = None) -> dict | None:

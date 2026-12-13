@@ -367,7 +367,8 @@ class TestDebrief(Base):
         # self-report never moves mastery: the debrief is recorded, but both topics stay "new"
         self.assertEqual(self.eng.strength(self.store.topic(phys, "Moments"))["label"], "new")
         self.assertEqual(self.eng.strength(self.store.topic(self.chem, "Titration"))["label"], "new")
-        self.assertEqual(self.store.stats()["approved"], 1)
+        self.assertEqual((self.store.stats()["approved"], self.store.stats()["drafts"]), (0, 1))     # debrief cards are drafts
+        self.assertEqual(r["receipt"], {"drafts": 1, "flagged": ["Moments"], "marks_changed": 0})   # missed -> flag; solid and Alchemy -> nothing
 
     def test_empty_debrief_is_refused(self):
         with self.assertRaises(StudyError):
