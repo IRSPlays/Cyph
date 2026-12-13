@@ -23,6 +23,7 @@ PAGE_W, PAGE_H = 1000, 1414     # the shared page size (app/src/lib/ink.ts); the
 GAP_REASON = "gap in your notes"
 AUTO_BATCH = 4                  # automatic checks started by one look at the page list
 STUCK = timedelta(minutes=15)   # a check "queued" or "reading" this long ago died with its process; it may be queued again
+IDLE = 120                      # seconds a page must sit unwritten before an automatic check reads it (asking ignores this)
 CLASS_TITLE = re.compile(r"\b(school|cca|ncdcc)\b", re.I)
 
 READ_SYSTEM = ("You read a secondary school student's handwriting from a picture of his notebook page, line by line, exactly as "
@@ -128,6 +129,16 @@ class NotesCheck:
         except (TypeError, ValueError):
             return True
 
+    @staticmethod
+    def _idle(updated: str, now: datetime) -> bool:
+        try:
+            at = datetime.fromisoformat(updated)
+        except (TypeError, ValueError):
+            return True
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=TZ)
+        return (now - at).total_seconds() >= IDLE
+
     def _job(self, page_id: str):
         try:
             self.run(page_id)
@@ -136,7 +147,8 @@ class NotesCheck:
 
     def pages(self, days: int = 7, queue: bool = True) -> dict:
         """The pages he changed in the last `days` days, newest first, with their checks. Outside class, pages changed today
-        or yesterday that were never checked, or checked and changed since, are queued (at most AUTO_BATCH per call)."""
+        or yesterday that were never checked, checked and changed since, or stuck queued/reading, and that he has not written
+        for IDLE seconds, are queued (at most AUTO_BATCH per call)."""
         store = self.store
         today = datetime.now(TZ).date()
         quiet = self.in_class()
@@ -147,13 +159,18 @@ class NotesCheck:
         if queue and not quiet:
             recent = (today - timedelta(days=1)).isoformat()
             started = 0
+            now = datetime.now(TZ)
             for r in rows:
                 v = views[r["id"]]
                 if started >= AUTO_BATCH:
                     break
-                if r["updated"] < recent:
+                if r["updated"] < recent or not self._idle(r["updated"], now):
                     continue
-                if v["state"] == "unchecked" or (v["changed"] and v["state"] in ("done", "empty")):
+                stuck = False
+                if v["state"] in ("queued", "reading"):
+                    c = store.one("SELECT updated FROM page_checks WHERE page_id=?", (r["id"],))
+                    stuck = self._stuck(c["updated"] if c else "")
+                if v["state"] == "unchecked" or stuck or (v["changed"] and v["state"] in ("done", "empty")):
                     views[r["id"]] = self.queue(r["id"])
                     started += 1
         out = []

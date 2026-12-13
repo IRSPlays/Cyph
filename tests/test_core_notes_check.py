@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from unittest.mock import patch
 
 from cyph.clock import TZ
@@ -303,13 +303,21 @@ class TestRun(CheckBase):
             self.svc.checks.confirm(pid, n=99, text="x")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestQueue(CheckBase):
     """When checks run: quiet in class, a queue on the pool, the page list, stale results."""
     _ionic, _page = TestRun._ionic, TestRun._page
+
+    def _age(self, pid, seconds=180):
+        """He stopped writing this page `seconds` ago."""
+        at = (datetime.now(TZ) - timedelta(seconds=seconds)).isoformat(timespec="seconds")
+        self.store.run("UPDATE pages SET updated=? WHERE id=?", (at, pid))
+
+    def _backdate_check(self, pid, minutes):
+        at = (datetime.now(TZ) - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+        self.store.run("UPDATE page_checks SET updated=? WHERE page_id=?", (at, pid))
+
+    def _event(self, **kw):
+        self.planner.create({"title": "Other", "date": today().isoformat(), "time": "08:00", "duration_min": 420, **kw})
     def setUp(self):
         super().setUp()
         self.planner.create({"title": "School", "date": today().isoformat(), "kind": "class", "time": "08:00", "duration_min": 420})
@@ -328,7 +336,7 @@ class TestQueue(CheckBase):
         self.assertEqual(self.ai.read_prompts, [])
 
     def test_after_school_new_pages_are_checked(self):
-        self._page()
+        self._age(self._page())
         with patch.object(NotesCheck, "in_class", return_value=False):
             got = self.svc.checks.pages()
         self.assertEqual(got["pages"][0]["check"]["state"], "done")
@@ -348,6 +356,7 @@ class TestQueue(CheckBase):
         with patch.object(self.svc.checks, "_read", side_effect=slow):
             v = self.svc.checks.queue(pid)
         self.assertTrue(v["changed"])
+        self._age(pid)
         with patch.object(NotesCheck, "in_class", return_value=False):
             self.svc.checks.pages()
         self.assertFalse(self.svc.checks.view(pid)["changed"])
@@ -373,6 +382,7 @@ class TestQueue(CheckBase):
         for i in range(AUTO_BATCH + 2):
             nb = self.store.add_notebook(self.chem, f"N{i}")
             self.store.save_page(nb["pages"][0]["id"], INK)
+            self._age(nb["pages"][0]["id"])
         with patch.object(NotesCheck, "in_class", return_value=False):
             got = self.svc.checks.pages()
         self.assertEqual(sum(1 for p in got["pages"] if p["check"]), AUTO_BATCH)
@@ -382,3 +392,70 @@ class TestQueue(CheckBase):
         self.store.run("UPDATE pages SET updated=? WHERE id=?", ("2020-01-01T00:00:00+08:00", pid))
         with patch.object(NotesCheck, "in_class", return_value=False):
             self.assertEqual(self.svc.checks.pages()["pages"], [])
+
+    # -- review fixes
+    def test_in_class_ignores_finished_untimed_and_lookalike_events(self):
+        at = datetime.combine(today(), time(10, 0), tzinfo=TZ)
+        checks = self.svc.checks
+        for status in ("done", "skipped"):          # the fixture's School block is the only event, so edit it
+            ev = self.planner.range(today(), 1)[0]
+            self.planner.update(ev["id"], {"status": status})
+            self.assertFalse(checks.in_class(at), status)
+            self.planner.update(ev["id"], {"status": "planned"})
+        self.assertTrue(checks.in_class(at))
+        self.planner.remove([self.planner.range(today(), 1)[0]["id"]])
+        self._event(title="School assembly", kind="class", time=None)
+        self.assertFalse(checks.in_class(at))
+        self._event(title="Scholarship talk", kind="event")
+        self.assertFalse(checks.in_class(at))
+        self._event(title="CCA", kind="event")
+        self.assertTrue(checks.in_class(at))
+
+    def test_a_cancelled_school_event_is_not_class(self):
+        from cyph.core import planner as pl
+        at = datetime.combine(today(), time(10, 0), tzinfo=TZ)
+        occ = [dict(self.planner.range(today(), 1)[0], status="cancelled")]
+        with patch.object(pl.Planner, "range", return_value=occ):
+            self.assertFalse(self.svc.checks.in_class(at))
+
+    def test_no_planner_is_not_class(self):
+        self.svc.planner = None
+        self.assertFalse(self.svc.checks.in_class())
+
+    def test_a_stuck_queued_row_is_rerun_by_queue_and_by_pages(self):
+        pid = self._page()
+        h = self.store.page(pid)["hash"]
+        self.svc.checks._save(pid, "queued", "", h)
+        self._backdate_check(pid, 30)
+        self.assertEqual(self.svc.checks.queue(pid)["state"], "done")
+        self.svc.checks._save(pid, "reading", "", h)
+        self._backdate_check(pid, 30)
+        self._age(pid)
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            got = self.svc.checks.pages()
+        self.assertEqual(got["pages"][0]["check"]["state"], "done")
+
+    def test_a_fresh_queued_row_is_left_alone(self):
+        pid = self._page()
+        self.svc.checks._save(pid, "queued", "", self.store.page(pid)["hash"])
+        self._age(pid)
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            got = self.svc.checks.pages()
+        self.assertEqual(got["pages"][0]["check"]["state"], "queued")
+        self.assertEqual(self.ai.read_prompts, [])
+
+    def test_a_page_he_just_wrote_is_not_auto_checked_but_asking_checks_it(self):
+        pid = self._page()                              # saved just now
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            self.assertIsNone(self.svc.checks.pages()["pages"][0]["check"])
+            self.assertEqual(self.ai.read_prompts, [])
+            self.assertEqual(self.svc.checks.queue(pid)["state"], "done")
+        pid2 = self._page()
+        self._age(pid2, 180)
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            row = next(r for r in self.svc.checks.pages()["pages"] if r["page_id"] == pid2)
+        self.assertEqual(row["check"]["state"], "done")
+
+
+if __name__ == "__main__":
+    unittest.main()
