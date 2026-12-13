@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS notebooks(id TEXT PRIMARY KEY, subject_id TEXT, title
 CREATE TABLE IF NOT EXISTS pages(id TEXT PRIMARY KEY, notebook_id TEXT, idx INTEGER, background TEXT, strokes TEXT,
   updated TEXT);
 CREATE TABLE IF NOT EXISTS page_checks(page_id TEXT PRIMARY KEY, state TEXT, topic_id TEXT, hash TEXT, result TEXT, error TEXT,
-  created TEXT, updated TEXT);
+  created TEXT, updated TEXT, fed TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS topic_points(topic_id TEXT PRIMARY KEY, key TEXT, points TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY, subject_id TEXT, title TEXT, created TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS board_items(id TEXT PRIMARY KEY, board_id TEXT, kind TEXT, x REAL, y REAL, w REAL, h REAL,
@@ -242,7 +242,8 @@ class StudyStore:
                                      ("cards", "difficulty", "REAL"), ("cards", "last_review", "TEXT"), ("reviews", "rating", "INTEGER"),
                                      ("topics", "code", "TEXT DEFAULT ''"), ("topics", "level", "TEXT DEFAULT 'upper'"),
                                      ("sources", "topic_id", "TEXT DEFAULT ''"), ("sources", "reviewed", "INTEGER DEFAULT 0"),
-                                     ("pages", "kind", "TEXT DEFAULT 'notes'"), ("pages", "topic_id", "TEXT DEFAULT ''")):
+                                     ("pages", "kind", "TEXT DEFAULT 'notes'"), ("pages", "topic_id", "TEXT DEFAULT ''"),
+                                     ("page_checks", "fed", "TEXT DEFAULT '[]'")):
                 if not any(r[1] == col for r in self.db.execute(f"PRAGMA table_info({table})")):
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                     if (table, col) == ("sources", "reviewed"):     # imports from before the inbox queue were already seen

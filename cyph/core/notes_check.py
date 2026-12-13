@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import io
 import json
+import logging
+
+log = logging.getLogger("cyph.study")
 
 UNSURE = 0.6            # a line read with less confidence than this gets the "?" and is never counted either way
 MIN_POINTS = 3
@@ -79,7 +82,9 @@ class NotesCheck:
         store = self.store
         page = store.page(page_id)                      # an unknown page is a 404, not a failed check
         h = page["hash"]                                # what this check read; view compares it with the page as it is now
-        topic_id = page["topic_id"]
+        prev = store.one("SELECT topic_id, result FROM page_checks WHERE page_id=?", (page_id,))
+        # the page's own topic wins; else the topic of this page's last done check (result is only ever written by a done check)
+        topic_id = page["topic_id"] or (prev["topic_id"] if prev and prev["result"] else "") or ""
         if not page["strokes"]:
             self._save(page_id, "empty", topic_id, h)
             return self.view(page_id)
@@ -97,6 +102,8 @@ class NotesCheck:
             result = {"lines": lines, "points": points}
             self._feed(page_id, subject["id"], topic_id, points, self._marks(lines, points)["missing"])
         except Exception as e:                          # noqa: BLE001 - a check always ends in a state, never a dead worker
+            if not isinstance(e, StudyError):
+                log.exception("notes check of page %s crashed", page_id)
             msg = str(e) if isinstance(e, StudyError) else "I couldn't read that page just now."
             self._save(page_id, "failed", topic_id, h, error=msg)
             return self.view(page_id)
@@ -211,23 +218,31 @@ class NotesCheck:
         """Gaps become draft cards (one per point, never twice for this page) and one "test me" flag for the topic."""
         store, src = self.store, "check:" + page_id
         name = store.one("SELECT name FROM topics WHERE id=?", (topic_id,))["name"]
+        row = store.one("SELECT fed FROM page_checks WHERE page_id=?", (page_id,))
+        try:
+            fed = json.loads((row or {}).get("fed") or "[]")
+        except ValueError:
+            fed = []
         byi = {p["i"]: p for p in points}
         for m in missing:
             p = byi[m["i"]]
-            front, back = p["front"] or p["point"], p["back"] or p["point"]
-            if store.one("SELECT 1 FROM cards WHERE source_id=? AND front=?", (src, front.strip()[:1500])):
+            key = p["point"].strip().casefold()
+            if key in fed:                              # made once for this page: deleted or edited by him, it stays his call
                 continue
-            store.add_card(subject_id, front, back, "draft", name, None, source_id=src)
+            store.add_card(subject_id, p["front"] or p["point"], p["back"] or p["point"], "draft", name, None, source_id=src)
+            fed.append(key)
+            store.run("UPDATE page_checks SET fed=? WHERE page_id=?", (json.dumps(fed), page_id))
         if missing:
             self.svc.engine.flag_topic(topic_id, GAP_REASON)
 
     def _save(self, page_id: str, state: str, topic_id: str, h: str, result: dict | None = None, error: str = ""):
         from .study import now_iso
         ts = now_iso()
-        old = self.store.one("SELECT created FROM page_checks WHERE page_id=?", (page_id,))
-        self.store.run("INSERT OR REPLACE INTO page_checks(page_id, state, topic_id, hash, result, error, created, updated) "
-                       "VALUES(?,?,?,?,?,?,?,?)", (page_id, state, topic_id or "", h, json.dumps(result) if result else None,
-                                                   error, old["created"] if old else ts, ts))
+        # fed and created survive every run; the last done result stays until the next done check replaces it
+        self.store.run("INSERT INTO page_checks(page_id, state, topic_id, hash, result, error, created, updated) VALUES(?,?,?,?,?,?,?,?) "
+                       "ON CONFLICT(page_id) DO UPDATE SET state=excluded.state, topic_id=excluded.topic_id, hash=excluded.hash, "
+                       "result=COALESCE(excluded.result, page_checks.result), error=excluded.error, updated=excluded.updated",
+                       (page_id, state, topic_id or "", h, json.dumps(result) if result else None, error, ts, ts))
 
     def view(self, page_id: str) -> dict:
         """The check of a page as the clients draw it. State "unchecked" when the page has never been checked."""

@@ -262,6 +262,38 @@ class TestRun(CheckBase):
         self.assertEqual((v["state"], v["topic_id"]), ("done", tid))
         self.assertFalse(any('"topic"' in p and '"lines"' not in p for p in self.ai.read_prompts))   # no topic pick needed
 
+    def test_a_gap_draft_he_deleted_is_not_made_again(self):
+        pid = self._page(); self.svc.checks.run(pid)
+        for c in self.store.drafts():
+            self.store.remove_card(c["id"])
+        v = self.svc.checks.run(pid)
+        self.assertEqual((v["cards"], self.store.stats()["drafts"]), (0, 0))
+
+    def test_a_gap_draft_he_edited_is_not_made_again(self):
+        pid = self._page(); self.svc.checks.run(pid)
+        for c in self.store.drafts():
+            self.store.edit_card(c["id"], {"front": c["front"] + " (in my words)"})
+        v = self.svc.checks.run(pid)
+        self.assertEqual((v["cards"], self.store.stats()["drafts"]), (2, 2))
+
+    def test_a_recheck_reuses_the_topic_of_the_last_done_check(self):
+        pid = self._page()
+        self.svc.checks.run(pid); self.svc.checks.run(pid)
+        picks = [p for p in self.ai.read_prompts if '"lines"' not in p]
+        self.assertEqual(len(picks), 1)
+
+    def test_old_databases_get_the_fed_column(self):
+        cols = [r[1] for r in self.store.db.execute("PRAGMA table_info(page_checks)")]
+        self.assertIn("fed", cols)
+
+    def test_a_crash_inside_a_check_is_logged_and_failed(self):
+        def boom(*a, **k):
+            raise RuntimeError("kaboom")
+        self.ai.generate = boom
+        with self.assertLogs("cyph.study", level="ERROR"):
+            v = self.svc.checks.run(self._page())
+        self.assertEqual(v["state"], "failed")
+
     def test_confirm_needs_a_line_that_exists(self):
         pid = self._page(); self.svc.checks.run(pid)
         with self.assertRaises(StudyError):
