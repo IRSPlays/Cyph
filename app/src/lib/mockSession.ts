@@ -207,7 +207,7 @@ export function createMockSession(c: Ctx) {
     }
     if (route === "/study/session" && method === "POST") {
       const device = b.device === "phone" ? "phone" : "desk";
-      const p = plan(device, b.kind === "more" ? "" : String(b.kind ?? ""), b.topic as string | undefined);
+      const p = plan(device, b.kind === "more" ? "" : String(b.kind ?? ""), b.topic as string | undefined, Number(b.minutes) || undefined);
       if (p.kind === "empty" || p.kind === "idle") return fail(409, p.headline);
       sessions.filter((s) => s.state === "open").forEach((s) => (s.state = "ended"));
       const steps: Sess["steps"] = p.cards.map((k) => ({ type: "card", card: k.id }));

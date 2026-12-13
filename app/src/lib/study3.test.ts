@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fmtInterval, mergeAlarms, missionCopy, phoneNowAndLater, swipe } from "./study3";
+import { budgetLine, fmtInterval, mergeAlarms, missionCopy, phoneNowAndLater, swipe } from "./study3";
 import type { MissionStep, Nudge, StudyNow } from "./types";
 import type { Alarm } from "./native";
 
@@ -84,5 +84,13 @@ describe("nudges reach the phone", () => {
     expect(sent.map((a) => a.title)).toEqual(["Mission ready", "Chem tuition"]);
     expect(sent[0].kind).toBe("nudge");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("budgetLine", () => {
+  it("says the card budget with the whole backlog, and leaves overdue out when there is none", () => {
+    const b = { new_today: 8, new_limit: 20, new_left: 12, due: 34, overdue: 6, review_minutes: 9 };
+    expect(budgetLine(b)).toBe("New cards today: 8 / 20 · reviews ~9 min · 34 waiting, 6 overdue");
+    expect(budgetLine({ ...b, overdue: 0 })).toBe("New cards today: 8 / 20 · reviews ~9 min · 34 waiting");
   });
 });

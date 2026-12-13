@@ -1,6 +1,6 @@
 /** Pure helpers for the v3 study UI, shared by PC, phone and iPad. No React, no window. */
 import type { Alarm } from "./native";
-import type { MissionStep, Nudge, StudyNow } from "./types";
+import type { Budget, MissionStep, Nudge, StudyNow } from "./types";
 
 const WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const count = (n: number) => (n <= 10 ? WORDS[n] : String(n));
@@ -46,3 +46,7 @@ export function mergeAlarms(plan: Alarm[], study: Nudge[]): Alarm[] {
   const seen = new Set<string>();
   return all.filter((a) => Number.isFinite(a.at) && !seen.has(a.key) && seen.add(a.key)).sort((a, b) => a.at - b.at).slice(0, 40);
 }
+
+/** The card budget under Today on the PC and iPad: today's new cards against the cap, review time, and the whole backlog. */
+export const budgetLine = (b: Budget): string =>
+  `New cards today: ${b.new_today} / ${b.new_limit} · reviews ~${b.review_minutes} min · ${b.due} waiting${b.overdue ? `, ${b.overdue} overdue` : ""}`;

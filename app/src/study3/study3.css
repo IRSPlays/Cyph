@@ -169,3 +169,8 @@
 .s3-urow { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
 .s3-go:disabled, .s3-btn:disabled { opacity: .45; cursor: default; }
 .s3-vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+/* iPad Today: the page header already says the mission, the next-up card runs full width, goal and streak go last */
+.ip-s3today .s3-hd{display:none}
+.ip-s3today .s3-mission{display:flex;flex-direction:column;gap:12px}
+.ip-s3today .s3-top{display:contents}
+.ip-s3today .s3-prog{order:9}

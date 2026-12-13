@@ -1,6 +1,6 @@
 /* Cyph himself, sliding over from the right (or docked beside the page when pinned). The real chat: the same transcript,
    the same socket and the same brain as the PC and the phone. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CyphEngine } from "../face/engine";
 import { MOODS } from "../face/engine";
 import { api } from "../lib/api";
@@ -21,7 +21,14 @@ import { closeCyph, errText, Icon, Rich, useOver } from "./kit";
 const QUICK = ["Plan tomorrow with me", "How's my week looking?", "What do you notice about me lately?", "Quiz me on physics"];
 const MOOD_KEYS = ["happy", "excited", "think", "sleepy", "confused", "sad", "angry", "love"];
 
-export function Over({ pinned }: { pinned: boolean }) {
+/** What the Study page has Cyph say: one line and 2 or 3 replies, shown under the chat while Study is open. */
+export interface StudyLine { text: string; mood: string; replies: { label: string; onPick: () => void }[] }
+let studyLine: StudyLine | null = null;
+const studySubs = new Set<() => void>();
+export function setOverStudy(l: StudyLine | null) { studyLine = l; studySubs.forEach((f) => f()); }
+export const useOverStudy = () => useSyncExternalStore((f) => { studySubs.add(f); return () => void studySubs.delete(f); }, () => studyLine);
+
+export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyLine | null; onPin?: (on: boolean) => void }) {
   const ov = useOver();
   const open = pinned || ov.open;
   const chat = useChatState();
@@ -40,7 +47,8 @@ export function Over({ pinned }: { pinned: boolean }) {
   const live = useLive();
 
   useEffect(() => { if (ov.draft) { setText(ov.draft); setTimeout(() => box.current?.focus(), 350); } }, [ov.draft]);
-  useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" }); }, [msgs, open, chat.busy]);
+  useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" }); }, [msgs, open, chat.busy, study?.text]);
+  useEffect(() => { if (study?.mood) engine?.setMood(study.mood, 8); }, [engine, study?.mood, study?.text]);
   useEffect(() => {
     if (!engine) return;
     engine.onMood = (m) => setMood(m);
@@ -87,6 +95,7 @@ export function Over({ pinned }: { pinned: boolean }) {
         <span className="ip-sp" />
         <button className="ip-round" aria-label={napping ? "wake him" : "quiet for an hour"} title={napping ? "Wake him" : "Quiet for an hour"}
           onClick={() => { toggleNap(napping); toast(napping ? "He's awake." : "Quiet for an hour. He'll nap."); }}>{napping ? "☀" : "☾"}</button>
+        {onPin && <button className={"ip-round" + (pinned ? " on" : "")} aria-label={pinned ? "unpin Cyph from the page" : "pin Cyph beside the page"} title={pinned ? "Unpin" : "Pin beside the page"} onClick={() => onPin(!pinned)}><Icon k="pin" size={16} /></button>}
         {!pinned && <button className="ip-round" aria-label="close" onClick={closeCyph}><Icon k="x" size={16} /></button>}
       </div>
 
@@ -153,9 +162,15 @@ export function Over({ pinned }: { pinned: boolean }) {
           return <div key={m.id} style={{ display: "contents" }}>{sep}{row}</div>;
         })}
         {thinking && <div className="ip-msg c ip-think"><i /><i /><i /></div>}
+        {study?.text && (
+          <div className="ip-ostudy" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, maxWidth: "100%" }}>
+            <div className="ip-msg c"><Rich text={study.text} inline /></div>
+            {study.replies.length > 0 && <div className="ip-row2" style={{ gap: 6 }}>{study.replies.map((r) => <button key={r.label} className="ip-chip sm" onClick={r.onPick}>{r.label}</button>)}</div>}
+          </div>
+        )}
       </div>
 
-      {!text && !pics.length && msgs.length < 60 && (
+      {!text && !pics.length && msgs.length < 60 && !study?.text && (
         <div className="ip-row2" style={{ marginTop: 10, gap: 6 }}>
           {QUICK.slice(0, 3).map((q) => <button key={q} className="ip-chip sm" onClick={() => send(q)}>{q}</button>)}
         </div>

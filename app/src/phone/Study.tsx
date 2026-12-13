@@ -63,8 +63,9 @@ export function Study() {
 
   const start = async (kind = "", topic?: string) => {
     try {
-      setSess(d?.state === "open" && d.session && !kind && !topic ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, topic, minutes));
+      setSess(d?.state === "open" && d.session && !kind && !topic ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, topic, kind ? undefined : minutes));
       setPlace("questions");
+      invalidate("study");
     } catch (e) { say(errText(e)); }
   };
   // START: cards that fit the phone open the card screen; anything else is a session in Questions

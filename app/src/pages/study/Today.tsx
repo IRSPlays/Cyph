@@ -1,3 +1,4 @@
+import { budgetLine } from "../../lib/study3";
 import type { StudyNow } from "../../lib/types";
 import { MissionPath } from "../../study3/MissionPath";
 
@@ -5,7 +6,6 @@ const DATE = new Intl.DateTimeFormat("en-SG", { weekday: "long", day: "numeric",
 
 /** Today: the strip (streak, next test, iPad), tonight's mission, and the card budget with the whole backlog shown. */
 export function Today({ now, ipad, onStart, onResize }: { now: StudyNow; ipad: boolean; onStart: (minutes?: number) => void; onResize: (minutes: number) => void }) {
-  const b = now.budget;
   return (
     <>
       <div className="pc-strip">
@@ -15,7 +15,7 @@ export function Today({ now, ipad, onStart, onResize }: { now: StudyNow; ipad: b
         <span>iPad <em className={ipad ? "ne" : ""}>{ipad ? "connected" : "not seen lately"}</em></span>
       </div>
       <MissionPath now={now} device="desk" onStart={onStart} onResize={onResize} />
-      <p className="pc-budget">New cards today: {b.new_today} / {b.new_limit} · reviews ~{b.review_minutes} min · {b.due} waiting{b.overdue ? `, ${b.overdue} overdue` : ""}</p>
+      <p className="pc-budget">{budgetLine(now.budget)}</p>
     </>
   );
 }

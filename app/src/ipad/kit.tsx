@@ -1,6 +1,6 @@
 /* The small parts every iPad page is built from. Only data and logic come from ../lib (the same server, stores and API as
    the PC and the phone); every piece of UI here is the iPad's own. */
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import "katex/dist/katex.min.css";
 import { renderRich } from "../lib/rich";
 import type { Strength } from "../lib/types";
@@ -126,6 +126,8 @@ export const b64 = (f: Blob) => new Promise<string>((ok, no) => {
 export interface IPadPrefs {
   /** keep Cyph docked beside the page in landscape instead of sliding over it */
   pin: boolean;
+  /** Study keeps Cyph pinned beside the page unless he unpins him there */
+  studyPin: boolean;
   /** the Apple Pencil touching any page opens the notebook */
   pencilStudy: boolean;
   /** almost no animation */
@@ -134,7 +136,7 @@ export interface IPadPrefs {
   palm: boolean;
 }
 const KEY = "cyph.ipad";
-const DEF: IPadPrefs = { pin: false, pencilStudy: true, calm: false, palm: true };
+const DEF: IPadPrefs = { pin: false, studyPin: true, pencilStudy: true, calm: false, palm: true };
 let prefs: IPadPrefs = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEF; } })();
 const subs = new Set<() => void>();
 export const useIPadPrefs = () => useSyncExternalStore((l) => (subs.add(l), () => void subs.delete(l)), () => prefs);
@@ -150,3 +152,16 @@ const osubs = new Set<() => void>();
 export const useOver = () => useSyncExternalStore((l) => (osubs.add(l), () => void osubs.delete(l)), () => over);
 export const openCyph = (draft = "") => { over = { open: true, draft }; osubs.forEach((s) => s()); };
 export const closeCyph = () => { over = { open: false, draft: "" }; osubs.forEach((s) => s()); };
+
+/** Portrait: taller than wide. The side bar becomes a tab bar and Cyph cannot be pinned. */
+export function usePortrait() {
+  const q = () => innerHeight > innerWidth * 1.05;
+  const [p, setP] = useState(q);
+  useEffect(() => {
+    const f = () => setP(q());
+    addEventListener("resize", f);
+    addEventListener("orientationchange", f);
+    return () => { removeEventListener("resize", f); removeEventListener("orientationchange", f); };
+  }, []);
+  return p;
+}

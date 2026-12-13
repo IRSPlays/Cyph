@@ -14,8 +14,8 @@ import { toast, useToast } from "../lib/toast";
 import type { ApiError } from "../lib/types";
 import { useVoice } from "../lib/voiceStore";
 import { CyphCanvas } from "../ui/CyphCanvas";
-import { Icon, openCyph, setIPadPrefs, transition, useIPadPrefs, useOver } from "./kit";
-import { Over } from "./Over";
+import { Icon, openCyph, setIPadPrefs, transition, useIPadPrefs, useOver, usePortrait } from "./kit";
+import { Over, useOverStudy } from "./Over";
 import { Home } from "./Home";
 import "./ipad.css";
 
@@ -27,17 +27,6 @@ const Settings = lazy(() => import("./Settings").then((m) => ({ default: m.Setti
 
 const NAV: [PageKey, string, string][] = [["home", "Home", "home"], ["calendar", "Plan", "calendar"], ["study", "Study", "study"], ["memory", "Memory", "memory"], ["arm", "Arm", "arm"], ["settings", "Settings", "settings"]];
 
-function usePortrait() {
-  const q = () => innerHeight > innerWidth * 1.05;
-  const [p, setP] = useState(q);
-  useEffect(() => {
-    const f = () => setP(q());
-    addEventListener("resize", f);
-    addEventListener("orientationchange", f);
-    return () => { removeEventListener("resize", f); removeEventListener("orientationchange", f); };
-  }, []);
-  return p;
-}
 
 export function IPadApp() {
   const route = useRoute();
@@ -46,7 +35,9 @@ export function IPadApp() {
   const port = usePortrait();
   const prefs = useIPadPrefs();
   const ov = useOver();
-  const pinned = prefs.pin && !port;
+  const pinned = (page === "study" ? prefs.studyPin : prefs.pin) && !port;
+  const studyLine = useOverStudy();
+  const overProps = page === "study" ? { study: studyLine, onPin: (on: boolean) => setIPadPrefs({ studyPin: on }) } : {};
   const sync = useSync();
   const brain = useBrain();
   const arm = useArm();
@@ -118,10 +109,10 @@ export function IPadApp() {
             <P />
           </Suspense>
         </div>
-        {pinned && <Over pinned />}
+        {pinned && <Over pinned {...overProps} />}
       </main>
       {port && <nav className="ip-tabs">{navBtns()}</nav>}
-      {!pinned && <Over pinned={false} />}
+      {!pinned && <Over pinned={false} {...overProps} />}
       {!pinned && !ov.open && <div className="ip-handle" role="button" aria-label="Pull Cyph in" onClick={() => openCyph()} />}
       {!pinned && !ov.open && page !== "study" && (
         <button className="ip-fab" aria-label="Open Cyph" onClick={() => openCyph()}>
