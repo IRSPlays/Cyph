@@ -1,18 +1,26 @@
-/* Study on the phone. The tab is a hub: today's session (the same one as the PC and iPad, marked "phone"), cards due,
-   weak topics, tests coming, and every tool. Cards are a phone-native deck you flip with your thumb. The deep tools
+/* Study on the phone. The tab opens the same four places as the PC (Today, Notes, Questions, Weak), with Cyph speaking
+   first; the old hub's tools sit behind "More tools". Cards are a phone-native deck you flip with your thumb. The deep tools
    (session runner, debrief, inbox, library, notes, tutor, practice, ask, notebook, board) are the iPad's study
    components, stacked into one column; they share its server calls and behave the same. */
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { studyDue, studyNow, studyToday } from "../lib/resources";
-import { useResource } from "../lib/store";
-import type { SessionView, StudyCard } from "../lib/types";
+import { studyDrafts, studyDue, studyNow, studyToday } from "../lib/resources";
+import { invalidate, useResource } from "../lib/store";
+import { missionCopy, phoneNowAndLater } from "../lib/study3";
+import type { SessionView, StudyCard, StudyToday } from "../lib/types";
+import { CyphSays, type Reply } from "../study3/CyphSays";
+import { InboxCard } from "../study3/InboxCard";
+import { MissionPath } from "../study3/MissionPath";
+import { Triage } from "../study3/Triage";
+import { Unfiled } from "../study3/Unfiled";
+import { WeakSpots } from "../study3/WeakSpots";
 import { Board, Notebooks } from "../ipad/study/Ink";
 import { AskCyph } from "../ipad/study/Lesson";
 import { Cards as IpCards, Inbox, Library, Notes, Practice, Tutor } from "../ipad/study/Parts";
 import { Debrief, DEVICE, NowPane, Runner, setStudyDevice } from "../ipad/study/Session";
 import { Bar, errText, Failed, Head, I, push, Rich, say, Sheet } from "./kit";
 import "../ipad/ipad.css";
+import "./study3.css";
 import "katex/dist/katex.min.css";
 
 setStudyDevice("phone");
@@ -31,76 +39,138 @@ const SWATCH = ["#5dff7a", "#d9984a", "#5b9fb8", "#f08a73", "#b79df0", "#2f9d8f"
 let openSession: SessionView | null = null;
 let pendingTopic: string | undefined;
 
+type Place = "today" | "notes" | "questions" | "weak";
+const PLACES: [Place, string][] = [["today", "Today"], ["notes", "Notes"], ["questions", "Questions"], ["weak", "Weak"]];
+const DOWN = "I can't reach Cyph's server right now. Check that it's switched on, then try again.";
+let lastPlace: Place = "today";
+
+/** The Study tab: the same four places as the PC (Today, Notes, Questions, Weak) as a pill strip, Cyph speaking first at
+ *  the top, and everything the old hub had behind "More tools". */
 export function Study() {
+  const [place, setPlaceRaw] = useState<Place>(lastPlace);
+  const setPlace = (p: Place) => { lastPlace = p; setPlaceRaw(p); };
+  const [minutes, setMinutes] = useState<number | undefined>(undefined);
+  const now = useResource(studyNow(DEVICE, minutes));
   const today = useResource(studyToday());
-  const now = useResource(studyNow(DEVICE));
-  const [adding, setAdding] = useState(false);
-  const t = today.data;
+  const drafts = useResource(studyDrafts());
+  const [sess, setSess] = useState<SessionView | null>(openSession);
+  const [sorting, setSorting] = useState(false);
+  useEffect(() => { openSession = sess; }, [sess]);
   const d = now.data;
-  const subjects = t?.subjects ?? [];
-  const tool = (k: ToolK, subject?: string) => push({ k: "tool", tool: k, subject });
-  const start = async (kind = "") => { try { openSession = await api.studyStart(DEVICE, kind); tool("session"); } catch (e) { say(errText(e)); } };
-  const resume = async (id: string) => { try { openSession = await api.studySession(id); tool("session"); } catch (e) { say(errText(e)); } };
-  const tests = (t?.tests ?? []).filter((x) => x.date >= new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+  const down = !!now.error;
+  const nDrafts = drafts.data?.length ?? 0;
+  const date = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore" });
+
+  const start = async (kind = "", topic?: string) => {
+    try {
+      setSess(d?.state === "open" && d.session && !kind && !topic ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, topic, minutes));
+      setPlace("questions");
+    } catch (e) { say(errText(e)); }
+  };
+  // START: cards that fit the phone open the card screen; anything else is a session in Questions
+  const go = () => {
+    const first = d ? phoneNowAndLater(d.steps).now[0] : undefined;
+    if (first?.kind === "cards" && d?.state !== "open") push({ k: "cards3" });
+    else void start(d?.state === "done" ? "more" : "");
+  };
+  const goTool = (to: "debrief" | "inbox" | "library", t?: string) => { if (to === "library") pendingTopic = t; push({ k: "tool", tool: to }); };
+
+  const cyph = ((): { text: string; mood: string; replies: Reply[] } => {
+    if (down) return { text: DOWN, mood: "confused", replies: [{ label: "Try again", onPick: () => { void now.refresh(); invalidate("study"); } }] };
+    if (!d) return { text: "One sec, looking at today.", mood: "think", replies: [] };
+    const split = phoneNowAndLater(d.steps);
+    if (place === "today") {
+      if (d.state === "open") return { text: "You're partway through. Pick it up where you left off.", mood: "curious", replies: [{ label: "Carry on", onPick: () => void start() }] };
+      if (d.state === "done") return { text: "That's today done. Go rest, or do a bit more.", mood: "proud", replies: [{ label: "A bit more", onPick: () => void start("more") }] };
+      if (d.state === "empty") return { text: "Nothing to study yet. Snap one page of notes and I'll build tonight's plan.", mood: "curious", replies: [{ label: "Add notes", onPick: () => setPlace("notes") }] };
+      const n = split.now[0];
+      const tail = split.later.length ? ` ${split.later.map((s) => s.label).join(" and ")} wait for the iPad tonight.` : "";
+      return { text: n ? `On the bus? ${n.label} now.${tail}` : d.headline, mood: "happy", replies: [] };
+    }
+    if (place === "notes") {
+      if (d.inbox.reading) return { text: `I'm still reading ${d.inbox.reading}. I'll tell you what's missing.`, mood: "think", replies: [] };
+      if (nDrafts) return { text: `${nDrafts} draft card${nDrafts === 1 ? "" : "s"} from your notes. Keep the good ones.`, mood: "curious", replies: [{ label: `Sort the ${nDrafts}`, onPick: () => setSorting(true) }] };
+      return { text: "Snap a page or pick a file. I'll read it and check it against the syllabus.", mood: "curious", replies: [] };
+    }
+    if (place === "questions") {
+      if (sess) return { text: "One at a time. Write it like the exam wants it.", mood: "think", replies: [] };
+      return { text: "Start today's questions, or pick a topic from Weak.", mood: "curious", replies: [{ label: "Start", onPick: () => void start() }, { label: "Weak spots", onPick: () => setPlace("weak") }] };
+    }
+    const w = d.weak[0];
+    return w
+      ? { text: `${w.name} is your weakest right now.`, mood: "curious", replies: [{ label: "Practise it", onPick: () => void start("topic", w.id) }] }
+      : { text: "Nothing is weak yet. Answer some questions and I'll find the gaps.", mood: "happy", replies: [] };
+  })();
+
+  const title = place === "today" ? (d ? missionCopy(d).title.split(", ")[0] : "Study") : place === "notes" ? "Your notes" : place === "questions" ? "Questions" : "Weak spots";
+  const [lead, tail] = title.includes(" ") ? title.split(/ (.*)/s) : [title, ""];
 
   return (
     <>
-      <Head small={t ? `${t.stats.due} due · ${t.stats.streak}-day streak` : "Study"}>Study <i>today</i></Head>
+      <Head small={`${date} · Study`}>{lead}{tail && <> <i>{tail}</i></>}</Head>
       <div className="bd">
-        <Failed error={now.data ? "" : now.error} retry={() => void now.refresh()} />
-        <div className="card sess" style={{ marginBottom: 12 }}>
-          <div className="small">{d?.state === "open" ? "Open session" : d?.state === "done" ? "Done for today" : d?.kind ? d.kind : "Today's session"}</div>
-          <div className="big pserif" style={{ fontSize: 30 }}>{d?.state === "ready" && d.minutes ? `${d.minutes} minutes` : d?.state === "done" ? "That's today" : d?.state === "open" ? "Pick it back up" : d?.state === "empty" ? "Nothing yet" : now.ready ? "All clear" : "…"}</div>
-          <p className="small" style={{ marginBottom: 10 }}>{d?.headline || (d?.state === "empty" ? "Add notes or a test and he'll build sessions from them." : "")}</p>
-          {d?.steps?.length ? <div className="steps" style={{ marginBottom: 10 }}>{d.steps.slice(0, 4).map((s, i) => <div key={i}>{s.label} · {s.min} min</div>)}</div> : null}
-          <div className="two">
-            {d?.state === "open" && d.session
-              ? <button className="pbtn go" onClick={() => void resume(d.session!)}>Continue{d.session_device && d.session_device !== DEVICE ? ` (${d.session_device === "desk" ? "iPad" : d.session_device})` : ""}</button>
-              : <button className="pbtn go" disabled={d?.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : d?.kind ?? "")}>{d?.state === "done" ? "A bit more" : "Start"}</button>}
-            <button className="pbtn" onClick={() => tool("debrief")}>{d?.debrief.done ? "Debrief ✓" : "Debrief"}</button>
+        <div className="p3-pills" role="tablist" aria-label="Study places">
+          {PLACES.map(([k, n]) => <button key={k} role="tab" aria-selected={place === k} className={place === k ? "on" : ""} onClick={() => { setSorting(false); setPlace(k); }}>{n}</button>)}
+        </div>
+        <CyphSays layout="line" mood={cyph.mood} text={cyph.text} replies={cyph.replies} />
+        {down && <Failed error={now.error} retry={() => { void now.refresh(); invalidate("study"); }} />}
+
+        {place === "today" && d && (
+          <div className="p3-today">
+            <MissionPath now={d} device="phone" onStart={go} onResize={(m) => setMinutes(m)} />
+            {d.state !== "open" && d.session === null && d.debrief && (
+              <button className="pbtn wide" style={{ marginTop: 12 }} onClick={() => goTool("debrief")}>{d.debrief.done ? "Debrief done ✓" : "Tell Cyph about school"}</button>
+            )}
           </div>
-        </div>
+        )}
 
-        <div className="duo">
-          <button className="card" onClick={() => tool("cards")}>
-            <div className="small">Cards due</div>
-            <div className="big">{t ? t.stats.due : "–"}</div>
-            <div className="small">{t ? `${t.stats.reviewed_today} done today` : "loading…"}</div>
-          </button>
-          <button className="card" onClick={() => tool("inbox")}>
-            <div className="small">Inbox</div>
-            <div className="big">{d ? d.inbox.today : "–"}</div>
-            <div className="small">{d ? (d.inbox.reading ? `${d.inbox.reading} still reading` : "filed today") : "loading…"}</div>
-          </button>
-        </div>
+        {place === "notes" && (sorting
+          ? <div className="p3-sort"><Triage onDone={() => { setSorting(false); void drafts.refresh(); }} /></div>
+          : <div className="p3-notes">
+              <InboxCard showCyph={false} />
+              {nDrafts > 0 && <button className="pbtn go wide" onClick={() => setSorting(true)}>Sort the {nDrafts} draft card{nDrafts === 1 ? "" : "s"}</button>}
+              <div className="plbl">Needs a topic</div>
+              <Unfiled />
+            </div>)}
 
-        <div className="plbl">Tools</div>
+        {place === "questions" && (sess
+          ? <div className="ip ph-emb"><Runner view={sess} onView={setSess} onExit={() => { setSess(null); openSession = null; invalidate("study"); }} onMore={() => void start("more")} go={goTool} /></div>
+          : <div className="card" style={{ textAlign: "center" }}>
+              <p className="small" style={{ marginBottom: 10 }}>Today's questions, marked by Cyph point by point.</p>
+              <button className="pbtn go wide" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button>
+            </div>)}
+
+        {place === "weak" && <WeakSpots onPractise={(t) => void start("topic", t)} />}
+
+        <MoreTools today={today.data} />
+      </div>
+    </>
+  );
+}
+
+/** The old hub's tools, subjects and tests, folded away. */
+function MoreTools({ today: t }: { today?: StudyToday }) {
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const subjects = t?.subjects ?? [];
+  const tool = (k: ToolK, subject?: string) => push({ k: "tool", tool: k, subject });
+  const tests = (t?.tests ?? []).filter((x) => x.date >= new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+  return (
+    <>
+      <button className="p3-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Fewer tools" : "More tools"}<I k="chev" s={16} /></button>
+      {open && <>
         <div className="tools">
           {TOOLS.map(([k, n, ic, c]) => (
             <button key={k} style={{ ["--c" as string]: c }} onClick={() => tool(k)}>
               <I k={ic} />
-              <span><b>{n}</b><small>{k === "cards" && t?.stats.due ? `${t.stats.due} due` : k === "inbox" && d?.inbox.today ? `${d.inbox.today} today` : ""}</small></span>
+              <span><b>{n}</b><small>{k === "cards" && t?.stats.due ? `${t.stats.due} due` : ""}</small></span>
             </button>
           ))}
         </div>
-
-        {(d?.weak.length ?? 0) > 0 && <>
-          <div className="plbl">Weak spots<button onClick={() => tool("library")}>Library</button></div>
-          <div className="card list">
-            {d!.weak.slice(0, 4).map((w) => (
-              <button key={w.id} className="it" onClick={() => void start("weak")}>
-                <div><b>{w.name}</b><small>{w.subject} · {w.label}{w.test ? ` · ${w.test}` : ""}</small></div>
-                <span className="small">{w.score != null ? `${Math.round(w.score * 100)}%` : "new"}</span>
-              </button>
-            ))}
-          </div>
-        </>}
-
         {tests.length > 0 && <>
           <div className="plbl">Tests coming</div>
-          <div className="card list">{tests.map((x) => <div key={x.id} className="it"><div><b>{x.title}</b><small>{subjects.find((s) => s.id === x.subject_id)?.name ?? ""} · {x.date}{x.blocks.length ? ` · ${x.blocks.length} revision blocks planned` : ""}</small></div></div>)}</div>
+          <div className="card list">{tests.map((x) => <div key={x.id} className="it"><div><b>{x.title}</b><small>{subjects.find((s) => s.id === x.subject_id)?.name ?? ""} · {x.date}</small></div></div>)}</div>
         </>}
-
         <div className="plbl">Subjects<button onClick={() => setAdding(true)}>+ Add</button></div>
         <div className="card list">
           {subjects.map((s) => (
@@ -110,10 +180,9 @@ export function Study() {
               <span className="chev"><I k="chev" s={18} /></span>
             </button>
           ))}
-          {today.ready && !subjects.length && <div className="empty" style={{ padding: 20 }}>No subjects yet.</div>}
         </div>
-      </div>
-      <AddSubject open={adding} onClose={() => setAdding(false)} onMade={() => { setAdding(false); void today.refresh(); }} />
+      </>}
+      <AddSubject open={adding} onClose={() => setAdding(false)} onMade={() => { setAdding(false); invalidate("study"); }} />
     </>
   );
 }

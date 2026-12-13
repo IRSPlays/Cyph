@@ -1,0 +1,25 @@
+/* Phone Study v3: the place pills, the card screen and the folded tools. Colours come from phone.css. */
+.p3-pills{display:flex;gap:4px;padding:4px;border:1px solid var(--ln2);border-radius:99px;margin-bottom:12px}
+.p3-pills button{flex:1;height:36px;border-radius:99px;font-size:12.5px;color:var(--dim)}
+.p3-pills button.on{background:var(--ne);color:var(--ol2);font-weight:600}
+.ph .s3-cyph-line{margin-bottom:12px}
+.p3-today .s3-mission{display:flex;flex-direction:column;gap:12px}
+.p3-today .s3-top{display:contents}
+.p3-today .s3-prog{order:9}
+.p3-notes{display:flex;flex-direction:column;gap:12px}
+.p3-more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin:22px 0 10px;height:42px;border:1px dashed var(--ln2);border-radius:14px;color:var(--dim);font-size:13px}
+.p3-more[aria-expanded="true"] svg{transform:rotate(90deg)}
+.p3-cards{display:flex;flex-direction:column;gap:12px}
+.p3-dots{display:flex;gap:4px}
+.p3-dots i{flex:1;height:5px;border-radius:9px;background:var(--ln2)}
+.p3-dots i.done{background:var(--ne)}
+.p3-dots i.now{background:var(--am)}
+.p3-card{display:flex;flex-direction:column;align-items:stretch;text-align:left;min-height:min(56vh,420px);padding:20px 20px 18px;border-radius:26px;background:#f3ecb2;color:#2a2a18;gap:14px}
+.p3-card small{font-size:11px;letter-spacing:.06em;color:#6c6a3e}
+.p3-front{font-family:var(--serif,Georgia,serif);font-size:24px;line-height:1.25;flex:1}
+.p3-back{border-top:1px dashed #b9b27a;padding-top:12px;font-size:15px;line-height:1.5}
+.p3-card em{font-style:normal;font-size:12px;color:#8a875a;text-align:center}
+.p3-cards .s3-grades{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.p3-cards .s3-kb{display:none}
+@media (max-width:360px){.p3-pills button{font-size:11.5px}.p3-front{font-size:21px}}
+.p3-today .s3-hd{display:none}

@@ -7,7 +7,7 @@ import { parseMood } from "../lib/chat";
 import { useChatState } from "../lib/chatStore";
 import { useClock } from "../lib/clock";
 import { hasNative, notifyNow, pushAlarms, pushSnapshot } from "../lib/native";
-import { proposalsRes, planRange, studyToday } from "../lib/resources";
+import { proposalsRes, planRange, studyNow, studyNudges } from "../lib/resources";
 import { useLive, useElapsed } from "../lib/realtime";
 import { useResource } from "../lib/store";
 import { useSync } from "../lib/sync";
@@ -22,6 +22,7 @@ const Chat = lazy(() => import("./Chat").then((m) => ({ default: m.Chat })));
 const Plan = lazy(() => import("./Plan").then((m) => ({ default: m.Plan })));
 const Study = lazy(() => import("./Study").then((m) => ({ default: m.Study })));
 const Tool = lazy(() => import("./Study").then((m) => ({ default: m.Tool })));
+const StudyCards = lazy(() => import("./StudyCards").then((m) => ({ default: m.StudyCards })));
 const More = lazy(() => import("./More").then((m) => ({ default: m.More })));
 const Settings = lazy(() => import("./More").then((m) => ({ default: m.Settings })));
 const Memory = lazy(() => import("./Memory").then((m) => ({ default: m.Memory })));
@@ -44,6 +45,7 @@ function screenOf(s: Screen, unpair: () => void) {
     case "alerts": return <Alerts />;
     case "settings": return <Settings onUnpaired={unpair} />;
     case "tool": return <Tool tool={s.tool} subject={s.subject} />;
+    case "cards3": return <StudyCards subject={s.subject} />;
   }
 }
 
@@ -52,7 +54,7 @@ export function PhoneApp({ onUnpaired }: { onUnpaired: () => void }) {
   const cur = nav.stack[nav.stack.length - 1];
   const isTab = nav.stack.length === 1 && cur.k !== "chat";
   const chat = useChatState();
-  const today = useResource(studyToday());
+  const studyNowRes = useResource(studyNow("phone"));
   const props = useResource(proposalsRes());
   const live = useLive();
   const view = useCallView();
@@ -70,7 +72,7 @@ export function PhoneApp({ onUnpaired }: { onUnpaired: () => void }) {
     else if (replies > seen.current) setUnread(true);
   }, [replies, cur.k]);
 
-  const due = today.data?.stats.due ?? 0;
+  const due = studyNowRes.data?.budget.due ?? 0;              // cards due, the same count the PC budget line shows
   const tabBtn = ([k, label, ic]: [Tab, string, string]) => (
     <button key={k} className={cur.k === k ? "on" : ""} aria-current={cur.k === k ? "page" : undefined} onClick={() => tab(k)}>
       <I k={ic} />{label}
@@ -131,8 +133,9 @@ function NativeFeed() {
   const brain = arm.state.brain;
   const prevBrain = useRef<string | undefined>(undefined);
   const events = plan.data;
+  const nudges = useResource(studyNudges()).data;
 
-  useEffect(() => { if (events) pushAlarms(events); }, [events]);
+  useEffect(() => { if (events) pushAlarms(events, nudges ?? []); }, [events, nudges]);
   useEffect(() => {
     if (!events) return;
     const t = setTimeout(() => pushSnapshot({ events, connected: sync.connected, mood, arm: brain ? { state: brain.state, goal: brain.goal, step: brain.last } : undefined }), 400);

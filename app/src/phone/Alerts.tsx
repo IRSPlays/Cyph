@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { useClock } from "../lib/clock";
 import { addDays } from "../lib/dates";
-import { alarmsFor, native, notifyNow, pushAlarms } from "../lib/native";
-import { planRange } from "../lib/resources";
+import { allAlarms, native, notifyNow, pushAlarms } from "../lib/native";
+import { planRange, studyNudges } from "../lib/resources";
 import { useResource } from "../lib/store";
 import { Bar, Failed, I, push, say, Tog } from "./kit";
 
@@ -14,6 +14,7 @@ const hm = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-d
 export function Alerts() {
   const clock = useClock();
   const plan = useResource(planRange(clock.date, 3));
+  const nudges = useResource(studyNudges());
   const [state, setState] = useState(() => native?.notifyState() ?? "denied");
   const [listen, setListen] = useState(() => native?.listenState() ?? false);
   useEffect(() => {
@@ -21,7 +22,7 @@ export function Alerts() {
     return () => clearInterval(t);
   }, []);
   const ok = state === "granted";
-  const alarms = plan.data ? alarmsFor(plan.data) : [];
+  const alarms = plan.data ? allAlarms(plan.data, nudges.data ?? []) : [];
   const label = (d: string) => (d === clock.date ? "Today" : d === addDays(clock.date, 1) ? "Tomorrow" : new Date(d + "T00:00:00+08:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }));
   let lastDay = "";
 
@@ -43,7 +44,7 @@ export function Alerts() {
           <button className="it" disabled={!ok} onClick={() => { notifyNow("nudge", "Planner ends in 10 min", "Want me to hold the next one?", "smug", "test:nudge"); say("Sent. Check your notification shade."); }}><div className="ic" style={{ ["--c" as string]: "var(--am)" }}><I k="bell" s={18} /></div><div><b>Send a test</b><small>To check one actually arrives</small></div><span className="chev"><I k="chev" s={18} /></span></button>
         </div>
 
-        <div className="plbl">Reminders set on this phone<button onClick={() => { if (plan.data) { pushAlarms(plan.data); say("Reminders set again."); } }}>Set again</button></div>
+        <div className="plbl">Reminders set on this phone<button onClick={() => void (async () => { await nudges.refresh(); if (plan.data) { pushAlarms(plan.data, nudges.data ?? []); say("Reminders set again."); } })()}>Set again</button></div>
         <Failed error={plan.data ? "" : plan.error} retry={() => void plan.refresh()} />
         <div className="card list">
           {alarms.map((a) => {
@@ -58,7 +59,7 @@ export function Alerts() {
           })}
           {plan.ready && !alarms.length && <div className="empty" style={{ padding: 22 }}>Nothing with a time in the next three days.</div>}
         </div>
-        <p className="small" style={{ margin: "10px 4px" }}>Ten minutes before anything with a time, and a nudge ten minutes before a long block ends when something follows it. Change times on the Plan tab; this list follows.</p>
+        <p className="small" style={{ margin: "10px 4px" }}>Ten minutes before anything with a time, and a nudge ten minutes before a long block ends when something follows it. Change times on the Plan tab; this list follows. Study nudges come from Cyph: "Mission ready" at your usual time, and a later one if the day's study is still open.</p>
 
         <div className="plbl">Also from Cyph</div>
         <div className="card list">

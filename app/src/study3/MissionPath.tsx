@@ -53,7 +53,7 @@ export function MissionPath({ now, onStart, onResize, device }: {
       {split.later.length > 0 && (
         <div className="s3-later">
           <p className="s3-dim">Then, tonight</p>
-          <ul>{split.later.map((s, i) => <li key={i}><b>{s.label}</b> <em>{s.min} min at the desk</em></li>)}</ul>
+          <ul>{split.later.map((s, i) => <li key={i}><b>{s.label}</b> <em>{device === "phone" ? "iPad + PC" : `${s.min} min at the desk`}</em></li>)}</ul>
         </div>
       )}
       {c.cta && now.state === "ready" && now.minutes > 10 && (

@@ -3,7 +3,8 @@
  *  desktop `native` is undefined and every call here does nothing. */
 import { lengthOf } from "./conflicts";
 import { addDays } from "./dates";
-import type { PlanEvent } from "./types";
+import { mergeAlarms } from "./study3";
+import type { Nudge, PlanEvent } from "./types";
 
 interface Bridge {
   snapshot(json: string): void;
@@ -96,8 +97,12 @@ export function alarmsFor(events: PlanEvent[], nowMs = Date.now()): Alarm[] {
   return out.sort((a, b) => a.at - b.at).slice(0, 40);
 }
 
-export function pushAlarms(events: PlanEvent[]) {
-  native?.schedule(JSON.stringify(alarmsFor(events)));
+/** Everything this phone should ring: the plan's reminders plus the study nudges ("Mission ready"), in time order. */
+export const allAlarms = (events: PlanEvent[], nudges: Nudge[] = [], nowMs = Date.now()): Alarm[] =>
+  mergeAlarms(alarmsFor(events, nowMs), nudges.filter((n) => new Date(n.at).getTime() > nowMs));
+
+export function pushAlarms(events: PlanEvent[], nudges: Nudge[] = []) {
+  native?.schedule(JSON.stringify(allAlarms(events, nudges)));
 }
 
 export const notifyNow = (kind: string, title: string, text: string, mood = "rest", key?: string) =>

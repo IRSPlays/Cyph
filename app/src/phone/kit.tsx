@@ -62,7 +62,8 @@ export type Screen =
   | { k: Tab }
   | { k: "chat" }
   | { k: "memory" | "arm" | "widgets" | "settings" | "alerts" }
-  | { k: "tool"; tool: string; subject?: string };
+  | { k: "tool"; tool: string; subject?: string }
+  | { k: "cards3"; subject?: string };
 type Nav = { stack: Screen[]; dir: 1 | -1 };
 const firstTab = (): Tab => {
   const k = location.hash.replace(/^#\/?/, "").split(/[?/]/)[0];

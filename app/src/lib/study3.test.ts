@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fmtInterval, mergeAlarms, missionCopy, phoneNowAndLater, swipe } from "./study3";
 import type { MissionStep, Nudge, StudyNow } from "./types";
 import type { Alarm } from "./native";
@@ -66,5 +66,23 @@ describe("mergeAlarms", () => {
   it("caps at 40", () => {
     const many = Array.from({ length: 50 }, (_, i) => a(`ev:${i}`, 1000 + i));
     expect(mergeAlarms(many, [])).toHaveLength(40);
+  });
+});
+
+describe("nudges reach the phone", () => {
+  it("pushes study nudges with plan alarms", async () => {
+    const schedule = vi.fn();
+    vi.stubGlobal("window", { CyphNative: { schedule } });
+    vi.resetModules();
+    const { pushAlarms } = await import("./native");
+    const later = new Date(Date.now() + 86_400_000);
+    const day = later.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+    const ev = { id: "e1", title: "Chem tuition", date: day, time: "19:00", kind: "event", status: "planned", minutes: 60 } as never;
+    const nudge: Nudge = { key: "study:usual:x", at: new Date(Date.now() + 3 * 3600_000).toISOString(), kind: "nudge", title: "Mission ready", text: "Three things, 35 minutes" };
+    pushAlarms([ev], [nudge]);
+    const sent: Alarm[] = JSON.parse(schedule.mock.calls[0][0]);
+    expect(sent.map((a) => a.title)).toEqual(["Mission ready", "Chem tuition"]);
+    expect(sent[0].kind).toBe("nudge");
+    vi.unstubAllGlobals();
   });
 });
