@@ -76,6 +76,7 @@ class TestPoints(CheckBase):
         pts = self.svc.checks.points(tid)
         self.assertEqual(len(pts), 8)
         self.assertEqual(pts[0]["i"], 1)
+        self.assertEqual(pts[0]["slide"], 10)
         self.assertEqual(set(pts[0]), {"i", "point", "slide", "front", "back"})
         self.assertIn("Slide 14: conducts when molten", self.ai.points_prompts[-1])
 
@@ -97,6 +98,13 @@ class TestPoints(CheckBase):
         tid = self.store.topic(self.chem, "Ionic bonding", create=True)
         pts = self.svc.checks.points(tid)
         self.assertTrue(all(p["slide"] is None for p in pts))
+
+    def test_a_non_integer_slide_becomes_none_when_notes_exist(self):
+        tid = self.store.topic(self.chem, "Ionic bonding", create=True)
+        self.store.add_note(self.chem, "Bonding slides", "Slide 14: brittle", topic="Ionic bonding")
+        rows = [{"point": f"P{i}", "slide": v, "front": "q", "back": "a"} for i, v in enumerate([True, "x", 14.5, None, 14])]
+        self.ai.points_reply = json.dumps(rows)
+        self.assertEqual([p["slide"] for p in self.svc.checks.points(tid)], [None, None, None, None, 14])
 
     def test_empty_points_are_dropped_and_the_list_is_clipped(self):
         tid = self.store.topic(self.chem, "Ionic bonding", create=True)
