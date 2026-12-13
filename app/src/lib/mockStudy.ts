@@ -29,21 +29,36 @@ const mockLine = (n: number, text: string, p: Partial<CheckLine> = {}): CheckLin
   const y = 140 + (n - 1) * 84;
   return { n, text, box: [130, y, n === 1 ? 560 : 840, y + 56], conf: 0.92, mark: "ok", guess: "", fix: "", point: null, ...p };
 };
-export const mockupPage: PageCheck = {
+/** The topic's eight points, in order, as the server's cached list has them (slide is where the teacher covers it). */
+const MOCK_POINTS: { i: number; point: string; slide: number | null }[] = [
+  { i: 1, point: "dot and cross diagram", slide: 12 }, { i: 2, point: "ions form by transferring electrons", slide: 10 },
+  { i: 3, point: "opposite charges attract", slide: 11 }, { i: 4, point: "high melting point", slide: 13 },
+  { i: 5, point: "metal plus non-metal", slide: 9 }, { i: 6, point: "conducts when molten or dissolved", slide: 14 },
+  { i: 7, point: "giant lattice", slide: 11 }, { i: 8, point: "brittle", slide: 15 },
+];
+
+/** Marks the way the server does: a point is solid only when an ok line points at it, missing when no line does at all
+ *  (a point on an unsure line is neither, until he confirms the line). Solid and missing come out in point order. */
+export function recount(v: PageCheck): PageCheck {
+  const okAt = new Set(v.lines.filter((l) => l.mark === "ok" && l.point != null).map((l) => l.point));
+  const anyAt = new Set(v.lines.filter((l) => l.mark !== "none" && l.point != null).map((l) => l.point));
+  const solid = MOCK_POINTS.filter((p) => okAt.has(p.i)).map((p) => ({ i: p.i, point: p.point }));
+  const missing = MOCK_POINTS.filter((p) => !anyAt.has(p.i)).map((p) => ({ i: p.i, point: p.point, slide: p.slide }));
+  return { ...v, solid, missing, covered: solid.length, total: MOCK_POINTS.length };
+}
+
+export const mockupPage: PageCheck = recount({
   page_id: "mockup", state: "done", topic_id: "", topic: "Ionic bonding", kind: "notes", changed: false, error: "",
   lines: [
-    mockLine(1, "Ionic bonding"),
-    mockLine(2, "metal gives electrons to a non-metal", { point: 1 }),
-    mockLine(3, "this makes positive and negative ions", { point: 2 }),
+    mockLine(1, "Ionic bonding: metal + non-metal", { point: 5 }),
+    mockLine(2, "metal gives electrons to a non-metal", { point: 2 }),
+    mockLine(3, "this makes positive and negative ions", { point: 3 }),
     mockLine(4, "giant lattiec of ions", { mark: "unsure", conf: 0.41, guess: "lattice", point: 7 }),
     mockLine(5, "high melting point (strong forces)", { point: 4 }),
-    mockLine(6, "dot and cross diagram", { point: 3 }),
+    mockLine(6, "dot and cross diagram", { point: 1 }),
   ],
-  missing: [{ i: 6, point: "conducts when molten or dissolved", slide: 14 }, { i: 8, point: "brittle", slide: 15 }],
-  solid: [{ i: 3, point: "dot and cross diagram" }, { i: 1, point: "ions form by transferring electrons" }, { i: 2, point: "opposite charges attract" },
-    { i: 4, point: "high melting point" }, { i: 5, point: "soluble in water" }, { i: 7, point: "giant lattice" }],
-  covered: 6, total: 8, cards: 2, subject: "Chemistry", short: "Chem",
-};
+  missing: [], solid: [], covered: 0, total: 8, cards: 2, subject: "Chemistry", short: "Chem",
+});
 
 /** Quiet-in-class preview switch: open the app with `?quiet` in the address (or run `localStorage.mockQuiet = "1"` and
  *  reload) and the mock reports quiet: true, so the "Quiet in class" chip shows. Remove either to turn it off. */
@@ -382,7 +397,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       const sid = nbSubject(p.notebook_id);
       if (!sid) return (checks[pid] = { ...checkView(pid), state: "needs_subject" });
       const tid = p.topic_id || topicOf(sid, "Ionic bonding") || "";
-      return (checks[pid] = { ...mockupPage, page_id: pid, topic_id: tid, kind: p.kind, subject: sub(sid)?.name ?? "", short: sub(sid)?.name === "Chemistry" ? "Chem" : sub(sid)?.name ?? "" });
+      return (checks[pid] = { ...mockupPage, lines: mockupPage.lines.map((l) => ({ ...l })), page_id: pid, topic_id: tid, kind: p.kind, subject: sub(sid)?.name ?? "", short: sub(sid)?.name === "Chemistry" ? "Chem" : sub(sid)?.name ?? "" });
     };
     if (!seeded) {
       seeded = true;
@@ -427,7 +442,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     if ((m = route.match(/^\/study\/checks\/([^/]+)\/confirm$/)) && method === "POST") {
       const v = checks[m[1]]; if (!v) return fail(404, "no such check");
       const l = v.lines.find((x) => x.n === Number(b.n)); if (!l) return fail(404, "no such line");
-      l.text = String(b.text ?? l.text); l.mark = "ok"; l.guess = ""; l.conf = 1; changed("study"); return v;
+      l.text = String(b.text ?? l.text); l.mark = "ok"; l.guess = ""; l.conf = 1; const nv = (checks[m[1]] = recount(v)); changed("study"); return nv;
     }
     if (route === "/study/blurts" && method === "POST") {
       const t = topics.find((x) => x.id === b.topic_id);

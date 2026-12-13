@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { QUIET, checkLine, coverageLine, layoutMarks } from "./notesCheck";
-import { mockupPage } from "./mockStudy";
+import { createMockStudy, mockupPage, recount } from "./mockStudy";
 import type { CheckLine, PageCheck } from "./types";
 
 const line = (n: number, y0: number, y1: number, p: Partial<CheckLine> = {}): CheckLine =>
@@ -8,12 +8,38 @@ const line = (n: number, y0: number, y1: number, p: Partial<CheckLine> = {}): Ch
 const mk = (p: Partial<PageCheck> = {}): PageCheck => ({ ...mockupPage, ...p });
 
 describe("coverageLine", () => {
-  it("says covered n of m", () => { expect(coverageLine(mockupPage)).toBe("Covered 6 of 8 syllabus points"); });
+  it("says covered n of m", () => { expect(coverageLine(mockupPage)).toBe("Covered 5 of 8 syllabus points"); });
   it("is empty unless done with points", () => {
     expect(coverageLine(mk({ state: "failed" }))).toBe("");
     expect(coverageLine(mk({ total: 0 }))).toBe("");
   });
   it("has the quiet chip", () => { expect(QUIET).toBe("Quiet in class. I'll check after school."); });
+});
+
+describe("a confirmed page", () => {
+  const confirmed = recount({ ...mockupPage, lines: mockupPage.lines.map((l) => (l.n === 4 ? { ...l, mark: "ok" as const, guess: "" } : l)) });
+  it("counts the confirmed line", () => {
+    expect(coverageLine(confirmed)).toBe("Covered 6 of 8 syllabus points");
+    expect(confirmed.missing.map((m) => m.i)).toEqual([6, 8]);
+    expect(checkLine(confirmed, "ipad").lines).toEqual(["6 of 8 covered, nice. Write the 2 red boxes in your own words, since that's how you remember them."]);
+  });
+  it("derives solid in point order from ok lines only", () => {
+    expect(mockupPage.solid.map((p) => p.i)).toEqual([1, 2, 3, 4, 5]);
+    expect(mockupPage.missing.map((p) => p.i)).toEqual([6, 8]);
+  });
+  it("the mock's confirm recounts 5 to 6", async () => {
+    const h = createMockStudy(() => {}, () => "2026-12-14");
+    const q = new URLSearchParams();
+    const list = (await h("GET", "/study/checks", q, {})) as { pages: { page_id: string }[] };
+    const pid = list.pages[0].page_id;
+    const before = (await h("GET", `/study/checks/${pid}`, q, {})) as PageCheck;
+    expect(before.covered).toBe(5);
+    const after = (await h("POST", `/study/checks/${pid}/confirm`, q, { n: 4, text: "giant lattice of ions" })) as PageCheck;
+    expect(after.covered).toBe(6);
+    expect(after.solid.map((p) => p.i)).toEqual([1, 2, 3, 4, 5, 7]);
+    expect(after.missing.map((p) => p.i)).toEqual([6, 8]);
+    expect(after.lines[3].mark).toBe("ok");
+  });
 });
 
 describe("layoutMarks", () => {
@@ -42,7 +68,7 @@ describe("checkLine", () => {
   it("ipad", () => {
     const r = checkLine(mockupPage, "ipad");
     expect(r.lines).toEqual([
-      "6 of 8 covered, nice. Write the 2 red boxes in your own words, since that's how you remember them.",
+      "5 of 8 covered, nice. Write the 2 red boxes in your own words, since that's how you remember them.",
       'Line 4: did you mean "lattice"? Then I\'ll test you.',
     ]);
     expect(r.replies).toEqual(["Yes, lattice", "Test me", "Explain the gaps"]);
