@@ -7,6 +7,7 @@ import { sceneMs, tex, type CyphReply, type Lesson, type Scene } from "../../lib
 import { toast } from "../../lib/toast";
 import { CyphCanvas } from "../../ui/CyphCanvas";
 import { errText, Icon, Rich } from "../kit";
+import { say } from "../../lib/voiceOut";
 
 const d = (s: number) => ({ "--d": `${s}s`, animationDelay: `${s}s` } as CSSProperties);
 const sup = (s: string): ReactNode[] => s.split(/(\^\{?-?[\w.]+\}?)/g).map((p, i) => (/^\^/.test(p) ? <sup key={i}>{p.replace(/[\^{}]/g, "")}</sup> : p));
@@ -126,12 +127,11 @@ export function Player({ lesson, onMood, onSave, autoPlay = true }: { lesson: Le
   }, [playing, end, i, run, dur, n, go]);
   useEffect(() => { if (end) onMood?.("proud", false); else if (sc) onMood?.(sc.type === "callout" ? ({ idea: "curious", tip: "happy", warn: "nervous", mnemonic: "proud" } as Record<string, string>)[sc.tone] ?? "curious" : "think", playing); }, [sc, playing, end, onMood]);
   useEffect(() => () => onMood?.("rest", false), [onMood]);
-  useEffect(() => {
-    const ss = window.speechSynthesis;
-    if (!ss) return;
-    ss.cancel();
-    if (voice && playing && !end && sc) { const u = new SpeechSynthesisUtterance(plain(sc.say)); u.rate = 1.05; ss.speak(u); }
-    return () => ss.cancel();
+  useEffect(() => {                                        // optional narration, in his own voice
+    if (!(voice && playing && !end && sc)) return;
+    const ac = new AbortController();
+    void say(plain(sc.say), { signal: ac.signal });
+    return () => ac.abort();
   }, [voice, playing, end, sc, run]);
   return (
     <div className="ip-lesson">

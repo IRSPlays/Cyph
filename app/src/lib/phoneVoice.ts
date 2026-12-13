@@ -8,6 +8,7 @@ import { setPace } from "./pace";
 import { ipc } from "./ipc";
 import { native } from "./native";
 import { toast } from "./toast";
+import { NativeSink, say as sayAloud, SpeechQueue, stopSaying } from "./voiceOut";
 import type { ClientEvent } from "./types";
 
 export const HOLD_MS = 450;
@@ -55,15 +56,18 @@ function toB64(a: Int16Array): string {
 interface Part {
   a: number;            // where this sentence starts in the answer's body
   b: number;            // and ends
-  dur: number;          // seconds of audio, once it is made
-  startedAt: number;    // when it began to play (0 = not yet)
+  dur: number;          // seconds of audio streamed so far (bytes / 48000 at 24 kHz, 16-bit)
+  first?: number;       // the player's number for this sentence's first WAV, once its audio started arriving
+  startedAt: number;
 }
 interface Turn {
   raw: string;          // the answer so far
   cut: number;          // how much of its body has been handed to the voice
   parts: Part[];
-  chain: Promise<void>; // the voice is asked for one sentence after another, in order
+  sink: NativeSink;
+  q: SpeechQueue;       // sentences are streamed in order, the next one fetched while this one plays
   final: boolean;
+  ended: boolean;       // the queue is done (spoken, failed or stopped)
   failed: boolean;
   since: number;
   timer?: ReturnType<typeof setInterval>;
@@ -77,26 +81,16 @@ const NO_SOUND_MS = 12_000;
 
 function endTurn(stop = false) {
   if (!turn) return;
-  clearInterval(turn.timer);
+  const t = turn;
+  clearInterval(t.timer);
   turn = null;
   setPace(null);
-  if (stop) native?.stopPlay();
+  if (stop) t.q.stop();
 }
 
-async function sayPart(t: Turn, text: string, a: number, b: number) {
-  const part: Part = { a, b, dur: 0, startedAt: 0 };
-  t.parts.push(part);
-  t.chain = t.chain.then(async () => {
-    if (turn !== t || t.failed) return;
-    try {
-      const r = await ipc.api<{ wav: string }>("POST", "/voice/tts", { text });
-      if (turn !== t) return;
-      part.dur = Math.max(0.3, (r.wav.length * 3 / 4 - 44) / 48000);   // 24 kHz, 16-bit
-      native?.enqueue(r.wav);
-    } catch {
-      t.failed = true;                                  // no voice for this answer: the text just shows
-    }
-  });
+function sayPart(t: Turn, text: string, a: number, b: number) {
+  t.parts.push({ a, b, dur: 0, startedAt: 0 });
+  t.q.add(text);
 }
 
 /** Hands the voice every finished sentence of `body` it has not had yet; `all` also sends the unfinished rest. */
@@ -127,8 +121,8 @@ function tick(t: Turn) {
   if (turn !== t) return;
   const now = Date.now();
   const st = native?.started() ?? 0;
-  t.parts.forEach((p, k) => {
-    if (k < st && !p.startedAt) p.startedAt = now;
+  t.parts.forEach((p) => {
+    if (p.first !== undefined && st > p.first && !p.startedAt) p.startedAt = now;
   });
   let shown = 0;
   for (let k = t.parts.length - 1; k >= 0; k--) {
@@ -140,14 +134,27 @@ function tick(t: Turn) {
   }
   setPace({ shown: Math.floor(shown) });
   const quiet = st === 0 && now - t.since > NO_SOUND_MS;
-  const done = t.final && t.parts.every((p) => p.startedAt) && (native?.finished() ?? 0) >= t.parts.length;
+  const done = t.final && t.ended;
   if (t.failed || quiet || done || (t.final && t.parts.length === 0)) endTurn();
 }
 
 function beginTurn() {
   endTurn(true);
-  turn = { raw: "", cut: 0, parts: [], chain: Promise.resolve(), final: false, failed: false, since: Date.now() };
-  const t = turn;
+  stopSaying();
+  if (!native?.enqueue) return;
+  const sink = new NativeSink(native);
+  const parts: Part[] = [];
+  const q = new SpeechQueue(sink, {
+    onChunk: (k, b) => {
+      const p = parts[k];
+      if (!p) return;
+      if (p.first === undefined) p.first = sink.blocks;  // the next WAV the player gets is this sentence's first
+      p.dur += b.length / 48000;
+    },
+  });
+  const t: Turn = { raw: "", cut: 0, parts, sink, q, final: false, ended: false, failed: false, since: Date.now() };
+  turn = t;
+  void q.result.then((ok) => { t.ended = true; if (!ok) t.failed = true; });  // no voice for this answer: the text just shows
   t.timer = setInterval(() => tick(t), 50);
 }
 
@@ -162,6 +169,7 @@ onServerMessage.add((e: ClientEvent) => {
     const body = parseMood(e.text).body;
     feed(t, body.length >= t.cut ? body : parseMood(t.raw).body, true);
     t.final = true;
+    void t.q.close();
   } else if (e.type === "error" || e.type === "busy") {
     endTurn(true);
   }
@@ -176,31 +184,12 @@ export function speakNextAnswer() {
 export async function readAloud(text: string): Promise<boolean> {
   if (!native?.enqueue) return false;
   endTurn(true);
-  native.stopPlay();
-  const body = parseMood(text).body.replace(/\$+[^$]*\$+/g, " ").trim();
-  const parts = body.split(/(?<=[.!?…])\s+/).reduce<string[]>((acc, s) => {
-    const last = acc[acc.length - 1];
-    if (last !== undefined && last.length < 30) acc[acc.length - 1] = last + " " + s;
-    else acc.push(s);
-    return acc;
-  }, []).filter((s) => /\w/.test(s));
-  if (!parts.length) return false;
-  try {
-    for (const p of parts) {
-      const r = await ipc.api<{ wav: string }>("POST", "/voice/tts", { text: p });
-      native.enqueue(r.wav);
-    }
-    return true;
-  } catch (e) {
-    const d = (e as { status?: number; detail?: string }) ?? {};
-    toast(d.status === 501 ? "His voice is not set up on the server yet." : d.detail || "Could not say that.");
-    return false;
-  }
+  return sayAloud(parseMood(text).body);
 }
 
-/** Stops him talking at once. */
 export function stopVoice() {
   endTurn(true);
+  stopSaying();
   native?.stopPlay();
 }
 

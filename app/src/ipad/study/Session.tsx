@@ -10,6 +10,7 @@ import type { DebriefOut, MarkPoint, Pic, SessionStep, SessionView, StepResult }
 import { errText, Failed, Icon, Rich, Str } from "../kit";
 import { InkPad, type PadHandle } from "./Ink";
 import { AskCyph } from "./Lesson";
+import { say, stopSaying } from "../../lib/voiceOut";
 
 /** Which device this session belongs to on the server: "desk" for the iPad, "phone" for the phone app. */
 export let DEVICE = "desk";
@@ -362,14 +363,22 @@ export function Debrief({ done }: { done: () => void }) {
   const [text, setText] = useState("");
   const [out, setOut] = useState<DebriefOut | null>(null);
   const [busy, setBusy] = useState(false);
+  const [voice, setVoice] = useState(() => { try { return localStorage.getItem("cyph.ex.voice") === "1"; } catch { return false; } });
   const feed = useRef<HTMLDivElement>(null);
   useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" }); }, [turns.length, busy]);
+  useEffect(() => () => stopSaying(), []);
+  const flipVoice = () => setVoice((v) => { try { localStorage.setItem("cyph.ex.voice", v ? "0" : "1"); } catch { /* private mode */ } if (v) stopSaying(); return !v; });
   const send = async (finish = false) => {
     if (busy || (!text.trim() && !finish)) return;
     const said = text.trim();
     if (said) setTurns((t) => [...t, { who: "you", text: said }]);
     setBusy(true);
-    try { const r = await api.studyDebrief(said, finish); setTurns(r.turns); setOut(r); setText(""); if (r.done) { void now.refresh(); toast("Counts as studied."); } }
+    try {
+      const r = await api.studyDebrief(said, finish); setTurns(r.turns); setOut(r); setText("");
+      const reply = r.turns[r.turns.length - 1];
+      if (voice && reply?.who === "cyph") void say(reply.text);
+      if (r.done) { void now.refresh(); toast("Counts as studied."); }
+    }
     catch (e) { toast(errText(e)); } finally { setBusy(false); }
   };
   const result = out ?? (now.data?.debrief.done ? now.data.debrief.result : null);
@@ -389,6 +398,8 @@ export function Debrief({ done }: { done: () => void }) {
         <div className="ip-row2">
           {turns.length > 0 && !out?.done && <button className="ip-chip" disabled={busy} onClick={() => void send(true)}>That's all for today</button>}
           {(out?.done || finished) && <button className="ip-chip go" onClick={done}>Back to Now</button>}
+          <span className="ip-sp" />
+          <button className="ip-chip" aria-pressed={voice} style={voice ? { borderColor: "var(--ne)" } : undefined} onClick={flipVoice}>{voice ? "Reading replies aloud" : "Read replies aloud"}</button>
         </div>
       </div>
       <div className="ip-card ip-rise">

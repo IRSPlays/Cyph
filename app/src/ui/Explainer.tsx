@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { sceneMs, tex, type Lesson, type Scene } from "../lib/lesson";
 import { Rich } from "./Rich";
 import "../styles/explain.css";
+import { say } from "../lib/voiceOut";
 
 /* The lesson player: Cyph explains by showing. Each scene is a small animation (Pascal's triangle filling in, working
    appearing a line at a time, a graph drawing itself), with one line of narration typed under it. It plays by itself, can
@@ -273,12 +274,11 @@ export function Explainer({ lesson, onMood, onSaveCards, big = false, autoPlay =
   }, [sc, playing, end, onMood]);
   useEffect(() => () => onMood?.("rest", false), [onMood]);
 
-  useEffect(() => {                                        // optional narration out loud
-    const ss = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    if (!ss) return;
-    ss.cancel();
-    if (voice && playing && !end) { const u = new SpeechSynthesisUtterance(plain(sc.say)); u.rate = 1.05; ss.speak(u); }
-    return () => ss.cancel();
+  useEffect(() => {                                        // optional narration, in his own voice
+    if (!(voice && playing && !end && sc)) return;
+    const ac = new AbortController();
+    void say(plain(sc.say), { signal: ac.signal });
+    return () => ac.abort();
   }, [voice, playing, end, sc, run]);
 
   const wrap = useRef<HTMLDivElement>(null);
