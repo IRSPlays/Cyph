@@ -167,6 +167,11 @@ class StartIn(BaseModel):
     device: str = "desk"
     kind: str = ""            # "", mini, more or topic
     topic: Optional[str] = None
+    minutes: Optional[int] = None
+
+
+class GoalIn(BaseModel):
+    target: int
 
 
 class StepIn(BaseModel):
@@ -587,12 +592,20 @@ def add_study_routes(app, d, auth, changed):
         return svc().engine
 
     @app.get("/study/now")
-    def now(device: str = "desk", dev: dict = Depends(auth)):
-        return guard(lambda: eng().now(device))
+    def now(device: str = "desk", minutes: Optional[int] = None, dev: dict = Depends(auth)):
+        return guard(lambda: eng().now(device, minutes))
+
+    @app.get("/study/nudges")
+    def nudges(days: int = 2, dev: dict = Depends(auth)):
+        return {"nudges": guard(lambda: eng().nudges(None, max(1, min(7, days))))}
+
+    @app.post("/study/goal")
+    def goal_set(body: GoalIn, dev: dict = Depends(auth)):
+        return guard(lambda: eng().set_goal(body.target))
 
     @app.post("/study/session")
     def session_start(body: StartIn, dev: dict = Depends(auth)):
-        return guard(lambda: eng().start(body.device, body.kind, body.topic))
+        return guard(lambda: eng().start(body.device, body.kind, body.topic, body.minutes))
 
     @app.get("/study/session/{zid}")
     def session_get(zid: str, dev: dict = Depends(auth)):

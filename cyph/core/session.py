@@ -11,15 +11,20 @@ import io
 import json
 import math
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+
+from cyph.clock import TZ
 
 from . import answers as ans
-from .mastery import topic_mastery
+from .mastery import MARKED, topic_mastery
 from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
 DEVICES = {"phone": {"minutes": 8, "cards": 10, "questions": 1}, "desk": {"minutes": 15, "cards": 14, "questions": 2}}
 CARD_SECS = 22
+DEFAULT_MINUTES = {"desk": 30, "phone": 10}   # tonight's mission when he has not said how long he has
+GOAL_TARGET = 30               # daily goal in work units: 1 per card review, 3 per marked attempt (kv "goal" overrides)
+USUAL_NUDGE, LATE_NUDGE, LAST_NUDGE = "20:00", "21:30", "22:00"
 NEW_LIMIT = 15                 # never-seen cards a day
 LOWER_NEW_LIMIT = 5            # of which lower secondary at most
 FLAGS = {"not_in_notes": "I only ask from your own worksheets for this topic now.",
@@ -130,6 +135,26 @@ def save_questions(st, src: dict, raw: list, topic, meta: dict | None = None, da
     return out
 
 
+
+def streak_of(met_days: set, on: date, freezes_per_week: int = 1) -> dict:
+    """Days in a row he met the goal, walking back from today. Today counts only once met; an unmet today breaks nothing.
+    A missed day is frozen when the day before it was met and its ISO week (Mon-Sun) has a freeze left; otherwise the walk stops."""
+    today_met = on.isoformat() in met_days
+    days, frozen, used = (1 if today_met else 0), [], {}
+    d = on - timedelta(days=1)
+    while True:
+        if d.isoformat() in met_days:
+            days += 1
+        else:
+            week = d.isocalendar()[:2]
+            if (d - timedelta(days=1)).isoformat() in met_days and used.get(week, 0) < freezes_per_week:
+                used[week] = used.get(week, 0) + 1
+                frozen.append(d.isoformat())
+            else:
+                break
+        d -= timedelta(days=1)
+    return {"days": days, "frozen": frozen, "today_met": today_met}
+
 class Engine:
     def __init__(self, svc, projects=None):
         self.svc, self.st, self.projects = svc, svc.store, projects or (lambda: "")
@@ -213,6 +238,96 @@ class Engine:
     def done_today(self) -> bool:
         day = today().isoformat()
         return bool(self.st.one("SELECT 1 FROM sessions WHERE day=? AND state='done'", (day,)))
+
+    # ---- goal, streak, nudges ----------------------------------------------------------------------
+    def _work_by_day(self, since: date) -> dict:
+        """Work units per day since a date: 1 per card review, 3 per marked attempt. Self-report counts for nothing."""
+        out: dict = {}
+        for r in self.st.q("SELECT substr(at,1,10) d, COUNT(*) n FROM reviews WHERE substr(at,1,10)>=? GROUP BY d", (since.isoformat(),)):
+            out[r["d"]] = out.get(r["d"], 0) + r["n"]
+        marks = ",".join("?" * len(MARKED))
+        for r in self.st.q(f"SELECT substr(at,1,10) d, COUNT(*) n FROM attempts WHERE kind IN ({marks}) AND substr(at,1,10)>=? GROUP BY d",
+                           (*MARKED, since.isoformat())):
+            out[r["d"]] = out.get(r["d"], 0) + 3 * r["n"]
+        return out
+
+    def _target(self) -> int:
+        return max(1, _int(self.kv("goal"), GOAL_TARGET))
+
+    def goal(self, on: date | None = None) -> dict:
+        on = on or today()
+        done = self._work_by_day(on).get(on.isoformat(), 0)
+        target = self._target()
+        return {"done": done, "target": target, "met": done >= target}
+
+    def set_goal(self, target) -> dict:
+        t = _int(target, 0)
+        if not 1 <= t <= 500:
+            raise StudyError("a goal is 1 to 500")
+        self.kv("goal", t)
+        self.svc.changed("study")
+        return self.goal()
+
+    def streak(self, on: date | None = None) -> dict:
+        on = on or today()
+        target = self._target()
+        met = {d for d, n in self._work_by_day(on - timedelta(days=120)).items() if n >= target}
+        return streak_of(met, on)
+
+    def _usual_time(self) -> str:
+        """The median start time of the last 14 days' sessions, rounded to 15 minutes; 20:00 with no history."""
+        since = (today() - timedelta(days=14)).isoformat()
+        mins = []
+        for r in self.st.q("SELECT started FROM sessions WHERE day>=?", (since,)):
+            try:
+                t = datetime.fromisoformat(r["started"]).astimezone(TZ)
+            except (TypeError, ValueError):
+                continue
+            mins.append(t.hour * 60 + t.minute)
+        if not mins:
+            return USUAL_NUDGE
+        mins.sort()
+        m = mins[len(mins) // 2] if len(mins) % 2 else (mins[len(mins) // 2 - 1] + mins[len(mins) // 2]) // 2
+        m = min(23 * 60 + 45, int(round(m / 15.0)) * 15)
+        return f"{m // 60:02d}:{m % 60:02d}"
+
+    def nudges(self, on: date | None = None, days: int = 2) -> list[dict]:
+        """Phone reminders for the next days: the usual time and a late one, moved out of planned blocks. The text is fixed
+        when scheduled, so it says the mission's size and first step, nothing that goes stale within the evening."""
+        on = on or today()
+        p = self.plan("desk")
+        if p["kind"] in ("empty", "idle"):
+            return []
+        first = p["steps"][0]["label"] if p["steps"] else "cards"
+        hm = lambda s: int(s[:2]) * 60 + int(s[3:5])
+        last = hm(LAST_NUDGE)
+        out = []
+        for i in range(max(1, int(days))):
+            day = on + timedelta(days=i)
+            if day == today() and self.goal(day)["met"]:
+                continue
+            blocks = []
+            if self.svc.planner:
+                for e in self.svc.planner.range(day, 1):
+                    if not e.get("time") or e.get("date") != day.isoformat() or e.get("status") in ("done", "skipped", "cancelled"):
+                        continue
+                    s = datetime.fromisoformat(e["start"]).astimezone(TZ)
+                    a = s.hour * 60 + s.minute
+                    blocks.append((a, a + int(e.get("duration_min") or 0)))
+            placed = []
+            for name, at, title, text in (("usual", hm(self._usual_time()), "Mission ready", f"{p['minutes']} min: {first}"),
+                                          ("late", hm(LATE_NUDGE), "Still time", f"{p['minutes']} min, then you're free")):
+                for _ in range(5):                       # blocks can chain: one ends where the next begins
+                    cover = next((b for b in blocks if b[0] <= at < b[1]), None)
+                    if not cover:
+                        break
+                    at = cover[1] + 5
+                if at > last or any(abs(at - x) < 15 for x in placed):
+                    continue
+                placed.append(at)
+                when = datetime.combine(day, datetime.min.time(), tzinfo=TZ) + timedelta(minutes=at)
+                out.append({"key": f"study:{day.isoformat()}:{name}", "at": when.isoformat(), "kind": "nudge", "title": title, "text": text})
+        return out
 
     def budget(self, on: date | None = None) -> dict:
         """What today holds for cards: new cards left in the daily budget and the whole due pile, shown, never hidden."""
@@ -341,9 +456,22 @@ class Engine:
         lim = (today() + timedelta(days=1)).isoformat()
         return self.st.one("SELECT * FROM homework WHERE done=0 AND due<=? ORDER BY due LIMIT 1", (lim,))
 
-    def plan(self, device="desk", kind="", topic_id=None, skip_topics=()) -> dict:
-        """What START would run right now. Pure reading: nothing is created or asked of the model."""
-        dev = DEVICES["phone" if device == "phone" else "desk"]
+    @staticmethod
+    def _cmin(n: int) -> int:
+        """Minutes for n cards at CARD_SECS each, rounded up."""
+        return max(1, math.ceil(n * CARD_SECS / 60))
+
+    @staticmethod
+    def _st(label, sub, mins, kind, count, device="any") -> dict:
+        return {"label": label, "sub": sub, "min": int(mins), "kind": kind, "count": int(count), "device": device}
+
+    def plan(self, device="desk", kind="", topic_id=None, skip_topics=(), minutes: int | None = None) -> dict:
+        """What START would run right now. Pure reading: nothing is created or asked of the model.
+        minutes (default DEFAULT_MINUTES[device]) sizes the path: under 8 it is cards only; otherwise a questions step, cards for the
+        rest, and on desk a paragraph or retry when 10 minutes are left. Trailing steps go until it fits, never the first."""
+        device = "phone" if device == "phone" else "desk"
+        dev = DEVICES[device]
+        M = max(1, min(240, _int(minutes, DEFAULT_MINUTES[device]))) if minutes is not None else DEFAULT_MINUTES[device]
         has = self.st.one("SELECT (SELECT COUNT(*) FROM cards WHERE state='approved') c, (SELECT COUNT(*) FROM questions WHERE state='active') q, (SELECT COUNT(*) FROM notes) n")
         if not (has["c"] or has["q"] or has["n"]) and not any(self._is_math(x["id"]) and self.st.one("SELECT 1 FROM topics WHERE subject_id=?", (x["id"],)) for x in self.st.subjects()):
             return {"kind": "empty", "minutes": 0, "steps": [], "headline": "My brain is empty. Feed me one page and I will have a session ready before you put the phone down."}
@@ -351,15 +479,15 @@ class Engine:
         if kind == "mini":
             cards = self._due_cards(limit=3) or self.st.q("SELECT c.*, t.name AS topic FROM cards c LEFT JOIN topics t ON t.id=c.topic_id WHERE c.state='approved' ORDER BY c.due LIMIT 3")
             out["cards"] = [c["id"] for c in cards]
-            return {**out, "minutes": 2, "headline": "Three cards. That is the whole deal.", "steps": [{"label": f"{len(cards)} cards", "sub": "then you are done", "min": 2}]}
+            return {**out, "minutes": 2, "headline": "Three cards. That is the whole deal.", "steps": [self._st(f"{len(cards)} cards", "then you are done", 2, "cards", len(cards))]}
         if kind == "topic" and topic_id:
             t = next((x for x in self.topics() if x["id"] == topic_id), None)
             if not t:
                 raise StudyError("no such topic", 404)
             cards = self.st.q("SELECT id FROM cards WHERE topic_id=? AND state='approved' ORDER BY due LIMIT 6", (topic_id,))
             out.update(cards=[c["id"] for c in cards], topic=t, kind="topic")
-            steps = ([{"label": f"{len(cards)} cards", "sub": t["name"], "min": max(1, len(cards) * CARD_SECS // 60)}] if cards else []) + \
-                    ([{"label": t["name"], "sub": "questions, marked by Cyph", "min": 6}] if self._has_material(t) else [])
+            steps = ([self._st(f"{len(cards)} cards", t["name"], self._cmin(len(cards)), "cards", len(cards))] if cards else []) + \
+                    ([self._st(t["name"], "questions, marked by Cyph", 6, "questions", 2)] if self._has_material(t) else [])
             return {**out, "minutes": sum(s["min"] for s in steps) or 1, "steps": steps, "headline": f"{t['name']}, and only {t['name']}. Let us go."}
         tests = [t for t in self._tests(1)]
         last = self._last_active()
@@ -368,12 +496,12 @@ class Engine:
             out.update(kind="homework", homework=hw)
             s = self._subj(hw["subject_id"])["name"]
             return {**out, "minutes": 15, "headline": f"Homework first: {hw['title']}. Doing it counts as today's session.",
-                    "steps": [{"label": f"{s}: {hw['title']}", "sub": "due " + hw["due"], "min": 15}]}
+                    "steps": [self._st(f"{s}: {hw['title']}", "due " + hw["due"], 15, "homework", 1)]}
         if tests and not kind:
             t = tests[0]
             sid = t["subject_id"]
             name = self._subj(sid)["name"]
-            cards = self._due_cards(sid, 15)
+            cards = self._due_cards(sid, max(5, (M - 18) * 60 // CARD_SECS))
             tt = [x for x in self.topics(sid) if x["id"] in self._test_topics() or not t.get("topics")]
             tt.sort(key=lambda x: 50 if x["score"] is None else x["score"])
             ready = [x["name"] for x in tt if x["label"] == "solid"]
@@ -381,39 +509,60 @@ class Engine:
             line = f"{name} only. Honest report: " + (", ".join(notyet[:2]) + (" is" if len(notyet[:2]) == 1 else " are") + " not ready" if notyet else "you look ready") + \
                    (", " + ready[0] + " is solid." if ready else ".")
             out.update(kind="prep", cards=[c["id"] for c in cards], subject=sid, prep_topics=[x["id"] for x in tt[:4] if self._has_material(x)], test=t)
-            steps = [{"label": x["name"], "sub": "questions until it sticks", "min": 6} for x in tt[:3] if self._has_material(x)]
+            steps = [self._st(x["name"], "questions until it sticks", 6, "questions", 2) for x in tt[:3] if self._has_material(x)]
             if cards:
-                steps.append({"label": f"{name} cards", "sub": f"{len(cards)} to go", "min": max(1, len(cards) * CARD_SECS // 60)})
-            return {**out, "minutes": 25, "headline": line, "steps": steps or [{"label": name, "sub": "cards", "min": 5}]}
+                steps.append(self._st(f"{name} cards", f"{len(cards)} to go", self._cmin(len(cards)), "cards", len(cards)))
+            steps = steps or [self._st(name, "cards", 5, "cards", 0)]
+            return {**out, "minutes": 25, "headline": line, "steps": steps}
         if last and (today() - last).days >= 5 and not kind:
-            cards = sorted(self.st.due(None, 400), key=lambda c: -c["ease"])[:8]
+            cards = sorted(self.st.due(None, 400), key=lambda c: -c["ease"])[:max(3, min(8, M * 60 // CARD_SECS))]
             if cards:
                 out.update(kind="comeback", cards=[c["id"] for c in cards])
                 return {**out, "minutes": 6, "headline": "You vanished. I napped. No lecture. Six easy minutes to warm up.",
-                        "steps": [{"label": "A few cards you nearly know", "sub": "the rest can wait", "min": 6}]}
-        cards = self._due_cards(limit=dev["cards"])
-        cards += self._new_cards(dev["cards"] - len(cards))
+                        "steps": [self._st("A few cards you nearly know", "the rest can wait", 6, "cards", len(cards))]}
+        def take(n):
+            got = self._due_cards(limit=max(0, n)) if n > 0 else []
+            return got + (self._new_cards(n - len(got)) if n > len(got) else [])
+
+        def card_step(cs):
+            names = sorted({self._subj(c["subject_id"])["name"] for c in cs})
+            return self._st("A few cards" if len(cs) > 3 else f"{len(cs)} cards", " and ".join(names[:3]), self._cmin(len(cs)), "cards", len(cs))
+
+        topic = None
+        if M < 8:                                        # a few minutes: cards only
+            cards = take(max(3, M * 60 // CARD_SECS))
+            if cards:
+                steps.append(card_step(cards))
+        else:
+            topic = self._pick_topic(skip_topics)
+            qmin = (4 if device == "phone" else 7) if topic else 0
+            cards = take((M - qmin) * 60 // CARD_SECS)
+            if cards:
+                steps.append(card_step(cards))
+            if topic:
+                n = dev["questions"]
+                steps.append(self._st(("Weak spot: " if topic["label"] == "weak" else "") + topic["name"],
+                                      ("plan an answer" if self.writing(topic["subject_id"]) else f"{n} question{'s' if n > 1 else ''}, marked by Cyph"),
+                                      qmin, "questions", n))
+            if device != "phone" and M - sum(s["min"] for s in steps) >= 10:
+                para = self._paragraph_due()
+                if para:
+                    out["paragraph"] = para["id"]
+                    steps.append(self._st(f"Weekly paragraph: {self._subj(para['subject_id'])['name']}", "one real question, you check it", 10, "paragraph", 1, "desk"))
+                else:
+                    rq = self._retry(topic["id"] if topic else None)
+                    if rq:
+                        out["retry"] = rq["id"]
+                        tn = (self._topic(rq["topic_id"]) or {}).get("name", "")
+                        steps.append(self._st("Second try: " + tn, "a question that got away", 4, "retry", 1))
+            while len(steps) > 1 and sum(s["min"] for s in steps) > M:      # fit the minutes: trailing steps go, never the first
+                gone = steps.pop()
+                if gone["kind"] == "questions":
+                    topic = None
+                elif gone["kind"] in ("paragraph", "retry"):
+                    out[gone["kind"]] = None
         out["cards"] = [c["id"] for c in cards]
-        if cards:
-            names = sorted({self._subj(c["subject_id"])["name"] for c in cards})
-            steps.append({"label": "A few cards" if len(cards) > 3 else f"{len(cards)} cards", "sub": " and ".join(names[:3]), "min": max(1, len(cards) * CARD_SECS // 60)})
-        topic = self._pick_topic(skip_topics)
-        if topic:
-            out["topic"] = topic
-            n = dev["questions"]
-            steps.append({"label": ("Weak spot: " if topic["label"] == "weak" else "") + topic["name"],
-                          "sub": ("plan an answer" if self.writing(topic["subject_id"]) else f"{n} question{'s' if n > 1 else ''}, marked by Cyph"), "min": 4 if device == "phone" else 7})
-        if device != "phone":
-            para = self._paragraph_due()
-            if para:
-                out["paragraph"] = para["id"]
-                steps.append({"label": f"Weekly paragraph: {self._subj(para['subject_id'])['name']}", "sub": "one real question, you check it", "min": 10})
-            else:
-                rq = self._retry(topic["id"] if topic else None)
-                if rq:
-                    out["retry"] = rq["id"]
-                    tn = (self._topic(rq["topic_id"]) or {}).get("name", "")
-                    steps.append({"label": "Second try: " + tn, "sub": "a question that got away", "min": 4})
+        out["topic"] = topic
         if not steps:
             return {**out, "kind": "idle", "minutes": 0, "steps": [], "headline": "Nothing due and nothing weak. Go build something. I will guard the cards."}
         return {**out, "minutes": sum(s["min"] for s in steps), "steps": steps, "headline": self._headline(topic, cards)}
@@ -449,12 +598,12 @@ class Engine:
         return None
 
     # ---- the front of Study -----------------------------------------------------------------------
-    def now(self, device="desk") -> dict:
+    def now(self, device="desk", minutes=None) -> dict:
         self.st.maybe_fit(today())                                   # a kv check; refits at most weekly, only past 1000 reviews
         day = today().isoformat()
         open_s = self.st.one("SELECT * FROM sessions WHERE state='open' AND day=? ORDER BY started DESC LIMIT 1", (day,))
         done = self.done_today()
-        p = self.plan(device)
+        p = self.plan(device, minutes=minutes)
         tests = self._tests(14)
         test = None
         if tests:
@@ -469,7 +618,9 @@ class Engine:
                 "weak": [{"id": t["id"], "name": t["name"], "subject": t["subject"], "label": t["label"], "score": t["score"], "test": t.get("test", "")} for t in self.weakest(3)],
                 "test": test, "debrief": {"done": bool(deb), "result": _j(deb["result"], None) if deb else None, "open": bool(deb and deb["state"] == "open")},
                 "inbox": {"today": len(src), "reading": sum(1 for s in src if s["status"] == "processing"), "titles": [s["title"] for s in src[:3]]},
-                "homework": [{**h, "subject": self._subj(h["subject_id"])["name"]} for h in self.st.q("SELECT * FROM homework WHERE done=0 ORDER BY due")]}
+                "homework": [{**h, "subject": self._subj(h["subject_id"])["name"]} for h in self.st.q("SELECT * FROM homework WHERE done=0 ORDER BY due")],
+                "goal": self.goal(), "streak": self.streak(), "budget": self.budget(), "flags": self.flags(),
+                "minutes_default": DEFAULT_MINUTES["phone" if device == "phone" else "desk"]}
 
     def nudge(self, device="phone") -> str | None:
         """The reminder line, or None when today is already done or there is nothing to do."""
@@ -614,7 +765,7 @@ class Engine:
         return body
 
     # ---- running a session ------------------------------------------------------------------------
-    def start(self, device="desk", kind="", topic_id=None) -> dict:
+    def start(self, device="desk", kind="", topic_id=None, minutes=None) -> dict:
         device = "phone" if device == "phone" else "desk"
         day = today().isoformat()
         for old in self.st.q("SELECT id FROM sessions WHERE state='open'"):
@@ -623,9 +774,9 @@ class Engine:
         if kind == "more":
             seen = [_j(s["info"], {}).get("topic") for s in self.st.q("SELECT info FROM sessions WHERE day=?", (day,))]
             skip, kind = tuple(x for x in seen if x), ""
-            p = self.plan(device, "more", skip_topics=skip)
+            p = self.plan(device, "more", skip_topics=skip, minutes=minutes)
         else:
-            p = self.plan(device, kind, topic_id)
+            p = self.plan(device, kind, topic_id, minutes=minutes)
         if p["kind"] in ("empty", "idle"):
             raise StudyError(p["headline"], 409)
         steps = []
