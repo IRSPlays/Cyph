@@ -62,6 +62,9 @@ def speech_for_server(log):
         async def tts(self, text):
             return await speech.speak(key, text)
 
+        def tts_stream(self, text):
+            return speech.speak_stream(key, text)
+
     log("info", "core: voice for the phone is on (Cartesia)")
     return Speech()
 

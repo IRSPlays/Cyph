@@ -77,13 +77,16 @@ def transcribe(key: str, pcm: bytes) -> str:
         raise SpeechError(f"hearing failed ({type(e).__name__})")
 
 
-async def speak(key: str, text: str, voice: str = VOICES[0][0], speed: float = 1.0) -> bytes:
-    """text -> a WAV (24 kHz mono 16-bit) in his voice."""
-    from websockets.asyncio.client import connect
+TTS_MSG_TIMEOUT_S = 15.0
+
+
+async def speak_stream(key: str, text: str, voice: str = VOICES[0][0], speed: float = 1.0):
+    """text -> raw PCM chunks (24 kHz mono s16le) as Cartesia sends them. "nothing to say" is raised before any connection;
+    the socket closes as soon as the consumer stops iterating (this generator's async-with exits)."""
     text = speakable(text)
     if not text:
         raise SpeechError("nothing to say")
-    pcm = bytearray()
+    from websockets.asyncio.client import connect
     try:
         async with connect(TTS_URL, additional_headers={X_API: key}, open_timeout=6, max_size=2 ** 22) as ws:
             await ws.send(json.dumps({
@@ -91,22 +94,26 @@ async def speak(key: str, text: str, voice: str = VOICES[0][0], speed: float = 1
                 "context_id": uuid.uuid4().hex, "continue": False, "max_buffer_delay_ms": 0,
                 "output_format": {"container": "raw", "encoding": "pcm_s16le", "sample_rate": OUT_RATE},
                 "generation_config": {"speed": speed}}))
-
-            async def read():
-                async for raw in ws:
-                    d = json.loads(raw)
-                    kind = d.get("type")
-                    if kind == "chunk" and d.get("data"):
-                        pcm.extend(base64.b64decode(d["data"]))
-                    elif kind == "done":
-                        return
-                    elif kind == "error":
-                        raise SpeechError(f"speaking failed ({d.get('status_code')})")
-            await asyncio.wait_for(read(), 40)
+            while True:
+                d = json.loads(await asyncio.wait_for(ws.recv(), TTS_MSG_TIMEOUT_S))
+                kind = d.get("type")
+                if kind == "chunk" and d.get("data"):
+                    yield base64.b64decode(d["data"])
+                elif kind == "done":
+                    return
+                elif kind == "error":
+                    raise SpeechError(f"speaking failed ({d.get('status_code')})")
     except SpeechError:
         raise
     except Exception as e:
         raise SpeechError(f"speaking failed ({type(e).__name__})")
+
+
+async def speak(key: str, text: str, voice: str = VOICES[0][0], speed: float = 1.0) -> bytes:
+    """text -> a WAV (24 kHz mono 16-bit) in his voice: the stream, collected."""
+    pcm = bytearray()
+    async for chunk in speak_stream(key, text, voice, speed):
+        pcm.extend(chunk)
     if not pcm:
         raise SpeechError("no audio came back")
     buf = io.BytesIO()

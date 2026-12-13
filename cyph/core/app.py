@@ -19,6 +19,7 @@ from ..memory import FILES, MemoryStore, Rejected
 from .arm import ArmBridge, Offline, Rejected as ArmRejected
 from .devices import DeviceStore
 from .limiter import Limiter
+from .voice_stream import add_voice_stream
 from .planner import MAX_YEAR, MIN_YEAR, Planner
 from .proposals import accept
 
@@ -283,6 +284,8 @@ def create_app(d: Deps) -> FastAPI:
         finally:
             voice_gate["n"] -= 1
         return {"wav": base64.b64encode(wav).decode()}
+
+    add_voice_stream(app, d, auth, voice_gate)
 
     @app.get("/brain")
     def brain_status(dev: dict = Depends(auth)):
