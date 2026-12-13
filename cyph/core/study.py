@@ -5,6 +5,7 @@ real one (GeminiStudyAI) is only built when the server runs. Problems come back 
 safe to show."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
@@ -158,6 +159,9 @@ CREATE TABLE IF NOT EXISTS tests(id TEXT PRIMARY KEY, subject_id TEXT, title TEX
 CREATE TABLE IF NOT EXISTS notebooks(id TEXT PRIMARY KEY, subject_id TEXT, title TEXT, created TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS pages(id TEXT PRIMARY KEY, notebook_id TEXT, idx INTEGER, background TEXT, strokes TEXT,
   updated TEXT);
+CREATE TABLE IF NOT EXISTS page_checks(page_id TEXT PRIMARY KEY, state TEXT, topic_id TEXT, hash TEXT, result TEXT, error TEXT,
+  created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS topic_points(topic_id TEXT PRIMARY KEY, key TEXT, points TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY, subject_id TEXT, title TEXT, created TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS board_items(id TEXT PRIMARY KEY, board_id TEXT, kind TEXT, x REAL, y REAL, w REAL, h REAL,
   data TEXT, updated TEXT);
@@ -183,6 +187,38 @@ def new_id(prefix: str) -> str:
     return prefix + secrets.token_hex(4)
 
 
+def render_page(page: dict):
+    """A notebook page (as StudyStore.page returns it) drawn at the shared page size, 1000x1414, ink dark on white."""
+    from PIL import Image, ImageColor, ImageDraw
+    W, H = 1000, 1414
+    im = Image.new("RGB", (W, H), "white")
+    dr = ImageDraw.Draw(im)
+    bg = page["background"]
+    if bg in ("lined", "grid"):
+        for y in range(80, H, 40):
+            dr.line([(0, y), (W, y)], fill="#cfd8e3", width=1)
+    if bg == "grid":
+        for x in range(0, W, 40):
+            dr.line([(x, 0), (x, H)], fill="#cfd8e3", width=1)
+    if bg == "dots":
+        for y in range(40, H, 40):
+            for x in range(40, W, 40):
+                dr.ellipse([x - 1, y - 1, x + 1, y + 1], fill="#9aa5b1")
+    for s in page["strokes"]:
+        pts = [tuple(q) for q in s["pts"]]
+        col = s["c"] if s["c"].lower() not in ("#e8e4d8", "#fff", "#ffffff") else "#222222"
+        try:
+            ImageColor.getrgb(col)
+        except ValueError:
+            col = "#222222"
+        if len(pts) == 1:
+            x, y = pts[0]
+            dr.ellipse([x - s["w"], y - s["w"], x + s["w"], y + s["w"]], fill=col)
+        else:
+            dr.line(pts, fill=col, width=max(1, int(s["w"])), joint="curve")
+    return im
+
+
 class StudyStore:
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -205,7 +241,8 @@ class StudyStore:
                                      ("attempts", "tag", "TEXT DEFAULT ''"), ("cards", "stability", "REAL"),
                                      ("cards", "difficulty", "REAL"), ("cards", "last_review", "TEXT"), ("reviews", "rating", "INTEGER"),
                                      ("topics", "code", "TEXT DEFAULT ''"), ("topics", "level", "TEXT DEFAULT 'upper'"),
-                                     ("sources", "topic_id", "TEXT DEFAULT ''"), ("sources", "reviewed", "INTEGER DEFAULT 0")):
+                                     ("sources", "topic_id", "TEXT DEFAULT ''"), ("sources", "reviewed", "INTEGER DEFAULT 0"),
+                                     ("pages", "kind", "TEXT DEFAULT 'notes'"), ("pages", "topic_id", "TEXT DEFAULT ''")):
                 if not any(r[1] == col for r in self.db.execute(f"PRAGMA table_info({table})")):
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                     if (table, col) == ("sources", "reviewed"):     # imports from before the inbox queue were already seen
@@ -867,13 +904,16 @@ class StudyStore:
         rows = self.q("SELECT id FROM notebooks" + (" WHERE subject_id=?" if subject_id else "") + " ORDER BY updated DESC", (subject_id,) if subject_id else ())
         return [self.notebook(r["id"]) for r in rows]
 
-    def add_page(self, nid, background="lined"):
+    def add_page(self, nid, background="lined", kind="notes", topic_id=""):
         self.notebook_exists(nid)
         if background not in ("lined", "grid", "blank", "dots"):
             raise StudyError("background: lined, grid, dots or blank")
+        if kind not in ("notes", "blurt"):
+            raise StudyError("kind: notes or blurt")
         idx = (self.one("SELECT MAX(idx) m FROM pages WHERE notebook_id=?", (nid,))["m"] or 0) + 1
         pid = new_id("p")
-        self.run("INSERT INTO pages VALUES(?,?,?,?,?,?)", (pid, nid, idx, background, "[]", now_iso()))
+        self.run("INSERT INTO pages(id, notebook_id, idx, background, strokes, updated, kind, topic_id) VALUES(?,?,?,?,?,?,?,?)",
+                 (pid, nid, idx, background, "[]", now_iso(), kind, topic_id or ""))
         return pid
 
     def notebook_exists(self, nid):
@@ -884,7 +924,10 @@ class StudyStore:
         p = self.one("SELECT * FROM pages WHERE id=?", (pid,))
         if not p:
             raise StudyError("no such page", 404)
+        p["hash"] = hashlib.sha1((p["strokes"] or "[]").encode()).hexdigest()     # of the strokes JSON exactly as stored
         p["strokes"] = json.loads(p["strokes"] or "[]")
+        p["kind"] = p.get("kind") or "notes"
+        p["topic_id"] = p.get("topic_id") or ""
         return p
 
     def save_page(self, pid, strokes, background=None):
@@ -1757,38 +1800,8 @@ class StudyService:
 
     # -- notebook export
     def notebook_pdf(self, nid) -> bytes:
-        from PIL import Image, ImageColor, ImageDraw
         nb = self.store.notebook(nid)
-        W, H = 1000, 1414
-        imgs = []
-        for p in nb["pages"]:
-            page = self.store.page(p["id"])
-            im = Image.new("RGB", (W, H), "white")
-            dr = ImageDraw.Draw(im)
-            bg = page["background"]
-            if bg in ("lined", "grid"):
-                for y in range(80, H, 40):
-                    dr.line([(0, y), (W, y)], fill="#cfd8e3", width=1)
-            if bg == "grid":
-                for x in range(0, W, 40):
-                    dr.line([(x, 0), (x, H)], fill="#cfd8e3", width=1)
-            if bg == "dots":
-                for y in range(40, H, 40):
-                    for x in range(40, W, 40):
-                        dr.ellipse([x - 1, y - 1, x + 1, y + 1], fill="#9aa5b1")
-            for s in page["strokes"]:
-                pts = [tuple(q) for q in s["pts"]]
-                col = s["c"] if s["c"].lower() not in ("#e8e4d8", "#fff", "#ffffff") else "#222222"
-                try:
-                    ImageColor.getrgb(col)
-                except ValueError:
-                    col = "#222222"
-                if len(pts) == 1:
-                    x, y = pts[0]
-                    dr.ellipse([x - s["w"], y - s["w"], x + s["w"], y + s["w"]], fill=col)
-                else:
-                    dr.line(pts, fill=col, width=max(1, int(s["w"])), joint="curve")
-            imgs.append(im)
+        imgs = [render_page(self.store.page(p["id"])) for p in nb["pages"]]
         buf = io.BytesIO()
         imgs[0].save(buf, "PDF", save_all=True, append_images=imgs[1:], resolution=100)
         return buf.getvalue()
