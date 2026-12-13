@@ -24,10 +24,10 @@ class TestPageStore(Base):
     def test_render_page_is_page_sized_and_draws_ink(self):
         from cyph.core.study import render_page
         nb = self.store.add_notebook(self.chem, "Chem"); pid = nb["pages"][0]["id"]
-        self.store.save_page(pid, [{"c": "#e8e4d8", "w": 4, "pts": [[100, 100], [400, 100]]}])
+        self.store.save_page(pid, [{"c": "#e8e4d8", "w": 4, "pts": [[100, 110], [400, 110]]}])
         im = render_page(self.store.page(pid))
         self.assertEqual(im.size, (1000, 1414))
-        self.assertNotEqual(im.getpixel((250, 100)), (255, 255, 255))
+        self.assertEqual(im.getpixel((250, 110)), (34, 34, 34))     # off every rule line (80, 120, ...), the ink colour
 
     def test_new_tables_exist_and_a_bad_kind_is_refused(self):
         from cyph.core.study import StudyError
