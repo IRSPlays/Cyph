@@ -1,12 +1,9 @@
 import "./study3.css";
 import { useEffect, useRef } from "react";
 import { paint } from "../ipad/study/Ink";
-import { PAGE_H, PAGE_W } from "../lib/ink";
+import { MARGIN_X, PAGE_H, PAGE_W, RULE } from "../lib/ink";
 import type { InkStroke } from "../lib/types";
 
-/** Ruled lines, in page units, so ink written on one device sits on the same rules everywhere; the red margin line too. */
-export const RULE = 68;
-export const MARGIN_X = 64;
 const NONE = new Set<number>();
 
 /** A notebook page, read only: the paper (CSS, so it stays sharp at any size) and the ink drawn at `PAGE_W × PAGE_H`
@@ -31,7 +28,7 @@ export function PageCanvas({ strokes, background, width, paper = "cream" }: {
 
   const bg = ["lined", "grid", "dots", "blank"].includes(background) ? background : "lined";
   return (
-    <div className={`s3-page s3-paper-${paper} s3-bg-${bg}`} style={{ width, height, "--rule": `${(RULE / PAGE_H) * 100}%`, "--margin": `${(MARGIN_X / PAGE_W) * 100}%` } as React.CSSProperties}>
+    <div className={`s3-page s3-paper-${paper} s3-bg-${bg}`} style={{ width, height, "--rule": `${(RULE / PAGE_H) * 100}%`, "--margin": `${(MARGIN_X / PAGE_W) * 100}%`, "--col": `${(RULE / PAGE_W) * 100}%` } as React.CSSProperties}>
       <canvas ref={cv} aria-hidden="true" />
     </div>
   );

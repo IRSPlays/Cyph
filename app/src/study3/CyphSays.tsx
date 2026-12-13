@@ -12,12 +12,23 @@ const VOICE_KEY = "cyph.study.voice";
 export const studyVoiceOn = () => { try { return localStorage.getItem(VOICE_KEY) !== "off"; } catch { return true; } };
 export const setStudyVoice = (on: boolean) => { try { localStorage.setItem(VOICE_KEY, on ? "on" : "off"); } catch { /* private mode */ } };
 
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The text with the `hot` substrings in coral and the `bold` ones in cream bold (v3-notes); the text itself is unchanged. */
+function stressed(text: string, hot: string[] = [], bold: string[] = []): React.ReactNode {
+  const all = [...hot, ...bold].filter(Boolean);
+  if (!all.length) return text;
+  const parts = text.split(new RegExp(`(${all.sort((a, b) => b.length - a.length).map(esc).join("|")})`, "g"));
+  return parts.map((p, i) => (i % 2 === 0 ? p : bold.includes(p) ? <b key={i}>{p}</b> : <em key={i}>{p}</em>));
+}
+
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(t.tagName));
 
 /** Cyph speaks first on every study page: his face, what he says, and 2 or 3 replies. `column` is the PC's right column
  *  (with Hold Space to talk and a box to type in), `line` a one-row strip, `panel` a card inside a page. */
-export function CyphSays({ layout, mood, text, replies, speak = false, onAsk }: {
+export function CyphSays({ layout, mood, text, replies, speak = false, onAsk, hot, bold }: {
   layout: "column" | "line" | "panel"; mood: string; text: string; replies: Reply[]; speak?: boolean; onAsk?: (text: string) => void;
+  /** Parts of `text` to stress: `hot` in coral (what he skipped), `bold` in cream (a word to confirm). */
+  hot?: string[]; bold?: string[];
 }) {
   const eng = useRef<CyphEngine | null>(null);
   const [typed, setTyped] = useState("");
@@ -54,7 +65,7 @@ export function CyphSays({ layout, mood, text, replies, speak = false, onAsk }: 
       {face}
       <div className="s3-cyph-body">
         {layout === "column" && <p className="s3-who"><b>CYPH</b> your study buddy</p>}
-        <p className="s3-say" aria-live="polite">{text}</p>
+        <p className="s3-say" aria-live="polite">{stressed(text, hot, bold)}</p>
         {replies.length > 0 && (
           <div className="s3-replies">
             {replies.slice(0, 3).map((r, i) => <button key={r.label} className={i === 0 ? "s3-main" : ""} onClick={r.onPick}>{r.label}</button>)}

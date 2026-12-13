@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { QUIET, checkLine, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, newGaps, replyAction, rowLabel, shelf } from "./notesCheck";
+import { QUIET, checkLine, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
+import { MARGIN_X, PAGE_H, PAGE_W } from "./ink";
 import { createMockStudy, mockupPage, recount } from "./mockStudy";
 import type { CheckLine, NotesPage, PageCheck } from "./types";
 
@@ -168,5 +169,90 @@ describe("the PC page list", () => {
     expect(eyebrow(pages[2], "2026-12-14")).toBe("Chemistry, today in school");
     expect(eyebrow(pages[0], "2026-12-14")).toBe("Chemistry, Wednesday");
     expect(eyebrow(null, "2026-12-14")).toBe("From your iPad notebooks");
+  });
+});
+
+describe("placeMark", () => {
+  type B = [number, number, number, number];
+  const hits = (r: { x: number; y: number }, w: number, h: number, boxes: B[]) =>
+    boxes.some(([a, b, c, d]) => r.x < c && r.x + w > a && r.y < d && r.y + h > b);
+  const rows = (n: number, x1: number, gap: number, h = 50): B[] => Array.from({ length: n }, (_, i) => [96, 120 + i * (h + gap), x1, 120 + i * (h + gap) + h] as B);
+  it("sits right of a short line", () => {
+    const boxes = rows(3, 450, 18);
+    const r = placeMark(boxes[1], 260, 30, boxes);
+    expect(r.x).toBeGreaterThanOrEqual(450);
+    expect(hits(r, 260, 30, boxes)).toBe(false);
+  });
+  it("never lands on ink when every line runs the full width", () => {
+    for (const gap of [40, 18, 0, -6]) {
+      const boxes = rows(6, 985, gap);
+      for (const k of [0, 2, 5]) {
+        const r = placeMark(boxes[k], 260, 30, boxes);
+        expect(hits(r, 260, 30, boxes)).toBe(false);
+        expect(r.x).toBeGreaterThanOrEqual(MARGIN_X);
+        expect(r.x + 260).toBeLessThanOrEqual(PAGE_W);
+        expect(r.y + 30).toBeLessThanOrEqual(PAGE_H);
+      }
+    }
+  });
+  it("uses the space above a full-width line when there is room", () => {
+    const boxes = rows(4, 985, 40);
+    const r = placeMark(boxes[2], 260, 30, boxes);
+    expect(r.y + 30).toBeLessThanOrEqual(boxes[2][1]);
+    expect(r.y).toBeGreaterThanOrEqual(boxes[1][3]);
+  });
+  it("keeps off other marks too", () => {
+    const boxes = rows(2, 985, 0);
+    const gapBox: B = [78, boxes[1][3] + 4, 950, boxes[1][3] + 100];
+    const r = placeMark(boxes[1], 260, 30, [...boxes, gapBox]);
+    expect(hits(r, 260, 30, [...boxes, gapBox])).toBe(false);
+  });
+});
+
+describe("checkLine emphasis", () => {
+  it("pc marks the skipped points hot and the guess bold, inside the same text", () => {
+    const r = checkLine(mockupPage, "pc");
+    expect(r.hot).toEqual(["conducts when molten or dissolved", "brittle"]);
+    expect(r.bold).toEqual(["lattice"]);
+    for (const s of [...r.hot!, ...r.bold!]) expect(r.lines.join(" ")).toContain(s);
+  });
+  it("ipad bolds the guess only", () => {
+    const r = checkLine(mockupPage, "ipad");
+    expect(r.hot ?? []).toEqual([]);
+    expect(r.bold).toEqual(["lattice"]);
+  });
+  it("nothing to stress with no gaps", () => {
+    const r = checkLine(mk({ missing: [], covered: 8 }), "pc");
+    expect(r.hot ?? []).toEqual([]);
+    expect(r.bold ?? []).toEqual([]);
+  });
+});
+
+describe("markBox", () => {
+  it("sizes a mark from its css font, with the px floor taking over on a small page", () => {
+    // 1000px page: 1.9cqw = 19px = 19 page units; 400px page: the 10px floor is 25 page units
+    const big = markBox(21, 1000, 1.9, 10), small = markBox(21, 400, 1.9, 10);
+    expect(small.w).toBeGreaterThan(big.w);
+    expect(small.h).toBeGreaterThan(big.h);
+    expect(big.h).toBeCloseTo(19 * 1.4 + 12, 0);
+    expect(small.h).toBeCloseTo(25 * 1.4 + 12, 0);
+  });
+  it("is the cqw size when there is no width yet", () => {
+    expect(markBox(10, 0, 2, 10)).toEqual(markBox(10, PAGE_W, 2, 10));
+  });
+});
+
+describe("the mock files a notebook under a subject", () => {
+  it("needs_subject, then PATCH the subject, then the check runs", async () => {
+    const h = createMockStudy(() => {}, () => "2026-12-14");
+    const q = new URLSearchParams();
+    await h("GET", "/study/checks", q, {});
+    const nb = (await h("POST", "/study/notebooks", q, { title: "Loose" })) as { id: string; pages: { id: string }[] };
+    const pid = nb.pages[0].id;
+    await h("PUT", `/study/pages/${pid}`, q, { strokes: [{ c: "#e8e4d8", w: 3, pts: [[100, 100], [200, 110]] }] });
+    expect(((await h("POST", `/study/pages/${pid}/check`, q, {})) as PageCheck).state).toBe("needs_subject");
+    await expect(h("PATCH", `/study/notebooks/${nb.id}`, q, { subject: "Latin" })).rejects.toMatchObject({ status: 404 });
+    await h("PATCH", `/study/notebooks/${nb.id}`, q, { subject: "Chemistry" });
+    expect(((await h("POST", `/study/pages/${pid}/check`, q, {})) as PageCheck).state).toBe("done");
   });
 });

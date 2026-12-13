@@ -4,6 +4,9 @@ import type { InkStroke } from "./types";
 
 export const PAGE_W = 1000;
 export const PAGE_H = 1414;
+/** Ruled-line spacing and the red margin line's x, in page units: one source for every device that draws or marks a page. */
+export const RULE = 68;
+export const MARGIN_X = 64;
 export const COLORS = ["#e8e4d8", "#5dff7a", "#d9984a", "#f08a73", "#5b9fb8", "#b79df0"];
 
 const dist2 = (ax: number, ay: number, bx: number, by: number) => (ax - bx) ** 2 + (ay - by) ** 2;

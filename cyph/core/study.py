@@ -901,6 +901,14 @@ class StudyStore:
                        for p in self.q("SELECT id, idx, background FROM pages WHERE notebook_id=? ORDER BY idx", (nid,))]
         return nb
 
+    def set_notebook_subject(self, nid, subject_id):
+        """File a notebook under a subject (one made without one), so its pages can be checked."""
+        self.notebook_exists(nid)
+        if not subject_id:
+            raise StudyError("subject is required")
+        self.run("UPDATE notebooks SET subject_id=?, updated=? WHERE id=?", (subject_id, now_iso(), nid))
+        return self.notebook(nid)
+
     def notebooks(self, subject_id=None):
         rows = self.q("SELECT id FROM notebooks" + (" WHERE subject_id=?" if subject_id else "") + " ORDER BY updated DESC", (subject_id,) if subject_id else ())
         return [self.notebook(r["id"]) for r in rows]

@@ -542,6 +542,12 @@ def add_study_routes(app, d, auth, changed):
     def nb_get(nid: str, dev: dict = Depends(auth)):
         return guard(lambda: svc().store.notebook(nid))
 
+    @app.patch("/study/notebooks/{nid}")
+    def nb_subject(nid: str, body: TitleIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().store.set_notebook_subject(nid, sid(body.subject)))
+        changed("study")
+        return got
+
     @app.delete("/study/notebooks/{nid}")
     def nb_del(nid: str, dev: dict = Depends(auth)):
         guard(lambda: svc().store.remove_notebook(nid))

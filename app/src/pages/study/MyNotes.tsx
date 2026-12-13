@@ -114,7 +114,7 @@ function PageView({ p, quiet }: { p: NotesPage; quiet: boolean }) {
   return (
     <div className="s3-wide">
       {check.error && !c ? <div className="s3-fail">Could not load Cyph's check. <button className="s3-btn" onClick={() => void check.refresh()}>Retry</button></div>
-        : c && <CheckState c={c} p={p} quiet={quiet} />}
+        : c && <CheckState key={c.state} c={c} p={p} quiet={quiet} />}
       <div className="s3-sheet" ref={sheet}>
         {w > 0 && (
           <div className="s3-pagebox">
@@ -160,7 +160,20 @@ function CheckState({ c, p, quiet }: { c: PageCheck; p: NotesPage; quiet: boolea
       );
     }
     case "needs_subject":
-      return <div className="s3-cstate"><p>This notebook has no subject yet. Pick one for it on the iPad, then Cyph can check it.</p></div>;
+      return (
+        <div className="s3-cstate s3-checkpick">
+          <p>Which subject is {p.notebook || "this notebook"}? Cyph files the notebook there and checks the page.</p>
+          <label className="s3-pick">Subject
+            <select value={topic} onChange={(e) => setTopic(e.target.value)}>
+              <option value="">Pick the subject</option>
+              {(lib.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          <button className="s3-btn s3-main" disabled={!topic || busy} onClick={run(async () => {
+            try { await api.studyNotebookSubject(p.notebook_id, topic); await checkNow(pid); } catch (e) { toast(errText(e)); }
+          })}>Check it</button>
+        </div>
+      );
     case "failed":
       return <div className="s3-cstate s3-cfail"><p>{c.error || "Cyph couldn't read this page."}</p><button className="s3-btn" disabled={busy} onClick={run(() => checkNow(pid))}>Try again</button></div>;
     case "empty":

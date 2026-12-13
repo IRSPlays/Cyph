@@ -1,15 +1,20 @@
 import "./study3.css";
-import { Fragment } from "react";
-import { PAGE_H, PAGE_W } from "../lib/ink";
-import { coverageLine, fixWord, layoutMarks } from "../lib/notesCheck";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { MARGIN_X, PAGE_H, PAGE_W } from "../lib/ink";
+import { coverageLine, fixWord, layoutMarks, markBox, placeMark } from "../lib/notesCheck";
 import type { CheckLine, PageCheck } from "../lib/types";
-import { MARGIN_X } from "./PageCanvas";
 
 const X = (x: number) => `${(x / PAGE_W) * 100}%`;
 const Y = (y: number) => `${(y / PAGE_H) * 100}%`;
+/** Page units as a length that scales with the page's width (the page box is the size container). */
+const U = (u: number) => `${(u / PAGE_W) * 100}cqw`;
 const GLYPH = { ok: "✓", unsure: "?", wrong: "✗" } as const;
 const SAYS = { ok: "read and counted", unsure: "not sure how this reads", wrong: "this looks wrong" } as const;
-const GAP_X0 = MARGIN_X + 14, GAP_X1 = 950;
+const GAP_X0 = MARGIN_X + 14, GAP_X1 = 950, GAP_SPACE = 12;
+// the CSS fonts of the chip and the fix (study3.css): max(floor px, n cqw)
+const CHIP = { cqw: 1.9, floor: 10 }, FIX = { cqw: 4, floor: 13 };
+
+type Box = [number, number, number, number];
 
 /** Where the unsure word sits inside a line's box, guessed from where it sits in the text (handwriting runs roughly even). */
 function unsureSpan(l: CheckLine): { x0: number; x1: number } {
@@ -22,27 +27,46 @@ function unsureSpan(l: CheckLine): { x0: number; x1: number } {
 
 /** Cyph's marks on a checked page: an absolutely positioned layer over a page box of the same aspect (PAGE_W × PAGE_H).
  *  Ticks sit in the left margin; the unsure highlight and the wrong ring are drawn round the ink, never filled over it
- *  (the highlight multiplies, so the ink stays as dark as he wrote it); the missing points are red dashed boxes under the
- *  last line. Tapping "did you mean …?" confirms the line as the guess. Draws nothing unless the check is done. */
+ *  (the highlight multiplies, so the ink stays as dark as he wrote it); the "did you mean" chip and the "fix" go where
+ *  placeMark finds space no line or gap box takes; the missing points are red dashed boxes under the last line, stacked
+ *  so a box that grows pushes the next one down. Tapping the chip confirms the line as the guess. Draws nothing unless
+ *  the check is done. */
 export function CheckMarks({ check, onConfirm }: { check: PageCheck; onConfirm: (n: number, text: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [px, setPx] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => setPx(el.clientWidth);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [check.state]);
   if (check.state !== "done") return null;
+
   const { ticks, gaps } = layoutMarks(check);
-  const unsure = check.lines.filter((l) => l.mark === "unsure");
-  const wrong = check.lines.filter((l) => l.mark === "wrong");
+  const avoid: Box[] = [...check.lines.map((l) => l.box),
+    ...(gaps.length ? [[GAP_X0, gaps[0].y, GAP_X1, gaps[gaps.length - 1].y + gaps[gaps.length - 1].h] as Box] : [])];
+  const place = (l: CheckLine, chars: number, f: { cqw: number; floor: number }) => {
+    const b = markBox(chars, px, f.cqw, f.floor);
+    const at = placeMark(l.box, b.w, b.h, avoid);
+    avoid.push([at.x, at.y, at.x + b.w, at.y + b.h]);           // two marks never land on each other either
+    return { left: X(at.x), top: Y(at.y) };
+  };
   return (
-    <div className="s3-marks" aria-label="Cyph's marks">
+    <div className="s3-marks" ref={ref} aria-label="Cyph's marks">
       {ticks.map((t) => (
         <span key={`t${t.n}`} className={`s3-mk s3-mk-${t.kind}`} style={{ top: Y(t.y), width: X(MARGIN_X) }} role="img" aria-label={`Line ${t.n}: ${SAYS[t.kind]}`}>{GLYPH[t.kind]}</span>
       ))}
-      {unsure.map((l) => {
+      {check.lines.filter((l) => l.mark === "unsure").map((l) => {
         const s = unsureSpan(l);
-        const [, y0, x1, y1] = l.box;
-        const below = x1 > 700;
+        const [, y0, , y1] = l.box;
         return (
           <Fragment key={`u${l.n}`}>
             <span className="s3-unclear" style={{ left: X(s.x0), width: X(s.x1 - s.x0), top: Y(y0 + 2), height: Y(y1 - y0 - 4) }} />
             {l.guess && (
-              <button className="s3-mean" aria-label={`Line ${l.n}, did you mean ${l.guess}? Press if yes`} style={below ? { left: X(l.box[0]), top: Y(y1 + 6) } : { left: X(x1 + 16), top: Y((y0 + y1) / 2), translate: "0 -50%" }}
+              <button className="s3-mean" aria-label={`Line ${l.n}, did you mean ${l.guess}? Press if yes`} style={place(l, `did you mean ${l.guess}?`.length, CHIP)}
                 onClick={() => onConfirm(l.n, fixWord(l.text, l.guess).text)}>
                 did you mean <b>{l.guess}</b>?
               </button>
@@ -50,23 +74,23 @@ export function CheckMarks({ check, onConfirm }: { check: PageCheck; onConfirm: 
           </Fragment>
         );
       })}
-      {wrong.map((l) => {
+      {check.lines.filter((l) => l.mark === "wrong").map((l) => {
         const [x0, y0, x1, y1] = l.box;
         return (
           <Fragment key={`w${l.n}`}>
             <span className="s3-ring" style={{ left: X(x0 - 12), width: X(x1 - x0 + 26), top: Y(y0 - 4), height: Y(y1 - y0 + 8) }} />
-            {l.fix && <span className="s3-fix" style={{ left: X(Math.min(x1 + 30, PAGE_W - 220)), top: Y((y0 + y1) / 2) }}>{l.fix}</span>}
+            {l.fix && <span className="s3-fix" style={place(l, l.fix.length, FIX)}>{l.fix}</span>}
           </Fragment>
         );
       })}
-      {gaps.map((g) => {
-        const [lead, ...rest] = g.text.split(" ");
-        return (
-          <div key={`g${g.i}`} className="s3-gapbox" style={{ left: X(GAP_X0), width: X(GAP_X1 - GAP_X0), top: Y(g.y), minHeight: Y(g.h) }}>
-            <b>{lead}</b> {rest.join(" ")}
-          </div>
-        );
-      })}
+      {gaps.length > 0 && (
+        <div className="s3-gaps" style={{ left: X(GAP_X0), width: X(GAP_X1 - GAP_X0), top: Y(gaps[0].y), gap: U(GAP_SPACE) }}>
+          {gaps.map((g) => {
+            const [lead, ...rest] = g.text.split(" ");
+            return <div key={`g${g.i}`} className="s3-gapbox" style={{ minHeight: U(g.h) }}><b>{lead}</b> {rest.join(" ")}</div>;
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -386,6 +386,19 @@ class TestApi(Base):
         self.assertEqual(c.get("/study/cards/nope", headers=h).status_code, 405)
         self.assertEqual(c.patch("/study/cards/nope", headers=h, json={"front": "x"}).status_code, 404)
 
+    def test_a_notebook_gets_its_subject_later(self):
+        c, h = self.client, self.h
+        nb = c.post("/study/notebooks", headers=h, json={"title": "Loose"}).json()
+        self.assertIsNone(nb["subject_id"])
+        got = c.patch(f"/study/notebooks/{nb['id']}", headers=h, json={"subject": "Chemistry"})
+        self.assertEqual(got.status_code, 200)
+        chem = c.get("/study/notebooks", headers=h, params={"subject": "Chemistry"}).json()["notebooks"]
+        self.assertIn(nb["id"], [n["id"] for n in chem])
+        self.assertEqual(got.json()["subject_id"], [n for n in chem if n["id"] == nb["id"]][0]["subject_id"])
+        self.assertEqual(c.patch(f"/study/notebooks/{nb['id']}", headers=h, json={"subject": "Latin"}).status_code, 404)
+        self.assertEqual(c.patch("/study/notebooks/nope", headers=h, json={"subject": "Chemistry"}).status_code, 404)
+        self.assertEqual(c.patch(f"/study/notebooks/{nb['id']}", headers=h, json={}).status_code, 422)
+
     def test_notebooks_boards_and_pdf(self):
         c, h = self.client, self.h
         nb = c.post("/study/notebooks", headers=h, json={"subject": "Chemistry", "title": "Lab"}).json()

@@ -15,7 +15,7 @@ import { Questions, type Live } from "./Questions";
 import { Today } from "./Today";
 
 type Place = "today" | "notes" | "questions" | "weak";
-interface Said { text: string; mood: string; replies?: Reply[] }
+interface Said { text: string; mood: string; replies?: Reply[]; hot?: string[]; bold?: string[] }
 interface Talk { turns: DebriefOut["turns"]; ask: string; done: boolean; receipt: DebriefOut["receipt"] | null; cards: number; busy: boolean }
 
 const DOWN = "I can't reach Cyph's server right now. Check that it's switched on, then press Retry.";
@@ -149,7 +149,7 @@ export function StudyPC() {
             default: return () => {};
           }
         };
-        return { text: said.lines.join("\n\n"), mood: said.mood, replies: said.replies.map((label) => ({ label, onPick: act(label) })) };
+        return { text: said.lines.join("\n\n"), mood: said.mood, hot: said.hot, bold: said.bold, replies: said.replies.map((label) => ({ label, onPick: act(label) })) };
       }
     }
     if (place === "notes") {
@@ -201,7 +201,7 @@ export function StudyPC() {
             <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} /></>}
         </section>
       </main>
-      <CyphSays layout="column" mood={cyph.mood} text={cyph.text} replies={cyph.replies} speak={!down}
+      <CyphSays layout="column" mood={cyph.mood} text={cyph.text} replies={cyph.replies} hot={cyph.hot} bold={cyph.bold} speak={!down}
         onAsk={(t) => (talk && !talk.done ? void tell(t) : void ask(t, { question: live?.step?.q?.text, subject: live?.step?.q?.subject }))} />
     </div>
   );

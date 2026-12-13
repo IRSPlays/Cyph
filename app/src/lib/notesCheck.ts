@@ -1,5 +1,5 @@
 /** Notes check helpers, free of the DOM so they can be tested: where Cyph's marks sit on a page, and what he says about it. */
-import { PAGE_H } from "./ink";
+import { MARGIN_X, PAGE_H, PAGE_W } from "./ink";
 import type { CheckMissing, NotesPage, PageCheck } from "./types";
 
 export const QUIET = "Quiet in class. I'll check after school.";
@@ -35,7 +35,8 @@ export function layoutMarks(c: PageCheck, pageH = PAGE_H): Layout {
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** What Cyph says about a checked page. `mood` is the name of an existing Cyph mood. */
-export function checkLine(c: PageCheck, device: "ipad" | "pc" | "phone"): { lines: string[]; mood: string; replies: string[] } {
+/** `hot` (the skipped points) and `bold` (the guess) are substrings of `lines` to stress, as in v3-notes. */
+export function checkLine(c: PageCheck, device: "ipad" | "pc" | "phone"): { lines: string[]; mood: string; replies: string[]; hot?: string[]; bold?: string[] } {
   if (c.state === "needs_topic") return { lines: ["I can't tell which topic this page is. Pick it and I'll check."], mood: "curious", replies: ["Pick the topic"] };
   if (c.state === "needs_subject") return { lines: ["Which subject is this notebook?"], mood: "curious", replies: ["Pick the subject"] };
   if (c.state === "failed") return { lines: ["I couldn't read that page just now."], mood: "confused", replies: ["Try again"] };
@@ -51,13 +52,14 @@ export function checkLine(c: PageCheck, device: "ipad" | "pc" | "phone"): { line
   if (device === "ipad") {
     const lines = [`${c.covered} of ${c.total} covered, nice. Write the ${k} red box${k === 1 ? "" : "es"} in your own words, since that's how you remember them.`];
     if (u) lines.push(`Line ${u.n}: did you mean "${u.guess}"? Then I'll test you.`);
-    return { lines, mood: "curious", replies: [...(u ? [`Yes, ${u.guess}`] : []), "Test me", "Explain the gaps"] };
+    return { lines, mood: "curious", replies: [...(u ? [`Yes, ${u.guess}`] : []), "Test me", "Explain the gaps"], bold: u ? [u.guess] : [] };
   }
   let t = c.solid.length ? `${cap(c.solid[0].point)} is solid. But you skipped ` : "You skipped ";
   t += c.missing.map((m) => m.point).join(" and ") + ".";
   if (c.missing.every((m) => m.slide != null)) t += k === 2 ? " Both are on your teacher's slides." : k > 2 ? " They're on your teacher's slides." : " It's on your teacher's slides.";
   if (u) t += ` Also, line ${u.n}: did you write "${u.guess}"?`;
-  return { lines: [t], mood: "curious", replies: [...(u ? [`Yes, ${u.guess}`] : []), `Questions on the ${k} gap${s}`, "Explain the gaps to me"] };
+  return { lines: [t], mood: "curious", replies: [...(u ? [`Yes, ${u.guess}`] : []), `Questions on the ${k} gap${s}`, "Explain the gaps to me"],
+    hot: c.missing.map((m) => m.point), bold: u ? [u.guess] : [] };
 }
 
 export type ReplyAction = "confirm" | "test" | "explain" | "queue" | "pick";
@@ -134,4 +136,29 @@ export function eyebrow(p: NotesPage | null, today: string): string {
   if (!p) return "From your iPad notebooks";
   const s = p.subject || p.notebook;
   return dayOf(p) === today ? `${s}, today in school` : `${s}, ${weekday(dayOf(p), "long")}`;
+}
+
+type Box = [number, number, number, number];
+const overlaps = (x: number, y: number, w: number, h: number, b: Box) => x < b[2] && x + w > b[0] && y < b[3] && y + h > b[1];
+
+/** Where a w×h mark (a "did you mean" chip, a "fix") goes for the line `at`, in page units (top-left). It never covers a
+ *  line's ink or another mark (`avoid`, which should hold every line box and gap box): right of the line if it fits, else in
+ *  the space above it, else below it, else at the page's right edge, else the first free strip further down the page. */
+export function placeMark(at: Box, w: number, h: number, avoid: Box[], pageW = PAGE_W, pageH = PAGE_H): { x: number; y: number } {
+  const cy = (at[1] + at[3]) / 2;
+  const fitX = (x: number) => Math.max(MARGIN_X + 8, Math.min(x, pageW - w - 8));
+  const free = (x: number, y: number) => x >= MARGIN_X && x + w <= pageW && y >= 0 && y + h <= pageH && !avoid.some((b) => overlaps(x, y, w, h, b));
+  const tries: [number, number][] = [[at[2] + 16, cy - h / 2], [fitX(at[0]), at[1] - h - 4], [fitX(at[0]), at[3] + 4], [pageW - w - 8, cy - h / 2]];
+  for (const [x, y] of tries) if (free(x, y)) return { x, y };
+  for (let y = at[3] + 4; y + h <= pageH; y += 6) if (free(fitX(at[0]), y)) return { x: fitX(at[0]), y };
+  for (let y = at[1] - h - 4; y >= 0; y -= 6) if (free(fitX(at[0]), y)) return { x: fitX(at[0]), y };
+  return { x: fitX(at[0]), y: pageH - h - 4 };
+}
+
+/** The size, in page units, of a one-line mark of `chars` monospace characters whose CSS font is `max(floorPx, cqw)` on a page
+ *  drawn `pxW` CSS pixels wide (0 = not measured yet). Padding and border are included (about 6 page units each way). */
+export function markBox(chars: number, pxW: number, cqw: number, floorPx: number): { w: number; h: number } {
+  const px = pxW > 0 ? pxW : PAGE_W;
+  const font = (Math.max(floorPx, (cqw / 100) * px) * PAGE_W) / px;
+  return { w: chars * 0.62 * font + 2 * cqw * 10 + 6, h: font * 1.4 + 12 };
 }

@@ -108,6 +108,7 @@ export const api = {
   studyNotebooks: () => ipc.api<{ notebooks: StudyNotebook[] }>("GET", "/study/notebooks"),
   studyAddNotebook: (title: string, subject?: string) => ipc.api<StudyNotebook>("POST", "/study/notebooks", { title, subject }),
   studyNotebook: (id: string) => ipc.api<StudyNotebook>("GET", `/study/notebooks/${id}`),
+  studyNotebookSubject: (id: string, subject: string) => ipc.api<StudyNotebook>("PATCH", `/study/notebooks/${id}`, { subject }),
   studyDeleteNotebook: (id: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/notebooks/${id}`),
   studyAddPage: (nid: string, background = "lined") => ipc.api<StudyPage>("POST", `/study/notebooks/${nid}/pages`, { background }),
   studyPage: (id: string) => ipc.api<StudyPage>("GET", `/study/pages/${id}`),
