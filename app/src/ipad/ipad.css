@@ -564,3 +564,10 @@
 .ip-paperwrap .ip-paper{padding-top:44px}
 /* portrait: the strips scroll sideways; fade the right edge so it reads as more */
 @media (orientation:portrait){.ip-stabs,.ip-subs{scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}.ip-stabs::-webkit-scrollbar,.ip-subs::-webkit-scrollbar{display:none}}
+/* the weakest list: a plain row on every engine (no native button look, subject on its own line) */
+.ip-weak{-webkit-appearance:none;appearance:none;background:none;border:0;border-top:1px solid var(--ln);color:inherit;font:inherit;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 0;text-align:left;cursor:pointer}
+.ip-weak:first-child{border-top:0}
+.ip-weak-t{display:block;min-width:0;flex:1}
+.ip-weak-t b{display:block;font-weight:500;font-size:13px}
+.ip-weak-t small{display:block;margin-top:2px}
+.ip-weak:focus-visible{outline:2px solid var(--ne);outline-offset:2px;border-radius:8px}

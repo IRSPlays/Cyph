@@ -113,7 +113,7 @@ function Home({ go, onStart }: { go: (v: View, topic?: string) => void; onStart:
         <>
           <div className="lbl">Weakest right now</div>
           <div className="mcard">{d.weak.map((w) => (
-            <button key={w.id} className="tr" onClick={() => go("library", w.id)}><div>{w.name}<small>{w.subject}{w.test ? ` · ${w.test}` : ""}</small></div><Bar s={w.label} /><b className={"s-" + w.label}>{WORD[w.label]}</b></button>
+            <button key={w.id} className="tr" onClick={() => go("library", w.id)}><div>{w.name}<small>{w.subject}{w.test ? ` · test ${w.test}` : ""}</small></div><Bar s={w.label} /><b className={"s-" + w.label}>{WORD[w.label]}</b></button>
           ))}</div>
         </>
       )}

@@ -65,7 +65,7 @@ export function NowPane({ start, resume, go }: { start: (kind?: string, topic?: 
         )}
         <div className="ip-card">
           <div className="ip-lbl">Weakest right now<span className="ip-sp" /><span>tap one to open it</span></div>
-          <div className="ip-list ip-rows">{d.weak.map((w) => <button key={w.id} onClick={() => go("library", w.id)}><span>{w.name}<small>{w.subject}{w.test ? ` · ${w.test}` : ""}</small></span><Str s={w.label} /></button>)}</div>
+          <div className="ip-rows">{d.weak.map((w) => <button key={w.id} className="ip-weak" onClick={() => go("library", w.id)}><div className="ip-weak-t"><b>{w.name}</b><small className="ip-small">{w.subject}{w.test ? ` · test ${w.test}` : ""}</small></div><Str s={w.label} /></button>)}</div>
           {!d.weak.length && <p className="ip-small">Nothing weak yet. Do a session and I'll find something.</p>}
         </div>
       </div>
