@@ -378,6 +378,24 @@ class NotesCheck:
             out["covered"], out["total"] = len(out["solid"]), len(res["points"])
         return out
 
+    def blurt_page(self, topic_id: str) -> dict:
+        """A new blank blurt page for this topic, in its subject's notebook titled "Blurts" (made on first use)."""
+        from .study import StudyError
+        store = self.store
+        t = store.one("SELECT id, subject_id FROM topics WHERE id=?", (str(topic_id or ""),))
+        if not t:
+            raise StudyError("no such topic", 404)
+        with self._queue_lock:
+            nb = store.one("SELECT id FROM notebooks WHERE subject_id=? AND title='Blurts' ORDER BY created LIMIT 1", (t["subject_id"],))
+            if nb:
+                pid = store.add_page(nb["id"], "blank", "blurt", t["id"])
+                nid = nb["id"]
+            else:                                       # a new notebook starts with one page: that is the first blurt
+                nid = store.add_notebook(t["subject_id"], "Blurts")["id"]
+                pid = store.one("SELECT id FROM pages WHERE notebook_id=? ORDER BY idx LIMIT 1", (nid,))["id"]
+                store.run("UPDATE pages SET background='blank', kind='blurt', topic_id=? WHERE id=?", (t["id"], pid))
+        return {"page": store.page(pid), "notebook_id": nid}
+
     def confirm(self, page_id: str, n: int, text: str) -> dict:
         """He says what a line really says: it is read for sure now and marked again in code, with no model call."""
         from .study import StudyError, now_iso

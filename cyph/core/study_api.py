@@ -136,6 +136,19 @@ class TitleIn(BaseModel):
     title: str = ""
 
 
+class ConfirmIn(BaseModel):
+    n: int
+    text: str
+
+
+class CheckTopicIn(BaseModel):
+    topic_id: str
+
+
+class BlurtIn(BaseModel):
+    topic_id: str
+
+
 class PageIn(BaseModel):
     strokes: list[dict]
     background: Optional[str] = None
@@ -544,6 +557,35 @@ def add_study_routes(app, d, auth, changed):
     @app.get("/study/notebooks/{nid}/pdf")
     def nb_pdf(nid: str, dev: dict = Depends(auth)):
         return Response(guard(lambda: svc().notebook_pdf(nid)), media_type="application/pdf")
+
+    # ---- notes check and blurts -------------------------------------------------------------------------
+    @app.get("/study/checks")
+    def checks_list(days: int = 7, dev: dict = Depends(auth)):
+        return guard(lambda: svc().checks.pages(max(0, min(60, days))))
+
+    @app.get("/study/checks/{pid}")
+    def check_get(pid: str, dev: dict = Depends(auth)):
+        return guard(lambda: svc().checks.view(pid))
+
+    @app.post("/study/pages/{pid}/check")
+    def check_run(pid: str, dev: dict = Depends(auth)):
+        return guard(lambda: svc().checks.queue(pid))
+
+    @app.post("/study/checks/{pid}/confirm")
+    def check_confirm(pid: str, body: ConfirmIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().checks.confirm(pid, body.n, body.text))
+        changed("study")
+        return got
+
+    @app.patch("/study/checks/{pid}")
+    def check_topic(pid: str, body: CheckTopicIn, dev: dict = Depends(auth)):
+        return guard(lambda: svc().checks.set_topic(pid, body.topic_id))
+
+    @app.post("/study/blurts")
+    def blurt_add(body: BlurtIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().checks.blurt_page(body.topic_id))
+        changed("study")
+        return got
 
     @app.get("/study/pages/{pid}")
     def page_get(pid: str, dev: dict = Depends(auth)):

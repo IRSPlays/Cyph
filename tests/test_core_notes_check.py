@@ -3,9 +3,15 @@ import unittest
 from datetime import datetime, time, timedelta
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
+
 from cyph.clock import TZ
+from cyph.core.app import Deps, create_app
+from cyph.core.devices import DeviceStore
+from cyph.core.limiter import Limiter
 from cyph.core.notes_check import AUTO_BATCH, POINTS_ASK, READ_ASK, NotesCheck
 from cyph.core.study import StudyError, today
+from cyph.memory import MemoryStore
 from tests.test_core_study import Base, FakeAI
 
 
@@ -459,3 +465,76 @@ class TestQueue(CheckBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRoutes(CheckBase):
+    _ionic, _page = TestRun._ionic, TestRun._page
+
+    def setUp(self):
+        super().setUp()
+        self.devices = DeviceStore(self.root / "devices.db")
+
+        class Hub:
+            def publish(s, m): pass
+
+        class Brain:
+            def reply(s, text, attachments=(), channel="tg", on_text=None, on_event=None, mode="", subject=""):
+                return ""
+        deps = Deps(devices=self.devices, planner=self.planner, store=MemoryStore(self.root / "mem"), brain=Brain(),
+                    log=lambda *a: None, pair_limiter=Limiter(5, 600, 900), auth_limiter=Limiter(30, 60, 300), hub=Hub(), study=self.svc)
+        self.client = TestClient(create_app(deps))
+        r = self.client.post("/pair", json={"code": self.devices.new_pair_code(), "name": "t"})
+        self.h = {"Authorization": "Bearer " + r.json()["token"]}
+
+    def tearDown(self):
+        self.client.close()
+        self.devices.close()
+        super().tearDown()
+
+    def test_check_a_page_over_http_and_confirm_a_word(self):
+        pid = self._page()
+        v = self.client.post(f"/study/pages/{pid}/check", headers=self.h).json()
+        self.assertEqual(v["state"], "done")
+        v = self.client.post(f"/study/checks/{pid}/confirm", json={"n": 4, "text": "giant lattice of ions"}, headers=self.h).json()
+        self.assertEqual(v["covered"], 6)
+
+    def test_confirm_takes_n_as_a_number_only(self):
+        pid = self._page(); self.client.post(f"/study/pages/{pid}/check", headers=self.h)
+        r = self.client.post(f"/study/checks/{pid}/confirm", json={"n": "4", "text": "giant lattice of ions"}, headers=self.h)
+        self.assertEqual(r.json()["covered"], 6)
+        r = self.client.post(f"/study/checks/{pid}/confirm", json={"n": "x", "text": "a"}, headers=self.h)
+        self.assertEqual(r.status_code, 422)
+
+    def test_view_and_list_and_topic(self):
+        pid = self._page()
+        self.assertEqual(self.client.get(f"/study/checks/{pid}", headers=self.h).json()["state"], "unchecked")
+        self.assertEqual(self.client.get("/study/checks/nope", headers=self.h).status_code, 404)
+        got = self.client.get("/study/checks?days=1", headers=self.h).json()
+        self.assertEqual(got["pages"][0]["page_id"], pid)
+        tid = self._ionic()
+        r = self.client.patch(f"/study/checks/{pid}", json={"topic_id": tid}, headers=self.h)
+        self.assertEqual(r.json()["state"], "done")
+        self.assertEqual(self.client.patch(f"/study/checks/{pid}", json={"topic_id": "zzz"}, headers=self.h).status_code, 404)
+
+    def test_list_needs_a_token(self):
+        self.assertEqual(self.client.get("/study/checks").status_code, 401)
+
+    def test_a_blurt_page_goes_in_the_subjects_blurts_notebook(self):
+        tid = self._ionic()
+        a = self.client.post("/study/blurts", json={"topic_id": tid}, headers=self.h).json()
+        b = self.client.post("/study/blurts", json={"topic_id": tid}, headers=self.h).json()
+        self.assertEqual(a["notebook_id"], b["notebook_id"])
+        self.assertEqual(a["page"]["kind"], "blurt")
+        self.assertEqual((a["page"]["background"], a["page"]["topic_id"]), ("blank", tid))
+        nbs = [n for n in self.store.notebooks(self.chem) if n["title"] == "Blurts"]
+        self.assertEqual(len(nbs), 1)
+        self.assertEqual(len(nbs[0]["pages"]), 2)                 # the new notebook's first page was reused, not left empty
+
+    def test_a_blurt_for_an_unknown_topic_is_404(self):
+        self.assertEqual(self.client.post("/study/blurts", json={"topic_id": "nope"}, headers=self.h).status_code, 404)
+
+    def test_today_carries_the_notes_line(self):
+        self._page()
+        n = self.client.get("/study/now", headers=self.h).json()["notes"]
+        self.assertEqual((n["pages"], n["unchecked"], n["subjects"]), (1, 1, ["Chem"]))
+        self.assertEqual(self.ai.read_prompts, [])                # Today never queues a check

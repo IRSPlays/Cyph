@@ -618,6 +618,14 @@ class Engine:
                     "days": (date.fromisoformat(t["date"]) - today()).days}
         deb = self.st.one("SELECT * FROM debriefs WHERE day=? ORDER BY created DESC LIMIT 1", (day,))
         src = self.st.q("SELECT id, title, status FROM sources WHERE substr(created,1,10)=? ORDER BY created DESC", (day,))
+        notes = self.svc.checks.pages(1, queue=False)                # pages changed today; Today never starts a check
+        ns = [pg["check"] for pg in notes["pages"] if pg["check"]]
+        seen: list[str] = []
+        for pg in notes["pages"]:
+            if pg["short"] and pg["short"] not in seen:
+                seen.append(pg["short"])
+        notes_line = {"quiet": notes["quiet"], "unchecked": sum(1 for pg in notes["pages"] if pg["check"] is None),
+                      "gaps": sum(c["gaps"] for c in ns if c["state"] == "done"), "pages": len(notes["pages"]), "subjects": seen}
         state = "empty" if p["kind"] == "empty" else "open" if open_s else "done" if done else "idle" if p["kind"] == "idle" else "ready"
         return {"state": state, "kind": p["kind"], "minutes": p["minutes"], "headline": p["headline"],
                 "steps": p["steps"], "session": open_s["id"] if open_s else None, "session_device": open_s["device"] if open_s else None,
@@ -626,7 +634,7 @@ class Engine:
                 "inbox": {"today": len(src), "reading": sum(1 for s in src if s["status"] == "processing"), "titles": [s["title"] for s in src[:3]]},
                 "homework": [{**h, "subject": self._subj(h["subject_id"])["name"]} for h in self.st.q("SELECT * FROM homework WHERE done=0 ORDER BY due")],
                 "goal": self.goal(), "streak": self.streak(), "budget": self.budget(), "flags": self.flags(),
-                "minutes_default": DEFAULT_MINUTES["phone" if device == "phone" else "desk"]}
+                "minutes_default": DEFAULT_MINUTES["phone" if device == "phone" else "desk"], "notes": notes_line}
 
     def nudge(self, device="phone") -> str | None:
         """The reminder line, or None when today is already done or there is nothing to do."""
