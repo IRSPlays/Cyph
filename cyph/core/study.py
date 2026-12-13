@@ -1365,6 +1365,8 @@ class StudyService:
         self.background = background
         from .session import Engine
         self.engine = Engine(self)                      # sessions, marking, strength: the one START button
+        from .notes_check import NotesCheck
+        self.checks = NotesCheck(self)                  # reads his handwritten pages against the topic's points
         self._active: set[str] = set()                  # sources being read right now: one read at a time per source
         self._pool = ThreadPoolExecutor(max_workers=2)  # at most two model reads at once, the rest wait
 

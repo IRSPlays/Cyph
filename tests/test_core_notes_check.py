@@ -1,6 +1,23 @@
+import json
 import unittest
 
-from tests.test_core_study import Base
+from cyph.core.notes_check import POINTS_ASK
+from cyph.core.study import StudyError
+from tests.test_core_study import Base, FakeAI
+
+
+class CheckAI(FakeAI):
+    """FakeAI that also answers the notes check prompts, routed by marker."""
+    def __init__(self):
+        super().__init__()
+        self.points_prompts = []
+        self.points_reply = json.dumps([{"point": f"Point {i}", "slide": 9 + i, "front": f"Q{i}?", "back": f"A{i}"} for i in range(1, 9)])
+
+    def generate(self, system, prompt, parts=(), model=None):
+        if POINTS_ASK in prompt:
+            self.points_prompts.append(prompt)
+            return self.points_reply
+        return super().generate(system, prompt, parts)
 
 
 class TestPageStore(Base):
@@ -43,6 +60,59 @@ class TestPageStore(Base):
         self.store.save_page(pid, [{"c": "#111111", "w": 2, "pts": [[1, 2], [3, 4]]}])
         raw = self.store.db.execute("SELECT strokes FROM pages WHERE id=?", (pid,)).fetchone()[0]
         self.assertEqual(self.store.page(pid)["hash"], hashlib.sha1(raw.encode()).hexdigest())
+
+
+class CheckBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.ai = CheckAI()
+        self.svc.ai = self.ai
+
+
+class TestPoints(CheckBase):
+    def test_points_come_from_the_topic_slides_with_slide_numbers(self):
+        tid = self.store.topic(self.chem, "Ionic bonding", create=True)
+        self.store.add_note(self.chem, "Bonding slides", "Slide 14: conducts when molten\nSlide 15: brittle", topic="Ionic bonding")
+        pts = self.svc.checks.points(tid)
+        self.assertEqual(len(pts), 8)
+        self.assertEqual(pts[0]["i"], 1)
+        self.assertEqual(set(pts[0]), {"i", "point", "slide", "front", "back"})
+        self.assertIn("Slide 14: conducts when molten", self.ai.points_prompts[-1])
+
+    def test_points_are_cached_until_new_slides_arrive(self):
+        tid = self.store.topic(self.chem, "Ionic bonding", create=True)
+        self.svc.checks.points(tid); self.svc.checks.points(tid)
+        self.assertEqual(len(self.ai.points_prompts), 1)
+        self.store.add_note(self.chem, "More slides", "Slide 16: giant lattice", topic="Ionic bonding")
+        self.svc.checks.points(tid)
+        self.assertEqual(len(self.ai.points_prompts), 2)
+
+    def test_too_few_points_is_an_error_not_an_empty_list(self):
+        tid = self.store.topic(self.chem, "Ionic bonding", create=True)
+        self.ai.points_reply = "[]"
+        with self.assertRaises(StudyError):
+            self.svc.checks.points(tid)
+
+    def test_no_notes_asks_from_the_topic_alone_and_slides_are_none(self):
+        tid = self.store.topic(self.chem, "Ionic bonding", create=True)
+        pts = self.svc.checks.points(tid)
+        self.assertTrue(all(p["slide"] is None for p in pts))
+
+    def test_empty_points_are_dropped_and_the_list_is_clipped(self):
+        tid = self.store.topic(self.chem, "Ionic bonding", create=True)
+        rows = [{"point": "", "slide": 1, "front": "q", "back": "a"}] + [{"point": f"P{i}", "slide": i, "front": "q", "back": "a"} for i in range(20)]
+        self.ai.points_reply = json.dumps(rows)
+        pts = self.svc.checks.points(tid)
+        self.assertEqual([p["i"] for p in pts], list(range(1, 13)))
+        self.assertEqual(pts[0]["point"], "P0")
+
+    def test_a_failed_build_is_not_cached(self):
+        tid = self.store.topic(self.chem, "Ionic bonding", create=True)
+        self.ai.points_reply = "not json"
+        with self.assertRaises(StudyError):
+            self.svc.checks.points(tid)
+        self.ai.points_reply = CheckAI().points_reply
+        self.assertEqual(len(self.svc.checks.points(tid)), 8)
 
 
 if __name__ == "__main__":
