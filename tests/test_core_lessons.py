@@ -141,11 +141,11 @@ class Chat(unittest.TestCase):
         with self.assertRaises(StudyError):
             self.svc().cyph("  ", self.sub["id"])
 
-    def test_cards_of_a_lesson_are_kept_approved(self):
+    def test_cards_of_a_lesson_are_saved_as_drafts(self):
         s = self.svc()
         r = s.save_lesson(self.sub["id"], "Binomial expansion", L.binomial()["cards"])
         self.assertEqual(r["saved"], 3)
-        self.assertTrue(all(c["state"] == "approved" for c in r["cards"]))
+        self.assertTrue(all(c["state"] == "draft" for c in r["cards"]))
 
 
 if __name__ == "__main__":

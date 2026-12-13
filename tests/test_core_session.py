@@ -96,8 +96,13 @@ class Base(unittest.TestCase):
         self.store.close()
         self.tmp.cleanup()
 
-    def load(self, subject=None):
-        return self.svc.import_source(subject, "ws.txt", "text/plain", text="limiting reagent worksheet")
+    def load(self, subject=None, keep=True):
+        """Import the worksheet. Its cards arrive as drafts; keep=True swipes them all to "keep", as he would."""
+        src = self.svc.import_source(subject, "ws.txt", "text/plain", text="limiting reagent worksheet")
+        if keep:
+            for c in self.store.drafts():
+                self.store.triage(c["id"], "keep")
+        return src
 
     def run_to(self, sid, kind):
         """Answer cards until the step of this kind is on screen."""
@@ -129,10 +134,10 @@ class TestHelpers(unittest.TestCase):
 
 
 class TestImport(Base):
-    def test_import_keeps_cards_and_real_questions_without_asking(self):
-        self.load("Chemistry")
-        self.assertEqual(self.store.stats()["approved"], 2)
-        self.assertEqual(self.store.stats()["drafts"], 0)
+    def test_import_makes_draft_cards_and_keeps_real_questions(self):
+        self.load("Chemistry", keep=False)
+        self.assertEqual(self.store.stats()["approved"], 0)              # every AI-made card waits for his swipe
+        self.assertEqual(self.store.stats()["drafts"], 2)
         q = self.store.q("SELECT * FROM questions")
         self.assertEqual(len(q), 1)                         # the empty one is dropped
         self.assertEqual((q[0]["origin"], q[0]["key"], q[0]["ref"], q[0]["marks"], q[0]["numeric"]), ("source", "printed", "Q4", 4, 0.30))
@@ -161,9 +166,9 @@ class TestImport(Base):
         self.assertEqual([t["notes"] + t["cards"] for t in self.store.topics(self.chem)], [0, 0])     # nothing left behind in Chemistry
 
     def test_reading_again_does_not_duplicate(self):
-        src = self.load("Chemistry")
+        src = self.load("Chemistry", keep=False)
         self.svc.process(src["id"])
-        self.assertEqual(self.store.stats()["approved"], 2)
+        self.assertEqual(self.store.stats()["drafts"], 2)
         self.assertEqual(len(self.store.q("SELECT * FROM questions")), 1)
 
 

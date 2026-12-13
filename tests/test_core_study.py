@@ -38,6 +38,9 @@ class FakeAI:
 
     def generate(self, system, prompt, parts=()):
         self.calls.append((prompt, len(parts)))
+        if "Turn the attached study material" in prompt and "CARDS20" in prompt:
+            return json.dumps({"title": "Moles", "topic": "Mole concept", "clean_notes": "A mole is 6.02e23 particles.",
+                               "cards": [{"front": f"Fact {i}?", "back": f"Answer {i}"} for i in range(20)]})
         if "Turn the attached study material" in prompt:
             return "```json\n" + json.dumps({"title": "Moles", "topic": "Mole concept", "clean_notes": "A mole is 6.02e23 particles.\n\nMolar mass is grams per mole.",
                     "summary": "Moles count particles.", "key_terms": [{"term": "mole", "definition": "6.02e23"}],

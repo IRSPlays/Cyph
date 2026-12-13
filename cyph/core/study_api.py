@@ -57,7 +57,14 @@ class DraftIn(BaseModel):
     subject: Optional[str] = None
     note_id: Optional[str] = None
     text: str = ""
-    n: int = 8
+    n: Optional[int] = None
+
+
+class TriageIn(BaseModel):
+    action: str
+    front: Optional[str] = None
+    back: Optional[str] = None
+    topic: Optional[str] = None
 
 
 class ReviewIn(BaseModel):
@@ -405,6 +412,17 @@ def add_study_routes(app, d, auth, changed):
         got = guard(lambda: svc().store.edit_card(cid, body.model_dump(exclude_unset=True)))
         changed("study")
         return got
+
+    @app.get("/study/drafts")
+    def drafts(subject: Optional[str] = None, dev: dict = Depends(auth)):
+        rows = guard(lambda: svc().store.drafts(sid(subject)))
+        return {"cards": rows, "count": len(rows)}
+
+    @app.post("/study/cards/{cid}/triage")
+    def card_triage(cid: str, body: TriageIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().store.triage(cid, body.action, body.model_dump(exclude={"action"})))
+        changed("study")
+        return got if got is not None else {"ok": True, "binned": cid}
 
     @app.post("/study/cards/{cid}/approve")
     def card_approve(cid: str, dev: dict = Depends(auth)):

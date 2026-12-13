@@ -26,6 +26,7 @@ SUBJECTS = [("Math", "#d9984a"), ("Chemistry", "#2f9d8f"), ("Physics", "#5dff7a"
 HINT_TABLES = ("cards", "notes", "attempts", "questions", "homework")
 RATINGS = {1: "again", 2: "hard", 3: "good", 4: "easy"}
 CARD_STATES = ("draft", "approved", "suspended")
+AI_CARD_CEILING = 40           # a safety limit on one model call, not a deck cap: prompts ask for as many cards as the material needs
 PRACTICE_KINDS = ("worked", "structured", "sbq", "essay", "paper")
 HINT_STEPS = ("restate", "nudge", "first_step", "solution")
 MAX_FILE = 25 * 1024 * 1024
@@ -623,6 +624,29 @@ class StudyStore:
             sql += " AND c.state=?"
             args.append(state)
         return self.q(sql + " ORDER BY c.created DESC LIMIT ?", (*args, limit))
+
+    def drafts(self, subject_id=None) -> list[dict]:
+        """Cards waiting for his swipe, oldest first, each with where it came from."""
+        sql = ("SELECT c.*, t.name AS topic, s.title AS src_title, s.kind AS src_kind FROM cards c LEFT JOIN topics t ON t.id=c.topic_id "
+               "LEFT JOIN sources s ON s.id=c.source_id WHERE c.state='draft'")
+        rows = self.q(sql + (" AND c.subject_id=?" if subject_id else "") + " ORDER BY c.created, c.rowid", (subject_id,) if subject_id else ())
+        for r in rows:
+            title, kind = r.pop("src_title"), r.pop("src_kind")
+            r["source_title"] = title or ("Debrief" if kind == "debrief" else "Cyph")
+        return rows
+
+    def triage(self, cid: str, action: str, patch: dict | None = None) -> dict | None:
+        """His swipe on a draft: keep (with an optional front/back/topic edit) approves it, bin deletes it."""
+        c = self.card(cid)
+        if c["state"] != "draft":
+            raise StudyError("only a draft can be kept or binned", 409)
+        if action == "bin":
+            self.remove_card(cid)
+            return None
+        if action != "keep":
+            raise StudyError("action must be keep or bin")
+        edit = {k: v for k, v in (patch or {}).items() if k in ("front", "back", "topic") and v is not None}
+        return self.edit_card(cid, {**edit, "state": "approved"})
 
     def edit_card(self, cid: str, patch: dict):
         c = self.card(cid)
@@ -1279,7 +1303,7 @@ IMPORT_PROMPT = """Turn the attached study material into revision material. Repl
  "summary": five sentences at most,
  "key_terms": [{"term": ..., "definition": ...}],
  "study_guide": a short step by step plan to learn it,
- "cards": up to 12 flashcards [{"front": a question testing ONE fact or step, "back": the short answer}], facts from the material only,
+ "cards": as many cards as the material needs (at most 40) [{"front": a question testing ONE fact or step, "back": the short answer}], facts from the material only,
  "questions": every question PRINTED in the material (at most 20), copied word for word, never invented, each as
   """ + QUESTION_SHAPE + """}
 If the material prints no questions, "questions" is []. Never make up a source, a quotation or a case study."""
@@ -1371,9 +1395,9 @@ class StudyService:
                 st.remove_note(old["id"])
             st.drop_made(sid)
             note = st.add_note(src["subject_id"], title, str(got["clean_notes"]), "import", sid, got.get("topic"), embs)
-            for c in (got.get("cards") or [])[:12]:      # kept straight away: nothing waits for a yes
+            for c in (got.get("cards") or [])[:AI_CARD_CEILING]:      # drafts: each one waits for his swipe (keep, edit or bin)
                 if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("back") or "").strip():
-                    st.add_card(src["subject_id"], c["front"], c["back"], "approved", got.get("topic"), note["id"], source_id=sid)
+                    st.add_card(src["subject_id"], c["front"], c["back"], "draft", got.get("topic"), note["id"], source_id=sid)
             from .session import save_questions
             save_questions(st, src, got.get("questions") or [], got.get("topic"), meta, data)
             st.run("UPDATE sources SET status='ready', error='', title=? WHERE id=?", (title, sid))
@@ -1435,8 +1459,8 @@ class StudyService:
         return done
 
     # -- cards
-    def draft_cards(self, subject_ref=None, note_id=None, text="", n=8, topic=None):
-        n = max(1, min(int(n), 20))
+    def draft_cards(self, subject_ref=None, note_id=None, text="", n: int | None = None, topic=None):
+        n = AI_CARD_CEILING if n is None else max(1, min(int(n), AI_CARD_CEILING))
         if note_id:
             note = self.store.note(note_id)
             text, subject_id, topic = note["body"], note["subject_id"], topic or note["topic"]
@@ -1445,7 +1469,7 @@ class StudyService:
             if not subj or not str(text).strip():
                 raise StudyError("give a note or some text")
             subject_id = subj["id"]
-        prompt = (f"Write up to {n} flashcards from this material. Each tests ONE fact or step, front is a question, back is "
+        prompt = (f"Write flashcards from this material: as many cards as the material needs, at most {n}. Each tests ONE fact or step, front is a question, back is "
                   'the short answer. Reply with a JSON array of {"front": ..., "back": ...}.\n\nMaterial:\n' + str(text)[:12000])
         got = parse_json(self.ai.generate(SYSTEM, prompt))
         if not isinstance(got, list):
@@ -1527,14 +1551,14 @@ class StudyService:
         return {"say": str(got.get("say") or "").strip()[:900] or "Here you go.", "lesson": les, "chips": chips, "subject": sid}
 
     def save_lesson(self, subject_ref, topic, cards):
-        """The cards of a lesson, kept (approved, due today) so the memory part of a lesson is not just watched once."""
+        """The cards of a lesson, saved as drafts: like every AI-made card they wait for his swipe."""
         subj = self.store.subject(subject_ref)
         if not subj:
             raise StudyError("pick a subject first")
         saved = []
         for c in list(cards or [])[:5]:
             if isinstance(c, dict) and str(c.get("front", "")).strip() and str(c.get("back", "")).strip():
-                saved.append(self.store.add_card(subj["id"], c["front"], c["back"], state="approved", topic=topic or None))
+                saved.append(self.store.add_card(subj["id"], c["front"], c["back"], state="draft", topic=topic or None))
         return {"saved": len(saved), "cards": saved}
 
     # -- practice and marking
