@@ -526,24 +526,18 @@ class StudyStore:
             self.db.commit()
 
     def weak_topics(self, subject_id: str | None = None, limit: int = 5, include_ok: bool = False):
-        """Topics ranked by how badly they are going: low practice scores, cards forgotten, cards overdue."""
+        """Topics ranked by how badly they are going: weakness = 1 - mastery score / 100 (0 for a topic with no evidence)."""
+        from cyph.core.mastery import topic_mastery
         out = []
-        today_s = today().isoformat()
+        on = today()
         for t in self.q("SELECT * FROM topics" + (" WHERE subject_id=?" if subject_id else ""), (subject_id,) if subject_id else ()):
-            att = self.q("SELECT score, max FROM attempts WHERE topic_id=? AND max>0 ORDER BY at DESC LIMIT 10", (t["id"],))
-            miss = (1 - sum(a["score"] for a in att) / sum(a["max"] for a in att)) if att else None
-            cards = self.q("SELECT reps, lapses, due FROM cards WHERE topic_id=? AND state='approved'", (t["id"],))
-            lapse = (sum(c["lapses"] for c in cards) / max(1, sum(c["lapses"] + c["reps"] for c in cards))) if cards else None
-            overdue = (sum(1 for c in cards if c["due"] and c["due"] < today_s) / len(cards)) if cards else None
-            parts = [(0.6, miss), (0.3, lapse), (0.1, overdue)]
-            have = [(w, v) for w, v in parts if v is not None]
-            if not have:
-                score = 0.0
-            else:
-                score = sum(w * v for w, v in have) / sum(w for w, _ in have)
-            if score > 0.15 or include_ok:
-                out.append({"id": t["id"], "subject_id": t["subject_id"], "name": t["name"], "weakness": score,
-                            "attempts": len(att), "cards": len(cards)})
+            m = topic_mastery(self, t["id"], on)
+            weakness = 0.0 if m["score"] is None else 1 - m["score"] / 100
+            if weakness > 0.15 or include_ok:
+                counts = self.one("SELECT (SELECT COUNT(*) FROM attempts WHERE topic_id=?) AS attempts, "
+                                  "(SELECT COUNT(*) FROM cards WHERE topic_id=? AND state='approved') AS cards", (t["id"], t["id"]))
+                out.append({"id": t["id"], "subject_id": t["subject_id"], "name": t["name"], "weakness": weakness,
+                            "score": m["score"], "label": m["label"], "attempts": counts["attempts"], "cards": counts["cards"]})
         out.sort(key=lambda x: -x["weakness"])
         return out[:limit]
 

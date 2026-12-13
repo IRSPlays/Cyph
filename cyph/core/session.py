@@ -13,6 +13,7 @@ import re
 from datetime import date, timedelta
 
 from . import answers as ans
+from .mastery import topic_mastery
 from .study import SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
@@ -158,35 +159,10 @@ class Engine:
     def writing(self, subject_id) -> bool:
         return self._subj(subject_id)["name"].strip().lower() in WRITING
 
-    # ---- strength: one number per topic, shown as a word --------------------------------------------
-    KIND_WEIGHT = {"teacher": 4.0, "full": 1.0, "plan": 0.5, "paragraph": 0.5, "quick": 0.5, "debrief": 0.4, "lesson": 0.3}
-    HALF_LIFE = 30.0                                       # days: an old result counts for half as much a month later
-
-    @staticmethod
-    def _age(iso) -> float:
-        try:
-            return max(0.0, (today() - date.fromisoformat(str(iso)[:10])).days)
-        except ValueError:
-            return 0.0
-
+    # ---- strength: one number per topic, shown as a word (cyph.core.mastery is the one model) --------
     def strength(self, tid) -> dict:
-        """One number per topic. A teacher's mark outweighs Cyph's; written work outweighs tapping (which can be guessed); recent results
-        outweigh old ones; and a topic nobody has touched for weeks slides back down, so 'solid' is never forever."""
-        att = self.st.q("SELECT score, max, hints, kind, at FROM attempts WHERE topic_id=? AND max>0 ORDER BY at DESC LIMIT 12", (tid,))
-        rv = self.st.q("SELECT r.grade, r.at FROM reviews r JOIN cards c ON c.id=r.card_id WHERE c.topic_id=? ORDER BY r.id DESC LIMIT 20", (tid,))
-        wt = lambda a: self.KIND_WEIGHT.get(a["kind"], 1.0) * 0.5 ** (self._age(a["at"]) / self.HALF_LIFE)      # noqa: E731
-        den = sum(wt(a) for a in att)
-        qs = sum(wt(a) * min(1.0, a["score"] / a["max"]) * (0.85 if a["hints"] else 1.0) for a in att) / den if att and den else None
-        cw = lambda r: 0.5 ** (self._age(r["at"]) / self.HALF_LIFE)                                              # noqa: E731
-        cden = sum(cw(r) for r in rv)
-        cs = sum(cw(r) for r in rv if r["grade"] >= 1) / cden if rv and cden else None
-        have = [(w, v) for w, v in ((0.65, qs), (0.35, cs)) if v is not None]
-        if not have:
-            return {"score": None, "label": "new"}
-        s = sum(w * v for w, v in have) / sum(w for w, _ in have)
-        last = min([self._age(a["at"]) for a in att] + [self._age(r["at"]) for r in rv] or [0])
-        s *= 1 - min(0.25, max(0.0, last - 14) / 120)      # untouched for over two weeks: slowly less sure
-        return {"score": round(s * 100), "label": "weak" if s < 0.45 else "okay" if s < 0.72 else "solid"}
+        """Topic mastery: FSRS recall on its cards plus marked work. Self-report never counts."""
+        return topic_mastery(self.st, tid)
 
     def topics(self, subject_id=None) -> list[dict]:
         rows = self.st.q("SELECT t.*, s.name AS subject, s.color AS color, "

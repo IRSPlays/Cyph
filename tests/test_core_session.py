@@ -334,7 +334,7 @@ class TestStrength(Base):
     def test_words_not_numbers(self):
         self.load("Chemistry")
         t = self.eng.topics(self.chem)[0]
-        self.assertEqual(self.eng.strength(t["id"]), {"score": None, "label": "new"})
+        self.assertEqual({k: self.eng.strength(t["id"])[k] for k in ("score", "label")}, {"score": None, "label": "new"})
         self.store.add_attempt(self.chem, "Limiting reagent", "full", "q", "a", 1, 4, "")
         self.assertEqual(self.eng.strength(t["id"])["label"], "weak")
         for _ in range(7):
@@ -365,8 +365,9 @@ class TestDebrief(Base):
         self.assertTrue(r["done"])
         self.assertEqual(r["cards"], 1)                          # the made-up subject is skipped, not an error
         phys = self.store.subject("Physics")["id"]
-        self.assertEqual(self.eng.strength(self.store.topic(phys, "Moments"))["label"], "weak")
-        self.assertEqual(self.eng.strength(self.store.topic(self.chem, "Titration"))["label"], "solid")
+        # self-report never moves mastery: the debrief is recorded, but both topics stay "new"
+        self.assertEqual(self.eng.strength(self.store.topic(phys, "Moments"))["label"], "new")
+        self.assertEqual(self.eng.strength(self.store.topic(self.chem, "Titration"))["label"], "new")
         self.assertEqual(self.store.stats()["approved"], 1)
 
     def test_empty_debrief_is_refused(self):
@@ -626,11 +627,15 @@ class TestMaths(Base):
         t = self.topic
         for i in range(3):
             self.store.add_attempt(self.math, "Quadratic equations and functions", "full", "q", "a", 3, 3, "")
+        c = self.store.add_card(self.math, "f", "b", state="approved", topic="Quadratic equations and functions")
+        self.store.review(c["id"], 3)
         fresh = self.eng.strength(t)
         self.assertEqual(fresh["label"], "solid")
-        self.store.run("UPDATE attempts SET at=?", ((datetime.now(TZ) - timedelta(days=80)).isoformat(timespec="seconds"),))
+        back = (datetime.now(TZ) - timedelta(days=80))
+        self.store.run("UPDATE attempts SET at=?", (back.isoformat(timespec="seconds"),))
+        self.store.run("UPDATE cards SET last_review=? WHERE id=?", (back.date().isoformat(), c["id"]))
         old = self.eng.strength(t)
-        self.assertLess(old["score"], fresh["score"])
+        self.assertLess(old["score"], fresh["score"])           # FSRS recall has fallen: solid does not last forever
         self.store.add_attempt(self.math, "Quadratic equations and functions", "quick", "q", "a", 1, 1, "")
         self.store.add_attempt(self.math, "Quadratic equations and functions", "quick", "q", "a", 0, 1, "")
         self.assertIn(self.eng.strength(t)["label"], ("solid", "okay"))
