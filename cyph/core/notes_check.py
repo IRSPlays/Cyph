@@ -1,6 +1,7 @@
 """My notes check: Cyph reads a handwritten page and marks it against the topic's points (from his slides)."""
 from __future__ import annotations
 
+import io
 import json
 
 UNSURE = 0.6            # a line read with less confidence than this gets the "?" and is never counted either way
@@ -9,6 +10,12 @@ MAX_POINTS = 12
 POINTS_ASK = "List the points"
 READ_ASK = "Read this handwritten page"
 
+SHORT = {"Chemistry": "Chem", "Mathematics": "Math", "Geography": "Geog", "Social Studies": "SS"}
+PAGE_W, PAGE_H = 1000, 1414     # the shared page size (app/src/lib/ink.ts); the model's boxes are 0-1000 on both axes
+GAP_REASON = "gap in your notes"
+
+READ_SYSTEM = ("You read a secondary school student's handwriting from a picture of his notebook page, line by line, exactly as "
+               "written: never fix his spelling in the text. Reply with JSON only.")
 POINTS_SYSTEM = "You turn a school topic's slides into a short list of the points a student must know. Reply with JSON only."
 
 
@@ -64,3 +71,211 @@ class NotesCheck:
         from .study import now_iso
         store.run("INSERT OR REPLACE INTO topic_points VALUES(?,?,?,?)", (topic_id, key, json.dumps(out), now_iso()))
         return [{"i": p["i"], "point": p["point"], "slide": p["slide"], "front": p["front"], "back": p["back"]} for p in out]
+
+    # -- reading and marking a page
+    def run(self, page_id: str) -> dict:
+        """Check one page now, start to finish, and return view(page_id). Every way out ends in a stored state."""
+        from .study import StudyError
+        store = self.store
+        page = store.page(page_id)                      # an unknown page is a 404, not a failed check
+        h = page["hash"]                                # what this check read; view compares it with the page as it is now
+        topic_id = page["topic_id"]
+        if not page["strokes"]:
+            self._save(page_id, "empty", topic_id, h)
+            return self.view(page_id)
+        nb = store.one("SELECT subject_id FROM notebooks WHERE id=?", (page["notebook_id"],))
+        subject = store.one("SELECT id, name FROM subjects WHERE id=?", (nb["subject_id"],)) if nb and nb["subject_id"] else None
+        if not subject:
+            self._save(page_id, "needs_subject", topic_id, h)
+            return self.view(page_id)
+        self._save(page_id, "reading", topic_id, h)
+        try:
+            topic_id, points, lines = self._read(page, subject, topic_id)
+            if not topic_id:
+                self._save(page_id, "needs_topic", "", h)
+                return self.view(page_id)
+            result = {"lines": lines, "points": points}
+            self._feed(page_id, subject["id"], topic_id, points, self._marks(lines, points)["missing"])
+        except Exception as e:                          # noqa: BLE001 - a check always ends in a state, never a dead worker
+            msg = str(e) if isinstance(e, StudyError) else "I couldn't read that page just now."
+            self._save(page_id, "failed", topic_id, h, error=msg)
+            return self.view(page_id)
+        self._save(page_id, "done", topic_id, h, result=result)
+        return self.view(page_id)
+
+    def _read(self, page: dict, subject: dict, topic_id: str) -> tuple[str, list[dict], list[dict]]:
+        """The model calls (READ_ASK) of one check: the topic pick when the page has none, then the reading against the points.
+        Returns (topic_id, points, lines); topic_id "" means the model named no topic from the subject's syllabus list.
+        Raises StudyError on a failed call or a reply that is not the asked JSON."""
+        from .study import StudyError, parse_json, render_page
+        from . import syllabus
+        buf = io.BytesIO()
+        render_page(page).save(buf, format="PNG")
+        parts = [{"data": buf.getvalue(), "mime": "image/png"}]
+        listed = syllabus.load().get(syllabus.subject_key(subject["name"]), [])
+        menu = "\n".join(f"{t['code']}: {t['name']}" for t in listed)
+        blurt = page["kind"] == "blurt"
+        about = (f"{READ_ASK} from a student's {subject['name']} notebook. " +
+                 ("He wrote it from memory (a blurt, no notes open), so expect facts that are wrong or missing. " if blurt
+                  else "It is his own notes, made in class or from his slides. ") +
+                 f"The {subject['name']} syllabus topics (code: name):\n{menu or '(none listed)'}\n\n")
+        if not topic_id:
+            if not listed:
+                return "", [], []
+            reply = parse_json(self.svc.ai.generate(READ_SYSTEM, about + "Which ONE of these topics is the page about? Pick a code from "
+                                                    'the list only, never a new one. Reply with ONE JSON object {"topic": the code, or null if none fits}.', parts))
+            if not isinstance(reply, dict):
+                raise StudyError("I couldn't read that page just now.", 502)
+            code = reply.get("topic")
+            if not isinstance(code, str) or code not in {t["code"] for t in listed}:
+                return "", [], []
+            topic_id = self._topic_for(subject["id"], code, listed)
+            if not topic_id:
+                return "", [], []
+        points = self.points(topic_id)
+        name = self.store.one("SELECT name FROM topics WHERE id=?", (topic_id,))["name"]
+        plist = "\n".join(f"{p['i']}. {p['point']}" for p in points)
+        prompt = (about + f"The page is about \"{name}\". The points he must know:\n{plist}\n\n"
+                  "Read every line of his handwriting, top to bottom. For each line give the text exactly as written, its box "
+                  "[ymin, xmin, ymax, xmax] on a 0-1000 scale of the picture, how sure you are of the reading (conf 0 to 1), the number "
+                  "of the point it covers (or null), and, if it states a fact wrongly, the correction in \"wrong\" (else \"\"). "
+                  + ("Being from memory, mark every wrong fact. " if blurt else "Mark a fact only if it is plainly wrong. ") +
+                  "Where a word is hard to read, put your best guess at it in \"guess\" (else \"\"). "
+                  'Reply with ONE JSON object {"lines": [{"text", "box", "conf", "point", "wrong", "guess"}]}.')
+        reply = parse_json(self.svc.ai.generate(READ_SYSTEM, prompt, parts))
+        if not isinstance(reply, dict) or not isinstance(reply.get("lines"), list):
+            raise StudyError("I couldn't read that page just now.", 502)
+        return topic_id, points, self._lines(reply["lines"], len(points))
+
+    def _topic_for(self, subject_id: str, code: str, listed: list[dict]) -> str:
+        """The store's topic for a syllabus code: the seeded row with that code, else the syllabus name looked up without
+        creating anything. Unfiled (or nothing) is no topic."""
+        row = self.store.one("SELECT id FROM topics WHERE subject_id=? AND code=?", (subject_id, code))
+        if row:
+            return row["id"]
+        name = next(t["name"] for t in listed if t["code"] == code)
+        tid = self.store.topic(subject_id, name)        # create=False: an unknown name is Unfiled, never a new topic
+        row = self.store.one("SELECT code FROM topics WHERE id=?", (tid,))
+        return tid if row and self.store.is_syllabus(row["code"]) else ""
+
+    @staticmethod
+    def _lines(raw: list, npoints: int) -> list[dict]:
+        """The model's lines, cleaned: boxes to page units, conf clamped, a point number outside the list dropped."""
+        def num(v):
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        out = []
+        for row in raw:
+            if not isinstance(row, dict):
+                continue
+            box = row.get("box")
+            box = [num(v) for v in box] if isinstance(box, list) and len(box) == 4 else None
+            if not box or None in box:
+                continue
+            ymin, xmin, ymax, xmax = (max(0.0, min(1000.0, v)) for v in box)
+            conf = num(row.get("conf"))
+            point = row.get("point")
+            point = point if isinstance(point, int) and not isinstance(point, bool) and 1 <= point <= npoints else None
+            out.append({"n": len(out) + 1, "text": " ".join(str(row.get("text") or "").split()),
+                        "box": [round(xmin * PAGE_W / 1000, 2), round(ymin * PAGE_H / 1000, 2),
+                                round(xmax * PAGE_W / 1000, 2), round(ymax * PAGE_H / 1000, 2)],
+                        "conf": max(0.0, min(1.0, conf)) if conf is not None else 0.0, "point": point,
+                        "wrong": " ".join(str(row.get("wrong") or "").split()), "guess": " ".join(str(row.get("guess") or "").split())})
+        return out
+
+    @staticmethod
+    def _marks(lines: list[dict], points: list[dict]) -> dict:
+        """Marks in code. An unsure line is never counted either way; nothing read at all is no gaps, not every point missing."""
+        marked, ok, unsure = [], set(), set()
+        for ln in lines:
+            if ln["conf"] < UNSURE:
+                mark = "unsure"
+            elif ln["wrong"]:
+                mark = "wrong"
+            elif ln["point"]:
+                mark = "ok"
+            else:
+                mark = "none"
+            if ln["point"] and mark == "ok":
+                ok.add(ln["point"])
+            elif ln["point"] and mark == "unsure":
+                unsure.add(ln["point"])
+            marked.append({"n": ln["n"], "text": ln["text"], "box": ln["box"], "conf": ln["conf"], "mark": mark,
+                           "guess": ln["guess"] if mark == "unsure" else "", "fix": ln["wrong"] if mark == "wrong" else "",
+                           "point": ln["point"]})
+        missing = [] if not lines else [{"i": p["i"], "point": p["point"], "slide": p["slide"]}
+                                        for p in points if p["i"] not in ok and p["i"] not in unsure]
+        solid = [{"i": p["i"], "point": p["point"]} for p in points if p["i"] in ok]
+        return {"lines": marked, "missing": missing, "solid": solid}
+
+    def _feed(self, page_id: str, subject_id: str, topic_id: str, points: list[dict], missing: list[dict]):
+        """Gaps become draft cards (one per point, never twice for this page) and one "test me" flag for the topic."""
+        store, src = self.store, "check:" + page_id
+        name = store.one("SELECT name FROM topics WHERE id=?", (topic_id,))["name"]
+        byi = {p["i"]: p for p in points}
+        for m in missing:
+            p = byi[m["i"]]
+            front, back = p["front"] or p["point"], p["back"] or p["point"]
+            if store.one("SELECT 1 FROM cards WHERE source_id=? AND front=?", (src, front.strip()[:1500])):
+                continue
+            store.add_card(subject_id, front, back, "draft", name, None, source_id=src)
+        if missing:
+            self.svc.engine.flag_topic(topic_id, GAP_REASON)
+
+    def _save(self, page_id: str, state: str, topic_id: str, h: str, result: dict | None = None, error: str = ""):
+        from .study import now_iso
+        ts = now_iso()
+        old = self.store.one("SELECT created FROM page_checks WHERE page_id=?", (page_id,))
+        self.store.run("INSERT OR REPLACE INTO page_checks(page_id, state, topic_id, hash, result, error, created, updated) "
+                       "VALUES(?,?,?,?,?,?,?,?)", (page_id, state, topic_id or "", h, json.dumps(result) if result else None,
+                                                   error, old["created"] if old else ts, ts))
+
+    def view(self, page_id: str) -> dict:
+        """The check of a page as the clients draw it. State "unchecked" when the page has never been checked."""
+        store = self.store
+        page = store.page(page_id)
+        row = store.one("SELECT * FROM page_checks WHERE page_id=?", (page_id,))
+        sub = store.one("SELECT s.name FROM notebooks b JOIN subjects s ON s.id=b.subject_id WHERE b.id=?", (page["notebook_id"],))
+        subject = sub["name"] if sub else ""
+        tid = (row or {}).get("topic_id") or page["topic_id"] or ""
+        t = store.one("SELECT name FROM topics WHERE id=?", (tid,)) if tid else None
+        out = {"page_id": page_id, "state": row["state"] if row else "unchecked", "topic_id": tid, "topic": t["name"] if t else "",
+               "kind": page["kind"], "subject": subject, "short": SHORT.get(subject, subject),
+               "changed": bool(row) and page["hash"] != row["hash"], "error": (row or {}).get("error") or "",
+               "lines": [], "missing": [], "solid": [], "covered": 0, "total": 0,
+               "cards": store.one("SELECT COUNT(*) n FROM cards WHERE source_id=? AND state='draft'", ("check:" + page_id,))["n"]}
+        if row and row["state"] == "done" and row["result"]:
+            res = json.loads(row["result"])
+            out.update(self._marks(res["lines"], res["points"]))
+            out["covered"], out["total"] = len(out["solid"]), len(res["points"])
+        return out
+
+    def confirm(self, page_id: str, n: int, text: str) -> dict:
+        """He says what a line really says: it is read for sure now and marked again in code, with no model call."""
+        from .study import StudyError, now_iso
+        row = self.store.one("SELECT * FROM page_checks WHERE page_id=?", (page_id,))
+        if not row or row["state"] != "done" or not row["result"]:
+            raise StudyError("this page has no reading to confirm", 409)
+        text = " ".join(str(text or "").split())
+        if not text:
+            raise StudyError("say what the line says")
+        res = json.loads(row["result"])
+        line = next((ln for ln in res["lines"] if ln["n"] == n), None)
+        if not line:
+            raise StudyError("no such line", 404)
+        line["text"], line["conf"] = text[:500], 1.0
+        self.store.run("UPDATE page_checks SET result=?, updated=? WHERE page_id=?", (json.dumps(res), now_iso(), page_id))
+        return self.view(page_id)
+
+    def set_topic(self, page_id: str, topic_id: str) -> dict:
+        """He picks the page's topic: a syllabus topic of the notebook's subject only. Then the page is checked."""
+        from .study import StudyError
+        store = self.store
+        page = store.page(page_id)
+        nb = store.one("SELECT subject_id FROM notebooks WHERE id=?", (page["notebook_id"],))
+        t = store.one("SELECT subject_id, code FROM topics WHERE id=?", (str(topic_id or ""),))
+        if not t:
+            raise StudyError("no such topic", 404)
+        if not nb or not nb["subject_id"] or t["subject_id"] != nb["subject_id"] or not store.is_syllabus(t["code"]):
+            raise StudyError("pick a syllabus topic of this notebook's subject")
+        store.run("UPDATE pages SET topic_id=? WHERE id=?", (topic_id, page_id))
+        return self.run(page_id)
