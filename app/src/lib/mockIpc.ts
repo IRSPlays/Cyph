@@ -19,6 +19,14 @@ export function mockIpc(): Ipc {
     unpair: async () => ((paired = false), me()),
     setHost: async () => me(),
     api: async <T,>(method: string, path: string, body?: unknown) => (await server.handle(method, path, body)) as T,
+    // half a second of silence in four chunks, a little apart, like the real stream
+    apiStream: async (_path, _body, onChunk, signal) => {
+      for (let i = 0; i < 4; i++) {
+        await new Promise((r) => setTimeout(r, 40));
+        if (signal?.aborted) return;
+        onChunk(new Uint8Array(6000));
+      }
+    },
     chatConnect: async () => void setTimeout(() => emit({ type: "ready", device: "Mock PC" }), 200),
     chatSay: async (text) => server.chat(text, (e) => emit(e as ClientEvent)),
     screenFor: async () => null,

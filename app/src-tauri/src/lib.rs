@@ -64,6 +64,7 @@ pub fn run() {
             commands::unpair,
             commands::set_host,
             commands::api,
+            commands::api_stream,
             commands::chat_connect,
             commands::chat_say,
             commands::screen_for,

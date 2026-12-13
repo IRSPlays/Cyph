@@ -105,9 +105,56 @@ pub async fn request(
     Err(ApiError { status: status.as_u16(), detail })
 }
 
+/// The only paths that may be streamed: the reply is raw speech audio, handed to the page chunk by chunk.
+const STREAM_PATHS: &[&str] = &["/voice/tts/stream"];
+
+pub fn stream_path_ok(path: &str) -> bool {
+    STREAM_PATHS.contains(&path)
+}
+
+/// POST `body` and call `on_chunk` with each piece of the reply as it arrives. `on_chunk` returns false to stop early
+/// (the page went away); dropping the response then closes the connection, so the server stops speaking.
+pub async fn stream(
+    server: &Server,
+    path: &str,
+    token: &str,
+    body: Option<Value>,
+    mut on_chunk: impl FnMut(Vec<u8>) -> bool,
+) -> Result<(), ApiError> {
+    let http = client(&server.fp).map_err(ApiError::net)?;
+    let mut req = http.post(format!("https://{}{}", server.host, path)).bearer_auth(token);
+    if let Some(body) = body {
+        req = req.json(&body);
+    }
+    let mut resp = req.send().await.map_err(ApiError::net)?;
+    let status = resp.status();
+    if !status.is_success() {
+        let text = resp.text().await.unwrap_or_default();
+        let json: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let detail = json.get("detail").and_then(|d| d.as_str()).map(String::from).unwrap_or_else(|| status.to_string());
+        return Err(ApiError { status: status.as_u16(), detail });
+    }
+    while let Some(chunk) = resp.chunk().await.map_err(ApiError::net)? {
+        if !chunk.is_empty() && !on_chunk(chunk.to_vec()) {
+            break;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::base64;
+    use super::{base64, stream_path_ok};
+
+    #[test]
+    fn only_the_speech_stream_may_stream() {
+        assert!(stream_path_ok("/voice/tts/stream"));
+        assert!(!stream_path_ok("/study/now"));
+        assert!(!stream_path_ok("/../x"));
+        assert!(!stream_path_ok("/voice/tts/stream/../../devices"));
+        assert!(!stream_path_ok("https://evil/voice/tts/stream"));
+        assert!(!stream_path_ok("/voice/tts/stream?x=1"));
+    }
 
     #[test]
     fn base64_matches_the_standard_vectors() {

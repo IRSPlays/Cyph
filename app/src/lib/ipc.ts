@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mockIpc } from "./mockIpc";
 import { webIpc } from "./webIpc";
@@ -11,6 +11,9 @@ export interface Ipc {
   /** move this device to another address of the same server (the LAN or the internet tunnel) */
   setHost(host: string): Promise<Settings>;
   api<T>(method: string, path: string, body?: unknown): Promise<T>;
+  /** POST `body` and hand each chunk of the reply to `onChunk` as it arrives (speech audio). Rejects with {status, detail}
+   *  like `api` on a non-2xx reply; aborting `signal` resolves quietly and drops any later chunk. */
+  apiStream(path: string, body: unknown, onChunk: (b: Uint8Array) => void, signal?: AbortSignal): Promise<void>;
   chatConnect(): Promise<void>;
   chatSay(text: string, images?: Pic[], study?: { mode: "study"; subject: string }): Promise<void>;
   /** a screenshot (base64 JPEG) of this PC when the words point at the screen and no private window is in front; else null */
@@ -42,6 +45,22 @@ const real: Ipc = {
   unpair: () => invoke("unpair"),
   setHost: (host) => invoke("set_host", { host }),
   api: (method, path, body) => invoke("api", { method, path, body }),
+  apiStream: async (path, body, onChunk, signal) => {
+    if (signal?.aborted) return;
+    let off = false;
+    const channel = new Channel<number[]>();
+    channel.onmessage = (a) => { if (!off && !signal?.aborted) onChunk(Uint8Array.from(a)); };
+    const stop = () => { off = true; };
+    signal?.addEventListener("abort", stop, { once: true });
+    try {
+      await invoke("api_stream", { path, body, onChunk: channel });
+    } catch (e) {
+      if (!signal?.aborted) throw e;
+    } finally {
+      off = true;
+      signal?.removeEventListener("abort", stop);
+    }
+  },
   chatConnect: () => invoke("chat_connect"),
   chatSay: (text, images, study) => invoke("chat_say", { text, images: (images ?? []).map(({ mime, data }) => ({ mime, data })), mode: study?.mode ?? null, subject: study?.subject ?? null }),
   screenFor: (text) => invoke("screen_for", { text }),

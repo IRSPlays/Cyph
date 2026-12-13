@@ -140,6 +140,17 @@ pub async fn api(state: State<'_, AppState>, method: String, path: String, body:
     net::request(&server, &method, &path, Some(&token), body).await
 }
 
+/// Speech audio, streamed: each chunk of the reply goes to the page through `on_chunk` as it arrives. POST only, and only
+/// to the allowlisted paths. A page that stops listening closes the channel; the stream then stops.
+#[tauri::command]
+pub async fn api_stream(state: State<'_, AppState>, path: String, body: Option<Value>, on_chunk: tauri::ipc::Channel<Vec<u8>>) -> Result<(), ApiError> {
+    if !path.starts_with('/') || path.contains("..") || path.contains("://") || !net::stream_path_ok(&path) {
+        return Err(fail("bad request"));
+    }
+    let (server, token) = creds(&state).await?;
+    net::stream(&server, &path, &token, body, |b| on_chunk.send(b).is_ok()).await
+}
+
 #[tauri::command]
 pub async fn chat_connect(app: AppHandle, state: State<'_, AppState>) -> Result<(), ApiError> {
     let mut slot = state.chat.lock().await;

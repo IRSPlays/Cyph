@@ -114,6 +114,39 @@ export function webIpc(): Ipc {
       return me();
     },
     api: <T,>(method: string, path: string, body?: unknown) => request<T>(method, path, body),
+    apiStream: async (path, body, onChunk, signal) => {
+      const token = current()?.token;
+      let res: Response;
+      try {
+        res = await fetch(path, { method: "POST", signal, headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      } catch (e) {
+        if (signal?.aborted) return;
+        throw err(0, String((e as Error).message ?? e));
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        let json: { detail?: string } | null = null;
+        try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+        if (res.status === 401 && token) unpair();
+        throw err(res.status, json?.detail ?? res.statusText);
+      }
+      const reader = res.body?.getReader();
+      if (!reader) return;
+      const quit = () => void reader.cancel().catch(() => undefined);
+      signal?.addEventListener("abort", quit, { once: true });
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done || signal?.aborted) return;
+          if (value?.length) onChunk(value);
+        }
+      } catch (e) {
+        if (signal?.aborted) return;
+        throw err(0, String((e as Error).message ?? e));
+      } finally {
+        signal?.removeEventListener("abort", quit);
+      }
+    },
     chatConnect: async () => {
       if (chat) return;
       chat = supervise("/chat", (v) => chatSubs.forEach((f) => f(v as unknown as ClientEvent)), unpair);
