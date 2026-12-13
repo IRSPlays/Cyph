@@ -204,9 +204,12 @@ class StudyStore:
                                      ("questions", "keyspec", "TEXT DEFAULT ''"), ("attempts", "redo", "INTEGER DEFAULT 0"),
                                      ("attempts", "tag", "TEXT DEFAULT ''"), ("cards", "stability", "REAL"),
                                      ("cards", "difficulty", "REAL"), ("cards", "last_review", "TEXT"), ("reviews", "rating", "INTEGER"),
-                                     ("topics", "code", "TEXT DEFAULT ''"), ("topics", "level", "TEXT DEFAULT 'upper'")):
+                                     ("topics", "code", "TEXT DEFAULT ''"), ("topics", "level", "TEXT DEFAULT 'upper'"),
+                                     ("sources", "topic_id", "TEXT DEFAULT ''"), ("sources", "reviewed", "INTEGER DEFAULT 0")):
                 if not any(r[1] == col for r in self.db.execute(f"PRAGMA table_info({table})")):
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                    if (table, col) == ("sources", "reviewed"):     # imports from before the inbox queue were already seen
+                        self.db.execute("UPDATE sources SET reviewed=1")
             # an import cut short by a restart would read "processing" forever
             self.db.execute("UPDATE sources SET status='failed', error='interrupted, try again' WHERE status='processing'")
             self.db.execute("UPDATE reviews SET rating=grade+1 WHERE rating IS NULL")      # old 0/1/2 grades are FSRS ratings 1/2/3
@@ -966,9 +969,10 @@ class StudyStore:
         self.run("DELETE FROM boards WHERE id=?", (bid,))
 
     # -- sources
-    def add_source(self, subject_id, title, kind, file_id):
+    def add_source(self, subject_id, title, kind, file_id, status="processing", topic_id=""):
         sid = new_id("r")
-        self.run("INSERT INTO sources VALUES(?,?,?,?,?,?,?,?)", (sid, subject_id, title[:120], kind, file_id, "processing", "", now_iso()))
+        self.run("INSERT INTO sources(id, subject_id, title, kind, file_id, status, error, created, topic_id, reviewed) VALUES(?,?,?,?,?,?,?,?,?,0)",
+                 (sid, subject_id, title[:120], kind, file_id, status, "", now_iso(), topic_id or ""))
         return self.source(sid)
 
     def source(self, sid):
@@ -1322,8 +1326,22 @@ class StudyService:
         self._pool = ThreadPoolExecutor(max_workers=2)  # at most two model reads at once, the rest wait
 
     # -- import
-    def import_source(self, subject_ref, title, mime, data: bytes | None = None, text: str = ""):
-        subj = self.store.subject(subject_ref) or {"id": ""}      # no subject given: the import works it out
+    def _his_choice(self, subject_ref, topic_id):
+        """His subject (422 if unknown) and topic (422 unless it belongs to that subject)."""
+        try:
+            subj = self.store.subject(subject_ref)
+        except StudyError:
+            raise StudyError("no such subject")
+        if not subj:
+            raise StudyError("pick a subject first")
+        if topic_id and not self.store.one("SELECT 1 FROM topics WHERE id=? AND subject_id=?", (topic_id, subj["id"])):
+            raise StudyError("that topic is not in " + subj["name"])
+        return subj
+
+    def import_source(self, subject_ref, title, mime, data: bytes | None = None, text: str = "", topic_id: str | None = None):
+        """Save an upload. With no subject it waits in the inbox for him to file it (nothing is read, nothing guessed);
+        with a subject (the phone camera picks it first) it is read at once."""
+        subj = self._his_choice(subject_ref, topic_id) if subject_ref else None
         if mime not in MIME_OK:
             raise StudyError("PDF, PowerPoint, picture (PNG/JPEG/WebP) or text only")
         if mime == "text/plain":
@@ -1332,9 +1350,65 @@ class StudyService:
             raise StudyError("that file is empty")
         fid = self.store.put_file(title or "upload", mime, data)
         kind = "pdf" if mime == "application/pdf" else "text" if mime == "text/plain" else "slides" if mime == PPTX else "photo"
-        src = self.store.add_source(subj["id"], title or "Untitled source", kind, fid)
-        self._start(src["id"])
+        src = self.store.add_source(subj["id"] if subj else "", title or "Untitled source", kind, fid,
+                                    "processing" if subj else "waiting", topic_id if subj else "")
+        if subj:
+            self._start(src["id"])
+        else:
+            self.changed("study")
         return self.store.source(src["id"])
+
+    def file_source(self, sid: str, subject_ref: str, topic_id: str | None = None) -> dict:
+        """He files a waiting upload: subject (and maybe topic) set, then it is read. The second device to try gets 409."""
+        self.store.source(sid)
+        subj = self._his_choice(subject_ref, topic_id)
+        with self.store.lock:
+            cur = self.store.db.execute("UPDATE sources SET subject_id=?, topic_id=?, status='processing', error='' WHERE id=? AND status='waiting'",
+                                        (subj["id"], topic_id or "", sid))
+            self.store.db.commit()
+            if cur.rowcount != 1:
+                raise StudyError("already filed", 409)
+        self.changed("study")
+        self._start(sid)
+        return self.store.source(sid)
+
+    def _receipt(self, s: dict) -> dict:
+        st = self.store
+        out = st.outputs(s["id"])
+        note = st.one("SELECT t.name FROM notes n LEFT JOIN topics t ON t.id=n.topic_id WHERE n.source_id=? ORDER BY n.created LIMIT 1", (s["id"],))
+        try:
+            missing = json.loads(out.get("missing") or "[]")
+        except ValueError:
+            missing = []
+        return {"summary": out.get("summary", ""), "drafts": st.one("SELECT COUNT(*) n FROM cards WHERE source_id=? AND state='draft'", (s["id"],))["n"],
+                "questions": st.one("SELECT COUNT(*) n FROM questions WHERE source_id=? AND state='active'", (s["id"],))["n"],
+                "topic": (note or {}).get("name") or "", "missing": missing if isinstance(missing, list) else []}
+
+    def inbox_view(self) -> dict:
+        """The one file he is looking at, the same on every device: the oldest one being read or read (not yet finished),
+        else the oldest waiting one. queued counts the rest still to do."""
+        st = self.store
+        todo = st.q("SELECT * FROM sources WHERE reviewed=0 ORDER BY (status='waiting'), created, rowid")
+        day = today().isoformat()
+        done = st.one("SELECT COUNT(*) n FROM sources WHERE reviewed=1 AND substr(created,1,10)=?", (day,))["n"]
+        if not todo:
+            return {"current": None, "queued": 0, "done_today": done}
+        s = todo[0]
+        subj = st.one("SELECT name FROM subjects WHERE id=?", (s["subject_id"],)) if s["subject_id"] else None
+        cur = {k: s[k] for k in ("id", "title", "kind", "status", "error", "subject_id", "topic_id")}
+        cur["subject"] = subj["name"] if subj else ""
+        if s["status"] == "ready":
+            cur["receipt"] = self._receipt(s)
+        return {"current": cur, "queued": len(todo) - 1, "done_today": done}
+
+    def finish_source(self, sid: str) -> dict:
+        """He is done with this file. Drafts he did not swipe stay in Drafts: nothing is approved for him."""
+        s = self.store.source(sid)
+        if s["status"] in ("waiting", "processing"):
+            raise StudyError("file it and let it finish reading first", 409)
+        self.store.run("UPDATE sources SET reviewed=1 WHERE id=?", (sid,))
+        self.changed("study")
+        return self.inbox_view()
 
     def _start(self, sid: str):
         if self.background:
@@ -1344,7 +1418,8 @@ class StudyService:
 
     def retry(self, sid: str):
         """Read a failed (or finished) source again. A source already being read is left alone."""
-        self.store.source(sid)
+        if self.store.source(sid)["status"] == "waiting":
+            raise StudyError("file it first: pick its subject", 409)
         with self.store.lock:
             if sid in self._active:
                 raise StudyError("that one is still being read", 409)
@@ -1367,6 +1442,8 @@ class StudyService:
         st = self.store
         src = st.source(sid)
         try:
+            if not src["subject_id"]:                   # file_source makes this unreachable; never guess one
+                raise StudyError("pick a subject first")
             meta, data = st.get_file(src["file_id"])
             if meta["mime"] == PPTX:                     # slides: the text in the prompt, the pictures as image parts
                 from .pptx_read import read_pptx
@@ -1384,12 +1461,6 @@ class StudyService:
             got = parse_json(raw)
             if not isinstance(got, dict) or not str(got.get("clean_notes") or "").strip():
                 raise StudyError("I could not read that material")
-            if not known:                                # filed by what the material says, else the first subject
-                guess = str(got.get("subject") or "").strip().lower()
-                pick = next((x for x in st.subjects() if x["name"].lower() == guess), None) or \
-                    next((x for x in st.subjects() if guess and (guess in x["name"].lower() or x["name"].lower() in guess)), None) or st.subjects()[0]
-                st.run("UPDATE sources SET subject_id=? WHERE id=?", (pick["id"], sid))
-                src = st.source(sid)
             for k in ("summary", "study_guide"):
                 st.set_output(sid, k, str(got.get(k) or ""))
             st.set_output(sid, "key_terms", json.dumps(got.get("key_terms") or []))
@@ -1410,6 +1481,12 @@ class StudyService:
                     st.add_card(src["subject_id"], c["front"], c["back"], "draft", got.get("topic"), note["id"], source_id=sid)
             from .session import save_questions
             save_questions(st, src, got.get("questions") or [], got.get("topic"), meta, data)
+            if src.get("topic_id"):                      # his topic wins over whatever the model said
+                with st.lock:
+                    for tbl in ("notes", "cards", "questions"):
+                        st.db.execute(f"DELETE FROM topic_hints WHERE tbl=? AND ref IN (SELECT id FROM {tbl} WHERE source_id=?)", (tbl, sid))
+                        st.db.execute(f"UPDATE {tbl} SET topic_id=? WHERE source_id=?", (src["topic_id"], sid))
+                    st.db.commit()
             st.run("UPDATE sources SET status='ready', error='', title=? WHERE id=?", (title, sid))
             self.changed("study")
             return note

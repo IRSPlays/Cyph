@@ -142,11 +142,12 @@ class TestImport(Base):
         self.assertEqual(len(q), 1)                         # the empty one is dropped
         self.assertEqual((q[0]["origin"], q[0]["key"], q[0]["ref"], q[0]["marks"], q[0]["numeric"]), ("source", "printed", "Q4", 4, 0.30))
 
-    def test_no_subject_is_filed_by_the_material(self):
-        self.ai.subject = "physics"
+    def test_no_subject_waits_for_him_and_is_never_guessed(self):
+        self.ai.subject = "physics"                          # the material "says" physics: nothing is filed from that
         src = self.load(None)
-        self.assertEqual(self.store.source(src["id"])["subject_id"], self.store.subject("Physics")["id"])
-        self.assertEqual(self.eng.inbox()[0]["subject"], "Physics")
+        self.assertEqual((self.store.source(src["id"])["status"], self.eng.inbox()[0]["subject"]), ("waiting", ""))
+        self.svc.file_source(src["id"], "Chemistry")
+        self.assertEqual(self.eng.inbox()[0]["subject"], "Chemistry")
 
     def test_undo_removes_everything_it_made(self):
         src = self.load("Chemistry")

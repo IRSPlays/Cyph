@@ -116,10 +116,16 @@ class TestNudges(Mission):
 
 
 class TestNowRoute(Mission):
+    def tearDown(self):
+        if getattr(self, "devices", None):
+            self.devices.close()                     # before the temp folder goes (Windows keeps open files locked)
+        super().tearDown()
+
     def test_now_carries_goal_streak_budget(self):
         self.load("Chemistry")
         self.cards(40)
         devices = DeviceStore(self.root / "devices.db")
+        self.devices = devices
         deps = Deps(devices=devices, planner=self.planner, store=MemoryStore(self.root / "mem"), brain=None,
                     log=lambda *a: None, pair_limiter=Limiter(5, 600, 900), auth_limiter=Limiter(30, 60, 300), hub=None, study=self.svc)
         c = TestClient(create_app(deps))
@@ -132,7 +138,6 @@ class TestNowRoute(Mission):
         self.assertEqual(c.post("/study/goal", headers=h, json={"target": 20}).json()["target"], 20)
         self.assertEqual(len(c.get("/study/nudges", headers=h).json()["nudges"]) >= 1, True)
         self.assertEqual(c.post("/study/session", headers=h, json={"device": "desk", "minutes": 3}).status_code, 200)
-        devices.close()
 
 
 if __name__ == "__main__":

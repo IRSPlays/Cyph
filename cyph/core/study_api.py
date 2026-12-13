@@ -161,6 +161,12 @@ class InboxIn(BaseModel):
     data: str = ""
     text: str = ""
     subject: Optional[str] = None
+    topic: Optional[str] = None
+
+
+class FileIn(BaseModel):
+    subject: str
+    topic: Optional[str] = None
 
 
 class StartIn(BaseModel):
@@ -653,7 +659,23 @@ def add_study_routes(app, d, auth, changed):
             data = base64.b64decode(body.data, validate=True) if body.data else None
         except (binascii.Error, ValueError):
             raise HTTPException(422, "that file could not be read")
-        got = guard(lambda: svc().import_source(body.subject, body.title, body.mime, data, body.text))
+        got = guard(lambda: svc().import_source(body.subject, body.title, body.mime, data, body.text, body.topic))
+        changed("study")
+        return got
+
+    @app.get("/study/inbox/current")
+    def inbox_current(dev: dict = Depends(auth)):
+        return guard(lambda: svc().inbox_view())
+
+    @app.post("/study/sources/{rid}/file")
+    def source_file(rid: str, body: FileIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().file_source(rid, body.subject, body.topic))
+        changed("study")
+        return got
+
+    @app.post("/study/sources/{rid}/done")
+    def source_done(rid: str, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().finish_source(rid))
         changed("study")
         return got
 

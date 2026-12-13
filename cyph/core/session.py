@@ -1322,7 +1322,9 @@ class Engine:
                         "subject": self._subj(s["subject_id"])["name"] if s["subject_id"] else "", "subject_id": s["subject_id"],
                         "topic": (note or {}).get("topic") or "", "note_id": (note or {}).get("id"),
                         "cards": self.st.one("SELECT COUNT(*) n FROM cards WHERE source_id=?", (s["id"],))["n"],
-                        "questions": self.st.one("SELECT COUNT(*) n FROM questions WHERE source_id=? AND state='active'", (s["id"],))["n"]})
+                        "questions": self.st.one("SELECT COUNT(*) n FROM questions WHERE source_id=? AND state='active'", (s["id"],))["n"],
+                        "reviewed": s.get("reviewed") or 0, "topic_id": s.get("topic_id") or "", "missing": _j((self.st.one(
+                            "SELECT body FROM source_outputs WHERE source_id=? AND kind='missing'", (s["id"],)) or {}).get("body"), [])})
         return out
 
     def library(self) -> dict:
