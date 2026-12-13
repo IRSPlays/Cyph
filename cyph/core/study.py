@@ -30,7 +30,8 @@ AI_CARD_CEILING = 40           # a safety limit on one model call, not a deck ca
 PRACTICE_KINDS = ("worked", "structured", "sbq", "essay", "paper")
 HINT_STEPS = ("restate", "nudge", "first_step", "solution")
 MAX_FILE = 25 * 1024 * 1024
-MIME_OK = {"application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain"}
+PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+MIME_OK = {"application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain", PPTX}
 EMBED_MODEL = os.environ.get("CYPH_EMBED_MODEL", "gemini-embedding-2")
 STUDY_MODEL = os.environ.get("CYPH_STUDY_MODEL", "")
 LIGHT_MODEL = "gemini-3.5-flash-lite"      # small jobs: tap versions, checklists
@@ -1324,13 +1325,13 @@ class StudyService:
     def import_source(self, subject_ref, title, mime, data: bytes | None = None, text: str = ""):
         subj = self.store.subject(subject_ref) or {"id": ""}      # no subject given: the import works it out
         if mime not in MIME_OK:
-            raise StudyError("PDF, picture (PNG/JPEG/WebP) or text only")
+            raise StudyError("PDF, PowerPoint, picture (PNG/JPEG/WebP) or text only")
         if mime == "text/plain":
             data = (text or (data or b"").decode("utf-8", "replace")).encode()
         if not data:
             raise StudyError("that file is empty")
         fid = self.store.put_file(title or "upload", mime, data)
-        kind = "pdf" if mime == "application/pdf" else "text" if mime == "text/plain" else "photo"
+        kind = "pdf" if mime == "application/pdf" else "text" if mime == "text/plain" else "slides" if mime == PPTX else "photo"
         src = self.store.add_source(subj["id"], title or "Untitled source", kind, fid)
         self._start(src["id"])
         return self.store.source(src["id"])
@@ -1367,8 +1368,16 @@ class StudyService:
         src = st.source(sid)
         try:
             meta, data = st.get_file(src["file_id"])
-            parts = [] if meta["mime"] == "text/plain" else [{"mime": meta["mime"], "data": data}]
-            prompt = IMPORT_PROMPT + ("\n\nMaterial:\n" + data.decode("utf-8", "replace")[:30000] if not parts else "")
+            if meta["mime"] == PPTX:                     # slides: the text in the prompt, the pictures as image parts
+                from .pptx_read import read_pptx
+                deck = read_pptx(data)
+                parts, text = deck["images"], deck["text"]
+                st.set_output(sid, "missing", json.dumps(deck["missing"]))
+            elif meta["mime"] == "text/plain":
+                parts, text = [], data.decode("utf-8", "replace")
+            else:
+                parts, text = [{"mime": meta["mime"], "data": data}], ""
+            prompt = IMPORT_PROMPT + ("\n\nMaterial:\n" + text[:30000] if text else "")
             names = [x["name"] for x in st.subjects()]
             known = st.one("SELECT name FROM subjects WHERE id=?", (src["subject_id"],))
             raw = self.ai.generate(sysfor(known["name"]) if known else SYSTEM + " His subjects: " + ", ".join(names) + ".", prompt, parts)

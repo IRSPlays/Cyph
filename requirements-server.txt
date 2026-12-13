@@ -5,3 +5,4 @@ pillow
 fastapi
 uvicorn
 cryptography
+python-pptx
