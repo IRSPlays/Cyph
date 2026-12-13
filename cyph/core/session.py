@@ -868,7 +868,7 @@ class Engine:
             if not c:
                 return {**base, "gone": True}
             return {**base, "card": {"id": c["id"], "front": c["front"], "back": c["back"], "topic": c["topic"] or "", "image_id": c["image_id"],
-                                     "subject": self._subj(c["subject_id"])["name"], "why": c["why"] or ""}}
+                                     "subject": self._subj(c["subject_id"])["name"], "why": c["why"] or "", "next": self.st.preview(c)}}
         if t == "lesson":
             topic = self._topic(step["topic"])
             body = _j((self.st.one("SELECT body FROM lessons WHERE topic_id=?", (step["topic"],)) or {}).get("body"), None)
@@ -980,6 +980,10 @@ class Engine:
         return res
 
     def _a_card(self, s, step, body, images):
+        rating = _int(body.get("rating"), 0)
+        if rating in (1, 2, 3, 4):                                     # v3 clients send the FSRS rating itself
+            self.st.review(step["card"], rating)
+            return {"grade": 0 if rating == 1 else 2, "rating": rating}
         grade = 2 if _int(body.get("grade"), 0) >= 1 else 0
         self.st.review(step["card"], grade + 1)                        # old grade 0/2 is FSRS rating 1 Again / 3 Good
         return {"grade": grade}

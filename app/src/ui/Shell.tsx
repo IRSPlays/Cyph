@@ -5,7 +5,7 @@ import { useBrain } from "../lib/brain";
 import { onServerMessage, useChatState } from "../lib/chatStore";
 import { usePaced } from "../lib/pace";
 import { isMuted, usePrefs } from "../lib/prefs";
-import { PAGES, SOON, type PageKey } from "../lib/route";
+import { goSmooth, PAGES, SOON, type PageKey } from "../lib/route";
 import { useSync } from "../lib/sync";
 import { TALK_KEY, useVoice } from "../lib/voiceStore";
 import { toast, useToast } from "../lib/toast";
@@ -56,7 +56,7 @@ export function Bar({ page }: { page: PageKey }) {
         {PAGES.map(([name, key]) => (
           SOON.includes(key)
             ? <a key={key} className="soon" aria-disabled="true" title="Not built yet" style={{ opacity: 0.4, cursor: "default" }} onClick={(e) => { e.preventDefault(); toast(`${name[0] + name.slice(1).toLowerCase()} is not built yet`); }}>{name}</a>
-            : <a key={key} className={key === page ? "on" : ""} href={`#/${key}`}>{name}</a>
+            : <a key={key} className={key === page ? "on" : ""} href={`#/${key}`} onClick={key === "study" ? (e) => { e.preventDefault(); goSmooth("study"); } : undefined}>{name}</a>
         ))}
       </div>
       <div className="leds">

@@ -13,7 +13,7 @@ const Calendar = lazy(() => import("../pages/Calendar").then((m) => ({ default: 
 const Home = lazy(() => import("../pages/Home").then((m) => ({ default: m.Home })));
 const Memory = lazy(() => import("../pages/Memory").then((m) => ({ default: m.Memory })));
 const Settings = lazy(() => import("../pages/Settings").then((m) => ({ default: m.Settings })));
-const Study = lazy(() => import("../pages/Study").then((m) => ({ default: m.Study })));
+const StudyPC = lazy(() => import("../pages/study/StudyPC").then((m) => ({ default: m.StudyPC })));
 const PhoneApp = lazy(() => import("../phone/PhoneApp").then((m) => ({ default: m.PhoneApp })));
 const Pair = lazy(() => import("./Pair").then((m) => ({ default: m.Pair })));
 const IPadApp = lazy(() => import("../ipad/IPadApp").then((m) => ({ default: m.IPadApp })));
@@ -72,7 +72,7 @@ export default function App() {
       case "settings":
         return <Settings />;
       case "study":
-        return <Study />;
+        return <StudyPC />;
       default:
         return <Home />;
     }

@@ -1,5 +1,5 @@
 import "./study3.css";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { inboxCurrent, studyLibrary } from "../lib/resources";
 import { useResource } from "../lib/store";
@@ -48,6 +48,13 @@ export function InboxCard({ showCyph = true }: { showCyph?: boolean }) {
   const [busy, setBusy] = useState(false);
   const q = res.data;
   const cur = q?.current ?? null;
+  // nothing pushes "done reading" to every client, so while Cyph reads, look again every 2 s
+  const reading = cur?.status === "processing";
+  useEffect(() => {
+    if (!reading) return;
+    const t = setInterval(() => void res.refresh(), 2000);
+    return () => clearInterval(t);
+  }, [reading]); // eslint-disable-line react-hooks/exhaustive-deps
   const run = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); await res.refresh(); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
 
   if (res.error && !q) return <div className="s3-fail">Could not reach the inbox. <button className="s3-btn" onClick={() => void res.refresh()}>Retry</button></div>;

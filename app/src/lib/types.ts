@@ -413,7 +413,7 @@ export interface TopicMatch { id: string; name: string; subject_id: string; code
 export interface Nudge { key: string; at: string; kind: "nudge"; title: string; text: string }
 export interface MarkPoint { point: string; got: boolean | null; quote: string; why: string; checked?: boolean; marks?: number }
 export interface StepResult {
-  grade?: number; correct?: boolean; answer?: number; explain?: string; attempt?: string; mode?: string; score?: number; max?: number;
+  grade?: number; rating?: number; correct?: boolean; answer?: number; explain?: string; attempt?: string; mode?: string; score?: number; max?: number;
   points?: MarkPoint[]; headline?: string; unsure?: boolean; slip?: string; tag?: string; had?: boolean; ticked?: number; of?: number; done?: boolean;
 }
 export interface SessionQ {
@@ -425,7 +425,7 @@ export interface SessionStep {
   type: "card" | "lesson" | "question" | "paragraph" | "homework";
   result: StepResult | null;
   gone?: boolean;
-  card?: { id: string; front: string; back: string; topic: string; subject: string; why: string; image_id: string | null };
+  card?: { id: string; front: string; back: string; topic: string; subject: string; why: string; image_id: string | null; next?: Record<"1" | "2" | "3" | "4", number> };
   topic?: string; subject?: string; why?: string;
   lesson?: { example: { problem: string; steps: string[] }; ask: string; options: string[]; source: string };
   q?: SessionQ; retry?: boolean; hints?: string[];

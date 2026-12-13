@@ -66,6 +66,8 @@ export function CyphSays({ layout, mood, text, replies, speak = false, onAsk }: 
           {onAsk
             ? <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type, or hold Space to talk" aria-label="Type to Cyph" />
             : <span>Hold Space to talk</span>}
+          {/* the first submit button is what Enter presses: without this one it would be the mic (disabled when voice is off) */}
+          <button type="submit" className="s3-vh" tabIndex={-1}>Send</button>
           <TalkButton short />
         </form>
       )}

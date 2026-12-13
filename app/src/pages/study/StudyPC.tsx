@@ -1,0 +1,184 @@
+import "../../study3/study3.css";
+import "./study-pc.css";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api } from "../../lib/api";
+import { devicesRes, inboxCurrent, studyDrafts, studyNow } from "../../lib/resources";
+import { goSmooth } from "../../lib/route";
+import { invalidate, useResource } from "../../lib/store";
+import { toast } from "../../lib/toast";
+import type { DebriefOut } from "../../lib/types";
+import { CyphSays, type Reply } from "../../study3/CyphSays";
+import { WeakSpots } from "../../study3/WeakSpots";
+import { MyNotes } from "./MyNotes";
+import { Questions, type Live } from "./Questions";
+import { Today } from "./Today";
+
+type Place = "today" | "notes" | "questions" | "weak";
+interface Said { text: string; mood: string; replies?: Reply[] }
+interface Talk { turns: DebriefOut["turns"]; ask: string; done: boolean; receipt: DebriefOut["receipt"] | null; cards: number; busy: boolean }
+
+const DOWN = "I can't reach Cyph's server right now. Check that it's switched on, then press Retry.";
+const errText = (e: unknown) => String((e as { detail?: string })?.detail ?? (e as Error)?.message ?? e);
+const ICONS: Record<Place, string> = {
+  today: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z",
+  notes: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
+  questions: "M12 18h.01M9.1 9a3 3 0 1 1 4.2 2.8c-.8.4-1.3 1.1-1.3 2v.7M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+  weak: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+};
+const NAMES: [Place, string][] = [["today", "Today"], ["notes", "My notes"], ["questions", "Questions"], ["weak", "Weak spots"]];
+
+/** The PC's Study: four places on the left, the place in the middle, and Cyph in the same column on every place. */
+export function StudyPC() {
+  const [place, setPlace] = useState<Place>("today");
+  const [minutes, setMinutes] = useState<number | undefined>();
+  const [sid, setSid] = useState<string | null>(null);
+  const [live, setLive] = useState<Live | null>(null);
+  const [sorting, setSorting] = useState(false);
+  const [said, setSaid] = useState<Said | null>(null);
+  const [talk, setTalk] = useState<Talk | null>(null);
+  const now = useResource(studyNow("desk", minutes));
+  const drafts = useResource(studyDrafts());
+  const inbox = useResource(inboxCurrent());
+  const devs = useResource(devicesRes());
+
+  const ipad = (devs.data ?? []).some((d) => d.kind === "ipad" && !d.revoked && d.last_seen != null && Date.now() / 1000 - d.last_seen < 120);
+  const badge = (drafts.data?.length ?? 0) + (inbox.data ? inbox.data.queued + (inbox.data.current?.status === "waiting" ? 1 : 0) : 0);
+  // /study/now is the heartbeat: when it fails, every place says so, even while older data stays on screen
+  const down = !!now.error;
+
+  // a session already open (maybe started on the phone) carries on here
+  useEffect(() => { if (now.data?.state === "open" && now.data.session && !sid) setSid(now.data.session); }, [now.data, sid]);
+  // what Cyph said last belongs to the place it was said on
+  useEffect(() => setSaid(null), [place, live?.step?.q?.id, live?.step?.card?.id, !!live?.result]);
+  const onLive = useCallback((l: Live | null) => setLive(l), []);
+
+  const go = (p: Place) => { setPlace(p); if (p !== "notes") setSorting(false); };
+  const start = async (m?: number, kind?: string, topic?: string) => {
+    try {
+      if (!kind && now.data?.state === "open" && now.data.session) { setSid(now.data.session); go("questions"); return; }
+      const v = await api.studyStart("desk", kind ?? (now.data?.state === "done" ? "more" : ""), topic, m ?? minutes);
+      setSid(v.id); go("questions");
+    } catch (e) { toast(errText(e)); }
+  };
+  const ask = async (message: string, extra: { question?: string; subject?: string } = {}) => {
+    setSaid({ text: "Let me think…", mood: "think" });
+    try { const r = await api.studyCyph({ message, ...extra }); setSaid({ text: r.say, mood: "happy" }); }
+    catch (e) { setSaid({ text: now.error || /reach|server/i.test(errText(e)) ? DOWN : errText(e), mood: "confused" }); }
+  };
+
+  // the debrief runs inside the column: he tells Cyph about school, Cyph asks one thing back, then shows what he made of it
+  const tell = async (text: string, finish = false) => {
+    setTalk((t) => t && { ...t, busy: true, turns: text ? [...t.turns, { who: "you", text }] : t.turns });
+    try {
+      const r = await api.studyDebrief(text, finish);
+      setTalk({ turns: r.turns, ask: r.ask, done: r.done, receipt: r.receipt ?? null, cards: r.cards, busy: false });
+      if (r.done) invalidate("study");
+    } catch (e) { setTalk((t) => t && { ...t, busy: false }); toast(errText(e)); }
+  };
+
+  const cyph = useMemo((): Said & { replies: Reply[] } => {
+    if (down) return { text: DOWN, mood: "confused", replies: [{ label: "Retry", onPick: () => { void now.refresh(); invalidate("study"); } }] };
+    if (talk) {
+      if (talk.done) {
+        const r = talk.receipt;
+        const n = r?.drafts ?? talk.cards;
+        const last = [...talk.turns].reverse().find((t) => t.who === "cyph")?.text ?? "";
+        const bits = [n ? `I drafted ${n} card${n === 1 ? "" : "s"} from it.` : "Nothing new to add from that.", r?.flagged.length ? `I flagged ${r.flagged.join(", ")} to look at.` : "", r?.marks_changed ? `${r.marks_changed} topic mark${r.marks_changed === 1 ? "" : "s"} moved.` : ""];
+        return { text: [last, ...bits].filter(Boolean).join("\n\n"), mood: "proud", replies: [
+          ...(n ? [{ label: `Sort the ${n} card${n === 1 ? "" : "s"}`, onPick: () => { setTalk(null); setSorting(true); go("notes"); } }] : []),
+          { label: "Back to today", onPick: () => setTalk(null) },
+        ] };
+      }
+      const last = [...talk.turns].reverse().find((t) => t.who === "cyph")?.text;
+      return { text: talk.busy ? "Listening…" : last || "Okay, spill. What did you do in school today? One thing is enough.", mood: talk.busy ? "think" : "curious",
+        replies: talk.turns.length ? [{ label: "That's all for today", onPick: () => void tell("", true) }, { label: "Never mind", onPick: () => setTalk(null) }] : [{ label: "Never mind", onPick: () => setTalk(null) }] };
+    }
+    if (said) return { ...said, replies: said.replies ?? [] };
+    const n = now.data;
+    if (place === "today") {
+      const text = !n ? "Getting tonight ready…"
+        : n.state === "empty" ? "Add one page of notes and I'll build tonight's plan."
+        : n.state === "done" ? "That's today done. Want a bit more, or tell me about school?"
+        : n.state === "open" ? "You're partway through. Pick it up where you left off."
+        : n.flags.length ? `${n.headline}\n\nHeads up: ${n.flags[0].name}, ${n.flags[0].reason}.` : n.headline || "Here's tonight. Press Start when you're ready.";
+      return { text, mood: n?.state === "done" ? "proud" : "happy", replies: [
+        { label: n?.state === "open" ? "Carry on" : "Start", onPick: () => void start() },
+        { label: "Only 10 min", onPick: () => setMinutes(10) },
+        ...(n?.debrief.done ? [] : [{ label: "Tell you about school", onPick: () => setTalk({ turns: [], ask: "", done: false, receipt: null, cards: 0, busy: false }) }]),
+      ] };
+    }
+    if (place === "questions") {
+      const st = live?.step;
+      const q = st?.q;
+      const text = !sid ? "Pick a topic and I'll give you 10 questions, weakest parts first."
+        : st?.type === "card" ? "Say the answer in your head first, then check."
+        : st?.result && q ? `${st.result.score ?? 0} out of ${st.result.max ?? q.marks}. ${st.result.headline ?? ""}`
+        : q ? "Work it out by hand. Ask me for a hint if you're stuck; I won't give the answer away." : "Let's go.";
+      const ctx = { question: q?.text ?? st?.card?.front, subject: q?.subject ?? st?.card?.subject };
+      return { text, mood: st?.result ? ((st.result.score ?? 0) >= (st.result.max ?? 1) ? "proud" : "think") : "curious", replies: !live ? [] : [
+        { label: "Hint", onPick: () => void (async () => {
+          try { const h = await api.studyHint(live.sid); setSaid({ text: h.hints.map((x, i) => `${i + 1}. ${x}`).join("\n") + (h.last ? "\n\nThat's every hint I have." : ""), mood: "think" }); }
+          catch (e) { setSaid({ text: errText(e), mood: "confused" }); }
+        })() },
+        { label: "Explain it", onPick: () => void ask("Explain how to do this question step by step, in simple words. Don't just give the final answer.", ctx) },
+        { label: "Why this mark?", onPick: () => void ask(st?.result ? `I got ${st.result.score ?? 0} out of ${st.result.max ?? q?.marks ?? "?"}. Why did I lose marks, and what would get full marks?` : "What does a full-mark answer to this need?", ctx) },
+      ] };
+    }
+    if (place === "notes") {
+      const c = inbox.data?.current;
+      const text = c?.status === "waiting" ? `Next up is ${c.title}. Tell me which subject it's for and I'll read it.`
+        : c?.status === "processing" ? `I'm reading ${c.title} now.`
+        : drafts.data?.length ? `${drafts.data.length} draft cards are waiting. Keep the good ones, bin the rest.`
+        : "Drop in slides, a PDF or a Flow export and I'll turn it into cards and questions.";
+      return { text, mood: c?.status === "processing" ? "think" : "curious", replies: [
+        { label: "Read the next file", onPick: () => { setSorting(false); document.querySelector<HTMLElement>(".s3-inbox .s3-go, .s3-drop .s3-go")?.focus(); } },
+        { label: "Sort cards", onPick: () => setSorting(true) },
+      ] };
+    }
+    const weakest = n?.weak[0];
+    return { text: weakest ? `${weakest.name} is your weakest right now${weakest.score != null ? `, at ${Math.round(weakest.score)}%` : ""}.` : "Here's where you lose marks, by subject.", mood: "think", replies: [
+      ...(weakest ? [{ label: "Practise the weakest", onPick: () => void start(undefined, "topic", weakest.id) }] : []),
+      { label: "Why is this weak?", onPick: () => void ask(weakest ? `Why is ${weakest.name} my weakest topic? Use my recent answers.` : "Which topic am I weakest in, and why?", { subject: weakest?.subject }) },
+    ] };
+  }, [down, talk, said, place, now, live, sid, inbox.data, drafts.data, minutes]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="pc-study s3-root">
+      <nav className="pc-rail" aria-label="Study">
+        <button className="pc-back" onClick={() => goSmooth("home")}>← Home</button>
+        <h1>CYPH<small>study</small></h1>
+        {NAMES.map(([k, label]) => (
+          <button key={k} className={"pc-nav" + (place === k ? " on" : "")} aria-current={place === k ? "page" : undefined} onClick={() => go(k)}>
+            <i className="pc-pill" />
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[k]} /></svg>
+            <span>{label}</span>
+            {k === "notes" && badge > 0 && <b aria-label={`${badge} waiting`}>{badge}</b>}
+          </button>
+        ))}
+        <div className="pc-foot">
+          {now.data && <div>streak<em>{now.data.streak.days} days</em></div>}
+          {now.data?.test && <div>{now.data.test.title}<em className="am">{now.data.test.days} days</em></div>}
+          <div>iPad<em className={ipad ? "ne" : ""}>{ipad ? "connected" : "not seen"}</em></div>
+        </div>
+      </nav>
+      <main className="pc-main">
+        <section className="pc-view" key={place + (sorting ? ":s" : "")}>
+          {down && !(place === "questions" && sid) && <Down onRetry={() => { void now.refresh(); invalidate("study"); }} />}
+          {place === "today" && (down && !now.data ? null
+            : !now.data ? <p className="s3-dim">Getting tonight ready…</p>
+            : <Today now={now.data} ipad={ipad} onStart={(m) => void start(m)} onResize={(m) => setMinutes(m)} />)}
+          {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} />}
+          {place === "questions" && <Questions sid={sid} onLive={onLive} onPractise={(t) => void start(undefined, "topic", t)} onEnd={() => { setSid(null); setMinutes(undefined); invalidate("study"); go("today"); }} />}
+          {place === "weak" && <><div className="pc-hd"><p>From your notes, your answers and your tests</p><h2>Where you're <i>weak</i></h2></div>
+            <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} /></>}
+        </section>
+      </main>
+      <CyphSays layout="column" mood={cyph.mood} text={cyph.text} replies={cyph.replies} speak={!down}
+        onAsk={(t) => (talk && !talk.done ? void tell(t) : void ask(t, { question: live?.step?.q?.text, subject: live?.step?.q?.subject }))} />
+    </div>
+  );
+}
+
+function Down({ onRetry }: { onRetry: () => void }) {
+  return <div className="s3-fail">Cyph's server could not be reached. <button className="s3-btn" onClick={onRetry}>Retry</button></div>;
+}

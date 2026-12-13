@@ -122,7 +122,7 @@ export const api = {
   studyNow: (device: string, minutes?: number) => ipc.api<StudyNow>("GET", `/study/now?${q({ device, ...(minutes ? { minutes } : {}) })}`),
   studyStart: (device: string, kind = "", topic?: string, minutes?: number) => ipc.api<SessionView>("POST", "/study/session", { device, kind, topic, minutes }),
   studySession: (id: string) => ipc.api<SessionView>("GET", `/study/session/${id}`),
-  studyStep: (id: string, b: { grade?: number; option?: number; value?: string; answer?: string; had?: boolean; ticks?: boolean[]; images?: { mime: string; data: string }[] }) =>
+  studyStep: (id: string, b: { grade?: number; rating?: 1 | 2 | 3 | 4; option?: number; value?: string; answer?: string; had?: boolean; ticks?: boolean[]; images?: { mime: string; data: string }[] }) =>
     ipc.api<StepResult>("POST", `/study/session/${id}/answer`, b),
   studyNext: (id: string) => ipc.api<SessionView>("POST", `/study/session/${id}/next`),
   studyEnd: (id: string) => ipc.api<SessionView>("POST", `/study/session/${id}/end`),

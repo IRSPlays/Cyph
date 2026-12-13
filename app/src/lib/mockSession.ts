@@ -122,7 +122,7 @@ export function createMockSession(c: Ctx) {
   };
   const stepView = (s: Sess, st: Sess["steps"][number]): SessionStep => {
     const base = { type: st.type as SessionStep["type"], result: st.result ?? null };
-    if (st.type === "card") { const k = c.cards.find((x) => x.id === st.card); return k ? { ...base, card: { id: k.id, front: k.front, back: k.back, topic: k.topic ?? "", subject: sub(k.subject_id).name, why: topic(k.topic_id)?.why ?? "", image_id: null } } : { ...base, gone: true }; }
+    if (st.type === "card") { const k = c.cards.find((x) => x.id === st.card); return k ? { ...base, card: { id: k.id, front: k.front, back: k.back, topic: k.topic ?? "", subject: sub(k.subject_id).name, why: topic(k.topic_id)?.why ?? "", image_id: null, next: { "1": 1, "2": 2, "3": 4, "4": 9 } } } : { ...base, gone: true }; }
     if (st.type === "lesson") { const l = lessons[st.topic as string]; const t = topic(st.topic as string)!; return { ...base, topic: t.name, subject: sub(t.subject_id).name, why: t.why ?? "", lesson: { example: l.example, ask: l.turn.ask, options: l.turn.options, source: l.source } }; }
     if (st.type === "homework") return { ...base, homework: homework.find((h) => h.id === st.homework) as never };
     const q = qs.find((x) => x.id === st.question)!;
@@ -241,7 +241,7 @@ export function createMockSession(c: Ctx) {
         return { hints: st.hints, last: st.hints.length >= 4 };
       }
       let r: StepResult;
-      if (st.type === "card") { const k = c.cards.find((x) => x.id === st.card)!; const g = Number(b.grade) >= 1 ? 2 : 0; c.review(k, g); r = { grade: g }; }
+      if (st.type === "card") { const k = c.cards.find((x) => x.id === st.card)!; const rt = Number(b.rating); const g = rt >= 1 && rt <= 4 ? (rt === 1 ? 0 : 2) : Number(b.grade) >= 1 ? 2 : 0; c.review(k, g); r = rt >= 1 && rt <= 4 ? { grade: g, rating: rt } : { grade: g }; }
       else if (st.type === "lesson") { const l = lessons[st.topic as string]; r = { correct: Number(b.option) === l.turn.correct, answer: l.turn.correct, explain: l.turn.explain }; }
       else if (st.type === "homework") { const h = homework.find((x) => x.id === st.homework); if (h) h.done = 1; r = { done: true }; }
       else {
@@ -295,7 +295,7 @@ export function createMockSession(c: Ctx) {
       if (!ask) { mk("Physics", "Moments", "Distance in a moment is measured how?", "Perpendicular from the pivot to the line of the force."); mk("Chemistry", "Titration", "Why add acid slowly near the end point?", "One drop can overshoot it."); debrief.state = "done"; }
       debrief.result = result;
       c.changed("study");
-      return { id: "d1", turns: debrief.turns, ask, ...result };
+      return { id: "d1", turns: debrief.turns, ask, ...result, ...(ask ? {} : { receipt: { drafts: 2, flagged: ["Moments"], marks_changed: 1 } }) };
     }
     if (route === "/study/inbox") {
       if (method === "POST") {

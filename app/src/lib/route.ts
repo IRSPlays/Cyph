@@ -25,3 +25,16 @@ export const useRoute = (): PageKey =>
 export const go = (k: PageKey) => {
   location.hash = "/" + k;
 };
+
+/** Go to a page with a view transition (home and Study cross-fade), when the browser has them and motion is allowed. */
+export const goSmooth = (k: PageKey) => {
+  const d = document as Document & { startViewTransition?: (cb: () => Promise<void>) => unknown };
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!d.startViewTransition || still || current() === k) return go(k);
+  d.startViewTransition(() => new Promise<void>((res) => {
+    const done = () => requestAnimationFrame(() => res());
+    addEventListener("hashchange", done, { once: true });
+    setTimeout(res, 400); // a page that is still loading must not hold the old one on screen
+    go(k);
+  }));
+};

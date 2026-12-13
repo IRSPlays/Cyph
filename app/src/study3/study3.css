@@ -168,3 +168,4 @@
 .s3-missing ul { margin: 6px 0 0 18px; color: var(--s3-co); font-size: 13px; }
 .s3-urow { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
 .s3-go:disabled, .s3-btn:disabled { opacity: .45; cursor: default; }
+.s3-vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }

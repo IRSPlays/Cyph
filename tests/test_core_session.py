@@ -236,6 +236,18 @@ class TestSession(Base):
         self.assertTrue(self.eng.done_today())
         self.assertEqual(self.eng.now()["state"], "done")
 
+    def test_a_session_card_takes_the_four_ratings_and_shows_when_each_brings_it_back(self):
+        self.load("Chemistry")
+        v = self.eng.start("phone")
+        nxt = v["step"]["card"]["next"]
+        self.assertEqual(sorted(nxt), ["1", "2", "3", "4"])
+        self.assertLessEqual(nxt["1"], nxt["4"])
+        self.assertEqual(self.eng.answer(v["id"], {"rating": 4}), {"grade": 2, "rating": 4})
+        r = self.store.one("SELECT rating FROM reviews ORDER BY id DESC LIMIT 1")
+        self.assertEqual(r["rating"], 4)
+        v = self.eng.next(v["id"])
+        self.assertEqual(self.eng.answer(v["id"], {"rating": 2}), {"grade": 2, "rating": 2})
+
     def test_a_session_started_on_the_phone_continues_on_the_pc(self):
         self.load("Chemistry")
         v = self.eng.start("phone")

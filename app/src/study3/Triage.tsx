@@ -1,4 +1,5 @@
 import "./study3.css";
+import { Rich } from "../ui/Rich";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { studyDrafts } from "../lib/resources";
@@ -157,8 +158,8 @@ export function Triage({ subject, onDone }: { subject?: string; onDone: () => vo
             </form>
           ) : (
             <>
-              <p className="s3-front">{card.front}</p>
-              <p className="s3-back">{card.back}</p>
+              <Rich className="s3-front" text={card.front} />
+              <Rich className="s3-back" text={card.back} />
             </>
           )}
         </div>
