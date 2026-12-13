@@ -198,7 +198,7 @@ function Deck({ subject }: { subject?: string }) {
     if (!c || busy) return;
     setBusy(true);
     try {
-      await api.studyReview(c.id, g);
+      await api.studyReview(c.id, (g + 1) as 1 | 2 | 3);
       setDone((d) => ({ again: d.again + (g === 0 ? 1 : 0), hard: d.hard + (g === 1 ? 1 : 0), good: d.good + (g === 2 ? 1 : 0) }));
       setFlip(false);
       setI(i + 1);

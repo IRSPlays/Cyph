@@ -29,7 +29,11 @@ export const studyTopics = (subject?: string) => resource(`study:topics:${subjec
 export const studyAttempts = (subject?: string) => resource(`study:attempts:${subject ?? ""}`, ["study"], async () => (await api.studyAttempts(subject)).attempts);
 export const studyNotebooks = () => resource("study:notebooks", ["study"], async () => (await api.studyNotebooks()).notebooks);
 export const studyBoards = () => resource("study:boards", ["study"], async () => (await api.studyBoards()).boards);
-export const studyNow = (device: string) => resource(`study:now:${device}`, ["study", "plan"], () => api.studyNow(device));
+export const studyNow = (device: string, minutes?: number) => resource(`study:now:${device}:${minutes ?? ""}`, ["study", "plan"], () => api.studyNow(device, minutes));
+export const studyDrafts = (subject?: string) => resource(`study:drafts:${subject ?? ""}`, ["study"], async () => (await api.studyDrafts(subject)).cards);
+export const inboxCurrent = () => resource("study:inbox:current", ["study"], () => api.inboxCurrent());
+export const studyUnfiled = () => resource("study:unfiled", ["study"], async () => (await api.studyUnfiled()).unfiled);
+export const studyMatches = () => resource("study:matches", ["study"], async () => (await api.studyMatches()).matches);
 export const studyInbox = () => resource("study:inbox", ["study"], async () => (await api.studyInbox()).items);
 export const studyLibrary = () => resource("study:library", ["study"], async () => (await api.studyLibrary()).subjects);
 export const studyTopic = (id: string) => resource(`study:topic:${id}`, ["study"], () => api.studyTopic(id));

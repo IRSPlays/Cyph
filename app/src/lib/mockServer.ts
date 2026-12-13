@@ -37,6 +37,8 @@ export function createMockServer(): MockServer {
   const today = sg();
   let seq = 100;
   const study = createMockStudy(changed, () => today);
+  let studyDown = false;
+  (window as unknown as { __mockStudyDown?: unknown }).__mockStudyDown = (on = true) => { studyDown = !!on; changed("study"); };
 
   const week: [string, number, string, string, number, string][] = [
     // [title, dayOffset, time, kind, minutes, status]
@@ -253,6 +255,8 @@ export function createMockServer(): MockServer {
       const b = (body ?? {}) as Record<string, unknown>;
       let m: RegExpMatchArray | null;
 
+      // window.__mockStudyDown(true): every study call fails as if the server could not be reached
+      if (studyDown && route.startsWith("/study/")) return fail(503, "Cyph's server could not be reached.");
       const st = await study(method, route, qs, b);
       if (st !== NOT_HANDLED) return st;
       if (route === "/arm" && method === "GET") return armSnap(true);

@@ -385,7 +385,7 @@ export interface StudyNow {
   kind: string;
   minutes: number;
   headline: string;
-  steps: { label: string; sub: string; min: number }[];
+  steps: MissionStep[];
   session: string | null;
   session_device: string | null;
   weak: WeakTopic[];
@@ -393,7 +393,24 @@ export interface StudyNow {
   debrief: { done: boolean; open: boolean; result: DebriefResult | null };
   inbox: { today: number; reading: number; titles: string[] };
   homework: Homework[];
+  goal: Goal;
+  streak: Streak;
+  budget: Budget;
+  flags: { topic_id: string; name: string; reason: string }[];
+  minutes_default: number;
 }
+export interface MissionStep { kind: "cards" | "questions" | "homework" | "paragraph" | "retry"; label: string; sub: string; min: number; count: number; device: "any" | "desk" }
+export interface Budget { new_today: number; new_limit: number; new_left: number; due: number; overdue: number; review_minutes: number }
+export interface Goal { done: number; target: number; met: boolean }
+export interface Streak { days: number; frozen: string[]; today_met: boolean }
+export interface DraftCard extends StudyCard { source_title: string }
+export interface DueCard extends StudyCard { next: Record<"1" | "2" | "3" | "4", number> }
+export interface InboxReceipt { summary: string; drafts: number; questions: number; topic: string; missing: string[] }
+export interface InboxFile { id: string; title: string; kind: string; status: "waiting" | "processing" | "ready" | "failed"; error: string; subject: string; subject_id: string | null; topic_id: string | null; receipt?: InboxReceipt }
+export interface InboxCurrent { current: InboxFile | null; queued: number; done_today: number }
+export interface UnfiledGroup { subject_id: string; name: string; count: number }
+export interface TopicMatch { id: string; name: string; subject_id: string; code?: string; suggest: { id: string; name: string } | null }
+export interface Nudge { key: string; at: string; kind: "nudge"; title: string; text: string }
 export interface MarkPoint { point: string; got: boolean | null; quote: string; why: string; checked?: boolean; marks?: number }
 export interface StepResult {
   grade?: number; correct?: boolean; answer?: number; explain?: string; attempt?: string; mode?: string; score?: number; max?: number;
@@ -419,10 +436,10 @@ export interface SessionView {
   id: string; kind: string; device: string; state: "open" | "done" | "ended"; pos: number; total: number; types: string[]; headline: string;
   step?: SessionStep; summary?: SessionSummary | null;
 }
-export interface DebriefOut extends DebriefResult { id: string; turns: { who: "you" | "cyph"; text: string }[]; ask: string }
+export interface DebriefOut extends DebriefResult { id: string; turns: { who: "you" | "cyph"; text: string }[]; ask: string; receipt?: { drafts: number; flagged: string[]; marks_changed: number } }
 export interface InboxItem { id: string; title: string; kind: string; status: string; error: string; created: string; subject: string; subject_id: string; topic: string; note_id: string | null; cards: number; questions: number }
 export interface LibTopic { id: string; subject_id: string; name: string; subject: string; color: string; cards: number; questions: number; notes: number; score: number | null; label: Strength; why?: string | null }
-export interface LibSubject { id: string; name: string; color: string; score: number | null; label: Strength; due: number; topics: LibTopic[] }
+export interface LibSubject { id: string; name: string; color: string; score: number | null; label: Strength; due: number; topics: LibTopic[]; upper?: LibTopic[]; lower?: LibTopic[] }
 export interface TopicDetail extends Omit<LibTopic, "notes"> {
   slip: string; record: string; rules: string[]; errors?: Record<string, number>;
   notes: { id: string; title: string; updated: string }[];

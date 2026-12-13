@@ -30,7 +30,7 @@ export function ReviewDeck({ subject, compact = false }: { subject?: string; com
     if (!card || busy) return;
     setBusy(true);
     try {
-      await api.studyReview(card.id, g);
+      await api.studyReview(card.id, (g + 1) as 1 | 2 | 3);
       setFlip(false);
       setDone((n) => n + 1);
       await due.refresh();

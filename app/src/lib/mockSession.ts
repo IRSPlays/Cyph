@@ -1,8 +1,9 @@
 /** The session engine half of the mock server: same routes and shapes as cyph/core/session.py, with canned marking, so
  *  the one-button Study flow can be clicked through in a plain browser. */
-import type { MarkPoint, SessionStep, StepResult, Strength, StudyCard } from "./types";
+import type { MarkPoint, MissionStep, SessionStep, StepResult, Strength, StudyCard } from "./types";
 
 type Rec = Record<string, unknown>;
+const plusDays = (day: string, n: number) => { const d = new Date(day + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 interface Ctx {
   subjects: { id: string; name: string; color: string }[];
   topics: { id: string; subject_id: string; name: string; why?: string }[];
@@ -57,7 +58,8 @@ export function createMockSession(c: Ctx) {
   mk("Physics", "Moments", "Define the moment of a force.", "Force × perpendicular distance from the pivot to the line of action of the force.");
   c.addNote(subByName("Chemistry")!.id, "Chem_WS_7 summary", "The **limiting reagent** is the reactant that is used up first.\n\nConvert every reactant to moles, divide by its number in the balanced equation, and the smallest is limiting.", "Limiting reagent");
   c.addNote(subByName("Amath")!.id, "Differentiation notes", "**Chain rule**: differentiate the outside, then multiply by the derivative of the inside.\n\n$\\frac{d}{dx}(2x+1)^3 = 3(2x+1)^2 \\times 2$", "Chain rule");
-  c.sources.unshift({ id: "rmock", subject_id: subByName("Chemistry")!.id, title: "Chem_WS_7.pdf", kind: "pdf", file_id: null, status: "ready", error: "", created: c.today() + "T16:42:00" });
+  c.sources.unshift({ id: "rmock", subject_id: subByName("Chemistry")!.id, title: "Chem_WS_7.pdf", kind: "pdf", file_id: null, status: "ready", error: "", created: c.today() + "T16:42:00", reviewed: 1 });
+  for (const [t, k] of [["Phys_moments_notes.jpg", "photo"], ["SS_source_B.pdf", "pdf"]]) c.sources.push({ id: c.id("r"), subject_id: "", title: t, kind: k, file_id: null, status: "waiting", error: "", created: c.today() + "T17:05:00", reviewed: 0 });
   addQ("Chemistry", "Limiting reagent", { ref: "Q4", source_id: "rmock", text: "4.8 g of magnesium reacts with 0.30 mol of hydrochloric acid. Which reagent is limiting, and what mass of hydrogen forms?",
     scheme: [{ point: "Moles of Mg = 0.20" }, { point: "HCl is limiting" }, { point: "Moles of $\\ce{H2}$ = 0.15" }, { point: "Mass of $\\ce{H2}$ = 0.30 g", final: true }], answer: "HCl is limiting; 0.30 g", numeric: 0.3, unit: "g",
     quick: { ask: "4.8 g of magnesium reacts with 0.30 mol of hydrochloric acid. Which runs out first?", options: ["Magnesium", "Hydrochloric acid", "Neither, they match exactly"], correct: 1, final_label: "Mass of hydrogen formed", explain: "0.20 mol Mg needs 0.40 mol HCl, and there is only 0.30. HCl is the boss now: 0.30 ÷ 2 = 0.15 mol." } });
@@ -90,17 +92,22 @@ export function createMockSession(c: Ctx) {
     notes: c.notes.filter((n) => n.topic_id === t.id).length, ...strength(t.id) }));
   const weakest = (n = 3) => topicRows().filter((t) => t.label !== "solid" && (t.cards || t.questions || t.notes)).sort((a, b) => (a.score ?? 50) - (b.score ?? 50)).slice(0, n);
   const dueCards = () => c.cards.filter((x) => x.state === "approved" && x.due <= c.today());
+  let goalTarget = 30;
+  const goal = () => { const done = c.reviews.filter((r) => r.at === c.today()).length + c.attempts.filter((a) => String(a.at).slice(0, 10) === c.today() && a.question_id).length; return { done, target: goalTarget, met: done >= goalTarget }; };
   const doneToday = () => sessions.some((s) => s.day === c.today() && s.state === "done");
 
-  const plan = (device: string, kind = "", topicId?: string) => {
+  const plan = (device: string, kind = "", topicId?: string, fit?: number) => {
     const phone = device === "phone";
     if (!c.cards.length && !qs.length) return { kind: "empty", minutes: 0, steps: [], headline: "My brain is empty. Feed me one page and I will have a session ready before you put the phone down.", cards: [] as StudyCard[], topic: undefined };
-    if (kind === "mini") { const cs = (dueCards().length ? dueCards() : c.cards).slice(0, 3); return { kind: "mini", minutes: 2, headline: "Three cards. That is the whole deal.", steps: [{ label: `${cs.length} cards`, sub: "then you are done", min: 2 }], cards: cs, topic: undefined }; }
+    if (kind === "mini") { const cs = (dueCards().length ? dueCards() : c.cards).slice(0, 3); return { kind: "mini", minutes: 2, headline: "Three cards. That is the whole deal.", steps: [{ kind: "cards", label: `${cs.length} cards`, sub: "then you are done", min: 2, count: cs.length, device: "any" }] as MissionStep[], cards: cs, topic: undefined }; }
     const cs = kind === "topic" ? c.cards.filter((x) => x.topic_id === topicId).slice(0, 6) : dueCards().slice(0, phone ? 10 : 14);
     const t = kind === "topic" ? topicRows().find((x) => x.id === topicId) : weakest(12).find((x) => x.questions || x.notes);
-    const steps: { label: string; sub: string; min: number }[] = [];
-    if (cs.length) steps.push({ label: cs.length > 3 ? "A few cards" : `${cs.length} cards`, sub: [...new Set(cs.map((x) => sub(x.subject_id).name))].slice(0, 3).join(" and "), min: Math.max(1, Math.round(cs.length * 22 / 60)) });
-    if (t) steps.push({ label: (t.label === "weak" ? "Weak spot: " : "") + t.name, sub: writing(t.subject_id) ? "plan an answer" : `${phone ? 1 : 2} question${phone ? "" : "s"}, marked by Cyph`, min: phone ? 4 : 7 });
+    let steps: MissionStep[] = [];
+    if (cs.length) steps.push({ kind: "cards", label: cs.length > 3 ? "A few cards" : `${cs.length} cards`, sub: [...new Set(cs.map((x) => sub(x.subject_id).name))].slice(0, 3).join(" and "), min: Math.max(1, Math.round(cs.length * 22 / 60)), count: cs.length, device: "any" });
+    if (t) steps.push({ kind: "questions", label: (t.label === "weak" ? "Weak spot: " : "") + t.name, sub: writing(t.subject_id) ? "plan an answer" : `${phone ? 1 : 2} question${phone ? "" : "s"}, marked by Cyph`, min: phone ? 4 : 7, count: phone ? 1 : 2, device: "any" });
+    const para = kind ? undefined : qs.find((q) => q.state === "active" && writing(q.subject_id) && q.topic_id !== t?.id);
+    if (para) steps.push({ kind: "paragraph", label: `Paragraph: ${topic(para.topic_id)?.name ?? "source question"}`, sub: "plan it, then write it at the desk", min: 12, count: 1, device: "desk" });
+    if (fit && steps.length) { const keep: MissionStep[] = []; let used = 0; for (const x of steps) { if (keep.length && used + x.min > fit) break; keep.push(x); used += x.min; } steps = keep; }
     if (!steps.length) return { kind: "idle", minutes: 0, steps: [], headline: "Nothing due and nothing weak. Go build something. I will guard the cards.", cards: cs, topic: undefined };
     return { kind: kind || "normal", minutes: steps.reduce((s, x) => s + x.min, 0), steps, cards: cs, topic: t,
       headline: t ? (t.label === "new" ? `${t.name} is new. I will show you one, then you do one.` : `${t.name} first. It tripped you twice this week, so today we trip it back.`) : "Cards only today. Quick lap, then you are free." };
@@ -154,7 +161,7 @@ export function createMockSession(c: Ctx) {
     if (route === "/study/now") {
       const device = qsp.get("device") ?? "desk";
       const open = sessions.find((s) => s.state === "open" && s.day === c.today());
-      const p = plan(device);
+      const p = plan(device, "", undefined, Number(qsp.get("minutes")) || undefined);
       const t = (c.tests as { id: string; title: string; subject_id: string; date: string }[]).filter((x) => x.date >= c.today()).sort((a, z) => a.date.localeCompare(z.date))[0];
       const today = c.sources.filter((s) => String(s.created).slice(0, 10) === c.today());
       return { state: p.kind === "empty" ? "empty" : open ? "open" : doneToday() ? "done" : p.kind === "idle" ? "idle" : "ready", kind: p.kind, minutes: p.minutes, headline: p.headline, steps: p.steps, session: open?.id ?? null, session_device: open?.device ?? null,
@@ -162,7 +169,41 @@ export function createMockSession(c: Ctx) {
         test: t ? { id: t.id, title: t.title, subject: sub(t.subject_id).name, date: t.date, days: Math.round((Date.parse(t.date) - Date.parse(c.today())) / 86400000) } : null,
         debrief: { done: !!debrief && debrief.day === c.today(), open: debrief?.state === "open", result: debrief?.result ?? null },
         inbox: { today: today.length, reading: today.filter((s) => s.status === "processing").length, titles: today.slice(0, 3).map((s) => s.title) },
-        homework: homework.filter((h) => !h.done).map((h) => ({ ...h, subject: sub(h.subject_id as string).name })) };
+        homework: homework.filter((h) => !h.done).map((h) => ({ ...h, subject: sub(h.subject_id as string).name })),
+        goal: goal(), streak: { days: 4 + (goal().met ? 1 : 0), frozen: [plusDays(c.today(), -2)], today_met: goal().met },
+        budget: { new_today: 6, new_limit: 20, new_left: 14, due: dueCards().length, overdue: Math.min(2, dueCards().length), review_minutes: Math.ceil(dueCards().length * 22 / 60) },
+        flags: [], minutes_default: device === "phone" ? 15 : 35 };
+    }
+    if (route === "/study/goal" && method === "POST") { goalTarget = Math.max(5, Math.min(200, Number(b.target) || 30)); c.changed("study"); return goal(); }
+    if (route === "/study/inbox/current") {
+      const todo = c.sources.filter((s) => !s.reviewed).sort((a, z) => Number(a.status === "waiting") - Number(z.status === "waiting") || String(a.created).localeCompare(String(z.created)));
+      const done = c.sources.filter((s) => s.reviewed && String(s.created).slice(0, 10) === c.today()).length;
+      const s = todo[0];
+      if (!s) return { current: null, queued: 0, done_today: done };
+      const cur: Rec = { id: s.id, title: s.title, kind: s.kind, status: s.status, error: s.error, subject_id: s.subject_id || null, topic_id: s.topic_id ?? null, subject: s.subject_id ? sub(s.subject_id as string).name : "" };
+      if (s.status === "ready") { const n = c.notes.find((x) => x.source_id === s.id); cur.receipt = { summary: `Read ${s.title}: the main ideas, worked examples and the questions at the end.`, drafts: c.cards.filter((k) => (k as unknown as Rec).source_id === s.id && k.state === "draft").length,
+        questions: qs.filter((q) => q.source_id === s.id && q.state === "active").length, topic: topic((n?.topic_id as string) ?? null)?.name ?? "", missing: ["Why the turning effect grows with distance"] }; }
+      return { current: cur, queued: todo.length - 1, done_today: done };
+    }
+    if ((m = route.match(/^\/study\/sources\/([^/]+)\/(file|done)$/)) && method === "POST") {
+      const s = c.sources.find((x) => x.id === m![1]);
+      if (!s) return fail(404, "no such source");
+      if (m[2] === "done") { if (s.status === "waiting" || s.status === "processing") return fail(409, "file it and let it finish reading first"); s.reviewed = 1; c.changed("study"); return { ok: true }; }
+      const to = subByName(String(b.subject ?? ""));
+      if (!to) return fail(404, "no such subject");
+      if (s.status !== "waiting" && s.status !== "failed") return fail(409, "that file is already filed");
+      const tname = String(b.topic ?? "").trim() || "Moments";
+      Object.assign(s, { subject_id: to.id, topic_id: c.topicOf(to.id, tname), status: "processing", error: "" });
+      c.changed("study");
+      setTimeout(() => {
+        s.status = "ready";
+        c.addNote(to.id, String(s.title), "Notes read from " + s.title, tname, "import", s.id as string);
+        for (const [f, k] of [["What is the SI unit of moment?", "Newton metre, N m"], ["What does a moment depend on?", "The force and its perpendicular distance from the pivot."]]) (c.addCard(to.id, f, k, "draft", tname) as unknown as Rec).source_id = s.id;
+        addQ(to.name, tname, { ref: "Q1", source_id: s.id as string, text: "A 20 N force acts 0.30 m from a pivot. Find its moment.", scheme: [{ point: "moment = F × d" }, { point: "6.0 N m", final: true }], answer: "6.0 N m", numeric: 6, unit: "N m",
+          quick: { ask: "A 20 N force acts 0.30 m from a pivot. Which formula gives its moment?", options: ["F × d", "F ÷ d", "F + d"], correct: 0, final_label: "Moment", explain: "Moment is force times perpendicular distance." } });
+        c.changed("study");
+      }, 1500);
+      return s;
     }
     if (route === "/study/session" && method === "POST") {
       const device = b.device === "phone" ? "phone" : "desk";
@@ -258,18 +299,10 @@ export function createMockSession(c: Ctx) {
     }
     if (route === "/study/inbox") {
       if (method === "POST") {
-        const src = { id: c.id("r"), subject_id: "", title: String(b.title || "Untitled"), kind: b.mime === "application/pdf" ? "pdf" : b.mime === "text/plain" ? "text" : "photo", file_id: null, status: "processing", error: "", created: new Date().toISOString().slice(0, 19) };
+        // he picks the subject and topic: an upload only waits in the queue (plan B)
+        const src = { id: c.id("r"), subject_id: "", title: String(b.title || "Untitled"), kind: b.mime === "application/pdf" ? "pdf" : b.mime === "text/plain" ? "text" : "photo", file_id: null, status: "waiting", error: "", created: new Date().toISOString().slice(0, 19), reviewed: 0 };
         c.sources.unshift(src);
         c.changed("study");
-        setTimeout(() => {
-          const phys = subByName("Physics")!.id;
-          Object.assign(src, { status: "ready", subject_id: phys });
-          c.addNote(phys, src.title, "Notes read from " + src.title, "Moments", "import", src.id);
-          (mk("Physics", "Moments", "What is the SI unit of moment?", "Newton metre, N m") as unknown as Rec).source_id = src.id;
-          addQ("Physics", "Moments", { ref: "Q1", source_id: src.id, text: "A 20 N force acts 0.30 m from a pivot. Find its moment.", scheme: [{ point: "moment = F × d" }, { point: "6.0 N m", final: true }], answer: "6.0 N m", numeric: 6, unit: "N m",
-            quick: { ask: "A 20 N force acts 0.30 m from a pivot. Which formula gives its moment?", options: ["F × d", "F ÷ d", "F + d"], correct: 0, final_label: "Moment", explain: "Moment is force times perpendicular distance." } });
-          c.changed("study");
-        }, 1500);
         return src;
       }
       return { items: c.sources.map((s) => { const n = c.notes.find((x) => x.source_id === s.id); return { id: s.id, title: s.title, kind: s.kind, status: s.status, error: s.error, created: s.created, subject: s.subject_id ? sub(s.subject_id as string).name : "", subject_id: s.subject_id,
@@ -285,7 +318,7 @@ export function createMockSession(c: Ctx) {
     }
     if (route === "/study/library") {
       const subs = c.subjects.map((s) => { const ts = topicRows(s.id).sort((a, z) => (a.score ?? 999) - (z.score ?? 999)); const sc = ts.filter((t) => t.score !== null).map((t) => t.score as number); const avg = sc.length ? Math.round(sc.reduce((x, y) => x + y, 0) / sc.length) : null;
-        return { ...s, score: avg, label: avg === null ? "new" : avg < 45 ? "weak" : avg < 72 ? "okay" : "solid", topics: ts, due: dueCards().filter((k) => k.subject_id === s.id).length }; });
+        return { ...s, score: avg, label: avg === null ? "new" : avg < 45 ? "weak" : avg < 72 ? "okay" : "solid", topics: ts, upper: ts.filter((t) => (t as Rec).level !== "lower"), lower: ts.filter((t) => (t as Rec).level === "lower"), due: dueCards().filter((k) => k.subject_id === s.id).length }; });
       return { subjects: subs.sort((a, z) => (a.score ?? 999) - (z.score ?? 999)) };
     }
     if ((m = route.match(/^\/study\/topics\/([^/]+)$/)) && method === "GET") {

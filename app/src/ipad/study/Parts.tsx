@@ -333,7 +333,7 @@ function ReviewDeck({ subject }: { subject?: string }) {
   const grade = useCallback(async (g: 0 | 1 | 2) => {
     if (!card || busy) return;
     setBusy(true);
-    try { await api.studyReview(card.id, g); setFlip(false); setDone((n) => n + 1); await due.refresh(); } catch (e) { toast(errText(e)); } finally { setBusy(false); }
+    try { await api.studyReview(card.id, (g + 1) as 1 | 2 | 3); setFlip(false); setDone((n) => n + 1); await due.refresh(); } catch (e) { toast(errText(e)); } finally { setBusy(false); }
   }, [card, busy, due]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {

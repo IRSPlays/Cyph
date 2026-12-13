@@ -64,7 +64,21 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   addCard(chem, "Unit of molar mass?", "$\\text{g mol}^{-1}$", "approved", "Mole concept", seed.id as string);
   addCard(chem, "Mass of 2 mol of $\\ce{H2O}$?", "36 g", "draft", "Mole concept", seed.id as string);
   addCard("s0", "Gradient of $y=3x+2$?", "3", "approved", "Linear graphs");
+  // six drafts waiting for his swipe, from slides he filed earlier (plan A drafts)
+  const slides = { id: "rslides", subject_id: chem, title: "Chem L4 slides", kind: "pdf", file_id: null, status: "ready", error: "", created: today() + "T15:10:00", reviewed: 1 };
+  for (const [f, k] of [["What is an ionic bond?", "The electrostatic attraction between oppositely charged ions."], ["Which electrons move when sodium bonds with chlorine?", "Sodium's one outer electron moves to chlorine."],
+    ["Why do ionic compounds have high melting points?", "Strong attraction between ions in a giant lattice takes a lot of energy to overcome."], ["When does an ionic compound conduct electricity?", "When molten or dissolved, because the ions can move."],
+    ["Charge on a magnesium ion?", "$\\ce{Mg^2+}$"], ["Formula of sodium chloride?", "$\\ce{NaCl}$"]] as const)
+    (addCard(chem, f, k, "draft", "Ionic bonding") as unknown as Rec).source_id = slides.id;
+  // one batch the model put on Unfiled, and one old free-text topic with a syllabus match
+  const unfiled: { subject_id: string; name: string; count: number }[] = [{ subject_id: chem, name: "Electrolysis basics", count: 3 }];
+  topicOf(chem, "Ionic bonding"); topicOf(chem, "Electrolysis");
+  const freeTopic = topicOf(chem, "moles stuff")!;
+  const matches: { id: string; name: string; subject_id: string; code: string; suggest: { id: string; name: string } | null }[] = [{ id: freeTopic, name: "moles stuff", subject_id: chem, code: "", suggest: { id: topicOf(chem, "Mole concept")!, name: "Mole concept" } }];
+  const levels: Record<string, "lower" | "upper"> = {};
 
+  /** Days until the card is back for each rating, like the server's FSRS preview (rough, for the mock). */
+  const preview = (c: StudyCard) => { const base = Math.max(1, c.interval); return { "1": 0, "2": Math.max(1, Math.round(base * 1.2)), "3": c.reps ? Math.round(base * c.ease) : 1, "4": c.reps ? Math.round(base * c.ease * 1.3) : 4 }; };
   const due = (subject?: string) => cards.filter((c) => c.state === "approved" && c.due <= today() && (!subject || c.subject_id === subject));
   const stats = (subject?: string) => {
     const mine = cards.filter((c) => !subject || c.subject_id === subject);
@@ -83,6 +97,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
 
   const HINTS = ["So the question is asking you to find what happens to the quantity in the middle step. It tests the mole concept.", "Think about which formula links mass, moles and molar mass.", "First step: write $n = m / M_r$ and substitute the numbers you are given.", "Worked solution: $n = 36/18 = 2\\text{ mol}$. So the mass of 2 mol of water is $2\\times18 = 36\\text{ g}$."];
 
+  sources.push(slides);
   const engine = createMockSession({ subjects, topics, topicOf, cards, addCard: (s, f, bk, st, t) => addCard(s, f, bk, st, t), addNote, notes, sources, attempts, tests, reviews, review: (c, g) => { Object.assign(c, schedule(c, g, today()), { reps: c.reps + 0 }); reviews.push({ card: c.id, grade: g, at: today() }); }, changed, today, id });
 
   return async function handle(method: string, route: string, qs: URLSearchParams, b: Rec): Promise<unknown> {
@@ -207,8 +222,9 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       const c = cards[i];
       if (m[2] === "approve") c.state = "approved";
       else if (m[2] === "review") {
-        const g = Number(b.grade);
-        if (![0, 1, 2].includes(g)) return fail(422, "grade must be 0, 1 or 2");
+        const r = b.rating !== undefined ? Number(b.rating) : Number(b.grade) + 1;
+        if (![1, 2, 3, 4].includes(r)) return fail(422, "rating must be 1 to 4");
+        const g = Math.min(2, r - 1);
         if (c.state !== "approved") return fail(409, "only approved cards can be reviewed");
         Object.assign(c, schedule(c, g, today()));
         reviews.push({ card: c.id, grade: g, at: today() });
@@ -219,7 +235,49 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       changed("study");
       return { ...c, topic: topicName(c.topic_id) };
     }
-    if (route === "/study/due") return { cards: due(sid).slice(0, Number(qs.get("limit") ?? 30)).map((c) => ({ ...c, topic: topicName(c.topic_id) })) };
+    if (route === "/study/due") return { cards: due(sid).slice(0, Number(qs.get("limit") ?? 30)).map((c) => ({ ...c, topic: topicName(c.topic_id), next: preview(c) })) };
+    if (route === "/study/drafts") { const rows = cards.filter((c) => c.state === "draft" && (!sid || c.subject_id === sid)).reverse().map((c) => ({ ...c, topic: topicName(c.topic_id), source_title: (sources.find((s) => s.id === (c as unknown as Rec).source_id)?.title as string) ?? "Cyph" })); return { cards: rows, count: rows.length }; }
+    if ((m = route.match(/^\/study\/cards\/([^/]+)\/triage$/)) && method === "POST") {
+      const i = cards.findIndex((c) => c.id === m![1]);
+      if (i < 0) return fail(404, "no such card");
+      if (b.action === "bin") { cards.splice(i, 1); changed("study"); return { ok: true, binned: m[1] }; }
+      if (b.action !== "keep") return fail(422, "action must be keep or bin");
+      const c = cards[i];
+      for (const k of ["front", "back"] as const) if (typeof b[k] === "string" && (b[k] as string).trim()) c[k] = b[k] as string;
+      if (typeof b.topic === "string" && b.topic.trim()) { c.topic_id = topicOf(c.subject_id, b.topic); c.topic = b.topic; }
+      c.state = "approved"; c.due = today();
+      changed("study");
+      return { ...c, topic: topicName(c.topic_id) };
+    }
+    if (route === "/study/syllabus/unfiled") {
+      if (method !== "POST") return { unfiled: unfiled.filter((u) => !sid || u.subject_id === sid) };
+      const s = sub(String(b.subject ?? "")); const i = unfiled.findIndex((u) => u.subject_id === s?.id && u.name.toLowerCase() === String(b.name ?? "").toLowerCase());
+      if (!s || i < 0) return fail(404, "nothing on Unfiled by that name");
+      const t = topics.find((x) => x.id === b.topic || (x.subject_id === s.id && x.name.toLowerCase() === String(b.topic).toLowerCase()));
+      if (!t || t.subject_id !== s.id) return fail(422, "file them under a topic of the same subject");
+      const moved = unfiled.splice(i, 1)[0].count; changed("study"); return { moved };
+    }
+    if (route === "/study/syllabus/matches") return { matches };
+    if ((m = route.match(/^\/study\/topics\/([^/]+)\/(map|level)$/)) && method === "POST") {
+      const t = topics.find((x) => x.id === m![1]);
+      if (!t) return fail(404, "no such topic");
+      if (m[2] === "level") { if (b.level !== "lower" && b.level !== "upper") return fail(422, "level is lower or upper"); levels[t.id] = b.level; (t as Rec).level = b.level; changed("study"); return { ...t, level: b.level }; }
+      const to = topics.find((x) => x.id === b.to);
+      if (!to || to.subject_id !== t.subject_id) return fail(422, "map it to a topic of the same subject");
+      for (const c of cards) if (c.topic_id === t.id) { c.topic_id = to.id; c.topic = to.name; }
+      for (const r of notes) if (r.topic_id === t.id) r.topic_id = to.id;
+      topics.splice(topics.indexOf(t), 1);
+      matches.splice(matches.findIndex((x) => x.id === t.id), 1);
+      changed("study");
+      return to;
+    }
+    if (route === "/study/nudges") {
+      const now = (await engine("GET", "/study/now", new URLSearchParams("device=desk"), {})) as { state: string; minutes: number; steps: { label: string }[] };
+      if (now.state === "empty" || now.state === "idle") return { nudges: [] };
+      const at = (d: string, hm: string) => `${d}T${hm}:00+08:00`;
+      return { nudges: [0, 1].flatMap((i) => { const d = plus(today(), i); return [{ key: `study:${d}:usual`, at: at(d, "20:30"), kind: "nudge", title: "Mission ready", text: `${now.minutes} min: ${now.steps[0]?.label ?? "cards"}` },
+        { key: `study:${d}:late`, at: at(d, "21:30"), kind: "nudge", title: "Still time", text: `${now.minutes} min, then you're free` }]; }) };
+    }
     if (route === "/study/stats") return stats(sid);
     if (route === "/study/cyph") return mockCyph(String(b.message ?? ""));
     if (route === "/study/cyph/cards") { changed("study"); return { saved: Array.isArray(b.cards) ? b.cards.length : 0 }; }

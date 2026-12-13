@@ -37,3 +37,52 @@ describe("mock session engine", () => {
     expect((await api("GET", "/study/inbox")).items[0].title).toBe("WS");
   });
 });
+
+describe("mock v3 routes", () => {
+  it("has a three step mission with goal, streak and budget", async () => {
+    const now = await make()("GET", "/study/now");
+    expect(now.steps).toHaveLength(3);
+    expect(now.steps.map((s: { device: string }) => s.device)).toEqual(["any", "any", "desk"]);
+    expect(now.goal.target).toBeGreaterThan(0);
+    expect(now.streak.days).toBeGreaterThan(0);
+    expect(now.budget.new_limit).toBe(20);
+  });
+  it("queues uploads without a subject and files them one at a time", async () => {
+    const api = make();
+    let q = await api("GET", "/study/inbox/current");
+    expect(q.current.status).toBe("waiting");
+    expect(q.queued).toBe(1);
+    const up = await api("POST", "/study/inbox", { title: "new.pdf", mime: "application/pdf", data: "" });
+    expect(up.subject_id).toBe("");
+    expect(up.status).toBe("waiting");
+    q = await api("GET", "/study/inbox/current");
+    expect(q.queued).toBe(2);
+    await expect(api("POST", `/study/sources/${q.current.id}/done`)).rejects.toMatchObject({ status: 409 });
+    const filed = await api("POST", `/study/sources/${q.current.id}/file`, { subject: "Physics", topic: "Moments" });
+    expect(filed.status).toBe("processing");
+  });
+  it("swipes drafts and reviews with four ratings", async () => {
+    const api = make();
+    const d = await api("GET", "/study/drafts");
+    expect(d.cards.filter((c: { source_title: string }) => c.source_title === "Chem L4 slides")).toHaveLength(6);
+    await api("POST", `/study/cards/${d.cards[0].id}/triage`, { action: "bin" });
+    const kept = await api("POST", `/study/cards/${d.cards[1].id}/triage`, { action: "keep", front: "Edited?" });
+    expect(kept.state).toBe("approved");
+    expect(kept.front).toBe("Edited?");
+    expect((await api("GET", "/study/drafts")).count).toBe(d.count - 2);
+    const due = await api("GET", "/study/due");
+    expect(Object.keys(due.cards[0].next)).toEqual(["1", "2", "3", "4"]);
+    expect((await api("POST", `/study/cards/${due.cards[0].id}/review`, { rating: 4 })).reps).toBe(1);
+    await expect(api("POST", `/study/cards/${due.cards[0].id}/review`, { rating: 5 })).rejects.toMatchObject({ status: 422 });
+  });
+  it("files an unfiled group and maps a free topic", async () => {
+    const api = make();
+    const u = (await api("GET", "/study/syllabus/unfiled")).unfiled;
+    expect(u).toHaveLength(1);
+    expect((await api("POST", "/study/syllabus/unfiled", { subject: "Chemistry", name: u[0].name, topic: "Electrolysis" })).moved).toBe(3);
+    const m = (await api("GET", "/study/syllabus/matches")).matches;
+    await api("POST", `/study/topics/${m[0].id}/map`, { to: m[0].suggest.id });
+    expect((await api("GET", "/study/syllabus/matches")).matches).toHaveLength(0);
+    expect((await api("GET", "/study/nudges")).nudges.length).toBeGreaterThan(0);
+  });
+});

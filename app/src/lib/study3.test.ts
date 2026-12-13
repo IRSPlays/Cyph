@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { fmtInterval, mergeAlarms, missionCopy, phoneNowAndLater, swipe } from "./study3";
+import type { MissionStep, Nudge, StudyNow } from "./types";
+import type { Alarm } from "./native";
+
+const s = (p: Partial<MissionStep> = {}): MissionStep => ({ kind: "cards", label: "Cards", sub: "", min: 5, count: 4, device: "any", ...p });
+const mk = (p: Partial<StudyNow> = {}): StudyNow => ({
+  state: "ready", kind: "normal", minutes: 0, headline: "", steps: [], session: null, session_device: null, weak: [], test: null,
+  debrief: { done: false, open: false, result: null }, inbox: { today: 0, reading: 0, titles: [] }, homework: [],
+  goal: { done: 0, target: 20, met: false }, streak: { days: 0, frozen: [], today_met: false },
+  budget: { new_today: 0, new_limit: 20, new_left: 20, due: 0, overdue: 0, review_minutes: 0 }, flags: [], minutes_default: 35, ...p,
+});
+
+describe("missionCopy", () => {
+  it("mission copy", () => {
+    const c = missionCopy(mk({ minutes: 35, steps: [s(), s(), s()] }));
+    expect(c.title).toBe("Three things, 35 minutes");
+    expect(c.cta).toBe("Start · 35 min");
+    expect(c.empty).toBeNull();
+  });
+  it("one thing reads singular", () => { expect(missionCopy(mk({ minutes: 4, steps: [s()] })).title).toBe("One thing, 4 minutes"); });
+  it("mission copy for empty and idle", () => {
+    const e = missionCopy(mk({ state: "empty" }));
+    expect(e.cta).toBeNull();
+    expect(e.empty).toMatch(/notes/);
+    const i = missionCopy(mk({ state: "idle" }));
+    expect(i.cta).toBeNull();
+    expect(i.empty).toBeTruthy();
+  });
+  it("an open session offers to carry on", () => { expect(missionCopy(mk({ state: "open", minutes: 20, steps: [s()] })).cta).toBe("Carry on"); });
+});
+
+describe("swipe", () => {
+  it("swipe thresholds", () => {
+    expect(swipe(150, 0, 400)).toBe("keep");
+    expect(swipe(-150, 0, 400)).toBe("bin");
+    expect(swipe(-20, -0.9, 400)).toBe("bin");
+    expect(swipe(20, 0.9, 400)).toBe("keep");
+    expect(swipe(40, 0.1, 400)).toBe("back");
+  });
+});
+
+describe("fmtInterval", () => {
+  it("intervals", () => { expect([0, 1, 6, 21, 60, 400].map(fmtInterval)).toEqual(["<1d", "1d", "6d", "3w", "2mo", "1y"]); });
+});
+
+describe("phoneNowAndLater", () => {
+  it("phone now and later", () => {
+    const r = phoneNowAndLater([s({ device: "any" }), s({ device: "desk", label: "Paragraph" })]);
+    expect(r.now).toHaveLength(1);
+    expect(r.later).toHaveLength(1);
+    expect(r.later[0].label).toBe("Paragraph");
+  });
+});
+
+describe("mergeAlarms", () => {
+  const a = (key: string, at: number): Alarm => ({ key, at, kind: "reminder", title: key, text: "", mood: "rest" });
+  const n = (key: string, at: string): Nudge => ({ key, at, kind: "nudge", title: "Mission ready", text: "35 min: cards" });
+  it("merges alarms", () => {
+    const later = new Date("2026-12-13T21:00:00+08:00").getTime();
+    const out = mergeAlarms([a("ev:1", later), a("ev:2", later - 3600_000)], [n("study:2026-12-13:usual", "2026-12-13T20:30:00+08:00"), n("study:2026-12-13:usual", "2026-12-13T20:30:00+08:00")]);
+    expect(out.map((x) => x.key)).toEqual(["ev:2", "study:2026-12-13:usual", "ev:1"]);
+    expect(out[1].at).toBe(new Date("2026-12-13T20:30:00+08:00").getTime());
+    expect(out[1].kind).toBe("nudge");
+  });
+  it("caps at 40", () => {
+    const many = Array.from({ length: 50 }, (_, i) => a(`ev:${i}`, 1000 + i));
+    expect(mergeAlarms(many, [])).toHaveLength(40);
+  });
+});
