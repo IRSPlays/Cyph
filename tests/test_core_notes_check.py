@@ -1,8 +1,11 @@
 import json
 import unittest
+from datetime import datetime, time
+from unittest.mock import patch
 
-from cyph.core.notes_check import POINTS_ASK, READ_ASK
-from cyph.core.study import StudyError
+from cyph.clock import TZ
+from cyph.core.notes_check import AUTO_BATCH, POINTS_ASK, READ_ASK, NotesCheck
+from cyph.core.study import StudyError, today
 from tests.test_core_study import Base, FakeAI
 
 
@@ -302,3 +305,80 @@ class TestRun(CheckBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestQueue(CheckBase):
+    """When checks run: quiet in class, a queue on the pool, the page list, stale results."""
+    _ionic, _page = TestRun._ionic, TestRun._page
+    def setUp(self):
+        super().setUp()
+        self.planner.create({"title": "School", "date": today().isoformat(), "kind": "class", "time": "08:00", "duration_min": 420})
+
+    def test_in_class_during_a_school_block_only(self):
+        at = lambda h: datetime.combine(today(), time(h, 0), tzinfo=TZ)
+        self.assertTrue(self.svc.checks.in_class(at(10)))
+        self.assertFalse(self.svc.checks.in_class(at(16)))
+
+    def test_no_automatic_checks_in_class(self):
+        self._page()
+        with patch.object(NotesCheck, "in_class", return_value=True):
+            got = self.svc.checks.pages()
+        self.assertTrue(got["quiet"])
+        self.assertIsNone(got["pages"][0]["check"])
+        self.assertEqual(self.ai.read_prompts, [])
+
+    def test_after_school_new_pages_are_checked(self):
+        self._page()
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            got = self.svc.checks.pages()
+        self.assertEqual(got["pages"][0]["check"]["state"], "done")
+        self.assertIn("study", self.events)
+
+    def test_asking_checks_even_in_class(self):
+        pid = self._page()
+        with patch.object(NotesCheck, "in_class", return_value=True):
+            self.assertEqual(self.svc.checks.queue(pid)["state"], "done")
+
+    def test_ink_added_during_a_check_marks_it_stale_and_requeues_later(self):
+        pid = self._page()
+        real = self.svc.checks._read                     # the method that calls the model
+        def slow(*a, **k):
+            self.store.save_page(pid, INK + MORE_INK)    # he keeps writing while Cyph reads
+            return real(*a, **k)
+        with patch.object(self.svc.checks, "_read", side_effect=slow):
+            v = self.svc.checks.queue(pid)
+        self.assertTrue(v["changed"])
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            self.svc.checks.pages()
+        self.assertFalse(self.svc.checks.view(pid)["changed"])
+
+    def test_a_page_already_queued_is_not_queued_twice(self):
+        pid = self._page()
+        self.svc.checks._save(pid, "queued", "", self.store.page(pid)["hash"])
+        with patch.object(self.svc.checks, "run") as run:
+            self.assertEqual(self.svc.checks.queue(pid)["state"], "queued")
+        run.assert_not_called()
+
+    def test_the_page_list_row_and_summary(self):
+        pid = self._page()
+        self.svc.checks.run(pid)
+        with patch.object(NotesCheck, "in_class", return_value=True):
+            row = self.svc.checks.pages()["pages"][0]
+        self.assertEqual((row["page_id"], row["subject"], row["short"], row["idx"], row["kind"]), (pid, "Chemistry", "Chem", 1, "notes"))
+        self.assertEqual(set(row["check"]), {"state", "topic", "covered", "total", "gaps", "unsure", "changed"})
+        self.assertEqual((row["check"]["covered"], row["check"]["total"], row["check"]["gaps"], row["check"]["unsure"]), (5, 8, 2, 1))
+
+    def test_at_most_a_batch_of_pages_is_queued_per_call(self):
+        self._ionic()
+        for i in range(AUTO_BATCH + 2):
+            nb = self.store.add_notebook(self.chem, f"N{i}")
+            self.store.save_page(nb["pages"][0]["id"], INK)
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            got = self.svc.checks.pages()
+        self.assertEqual(sum(1 for p in got["pages"] if p["check"]), AUTO_BATCH)
+
+    def test_old_pages_are_listed_only_inside_the_window(self):
+        pid = self._page()
+        self.store.run("UPDATE pages SET updated=? WHERE id=?", ("2020-01-01T00:00:00+08:00", pid))
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            self.assertEqual(self.svc.checks.pages()["pages"], [])

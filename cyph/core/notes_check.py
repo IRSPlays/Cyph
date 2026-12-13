@@ -4,6 +4,11 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
+import threading
+from datetime import datetime, timedelta
+
+from ..clock import TZ
 
 log = logging.getLogger("cyph.study")
 
@@ -16,6 +21,9 @@ READ_ASK = "Read this handwritten page"
 SHORT = {"Chemistry": "Chem", "Mathematics": "Math", "Geography": "Geog", "Social Studies": "SS"}
 PAGE_W, PAGE_H = 1000, 1414     # the shared page size (app/src/lib/ink.ts); the model's boxes are 0-1000 on both axes
 GAP_REASON = "gap in your notes"
+AUTO_BATCH = 4                  # automatic checks started by one look at the page list
+STUCK = timedelta(minutes=15)   # a check "queued" or "reading" this long ago died with its process; it may be queued again
+CLASS_TITLE = re.compile(r"\b(school|cca|ncdcc)\b", re.I)
 
 READ_SYSTEM = ("You read a secondary school student's handwriting from a picture of his notebook page, line by line, exactly as "
                "written: never fix his spelling in the text. Reply with JSON only.")
@@ -25,6 +33,7 @@ POINTS_SYSTEM = "You turn a school topic's slides into a short list of the point
 class NotesCheck:
     def __init__(self, svc):
         self.svc = svc
+        self._queue_lock = threading.Lock()             # the look at a page's state and the move to "queued" are one step
 
     @property
     def store(self):
@@ -75,9 +84,97 @@ class NotesCheck:
         store.run("INSERT OR REPLACE INTO topic_points VALUES(?,?,?,?)", (topic_id, key, json.dumps(out), now_iso()))
         return [{"i": p["i"], "point": p["point"], "slide": p["slide"], "front": p["front"], "back": p["back"]} for p in out]
 
+    # -- when checks run
+    def in_class(self, at: datetime | None = None) -> bool:
+        """True inside a timed planner event of today that is school: kind "class", or a title naming school, a CCA or NCDCC."""
+        planner = self.svc.planner
+        if planner is None:
+            return False
+        from .planner import length
+        at = at or datetime.now(TZ)
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=TZ)
+        for e in planner.range(at.date(), 1):
+            if not e.get("time") or e.get("status") in ("done", "skipped", "cancelled"):
+                continue
+            if e.get("kind") != "class" and not CLASS_TITLE.search(e.get("title") or ""):
+                continue
+            start = datetime.fromisoformat(e["start"])
+            if start.tzinfo is None:
+                start = start.replace(tzinfo=TZ)
+            if start <= at < start + length(e):
+                return True
+        return False
+
+    def queue(self, page_id: str) -> dict:
+        """Check a page on the worker pool (at once, inline, when the service has no background). A page already waiting or
+        being read is not queued twice. A check he asks for does not wait for the end of class."""
+        store = self.store
+        page = store.page(page_id)
+        with self._queue_lock:
+            row = store.one("SELECT state, topic_id, hash, updated FROM page_checks WHERE page_id=?", (page_id,))
+            if row and row["state"] in ("queued", "reading") and not self._stuck(row["updated"]):
+                return self.view(page_id)
+            self._save(page_id, "queued", (row or {}).get("topic_id") or page["topic_id"], (row or {}).get("hash") or page["hash"])
+        if self.svc.background:
+            self.svc._pool.submit(self._job, page_id)
+            return self.view(page_id)
+        return self.run(page_id)
+
+    @staticmethod
+    def _stuck(updated: str) -> bool:
+        try:
+            return datetime.now(TZ) - datetime.fromisoformat(updated) > STUCK
+        except (TypeError, ValueError):
+            return True
+
+    def _job(self, page_id: str):
+        try:
+            self.run(page_id)
+        except Exception:                               # noqa: BLE001 - a pool worker never dies on one page
+            log.exception("queued notes check of page %s crashed", page_id)
+
+    def pages(self, days: int = 7, queue: bool = True) -> dict:
+        """The pages he changed in the last `days` days, newest first, with their checks. Outside class, pages changed today
+        or yesterday that were never checked, or checked and changed since, are queued (at most AUTO_BATCH per call)."""
+        store = self.store
+        today = datetime.now(TZ).date()
+        quiet = self.in_class()
+        rows = store.q("SELECT p.id, p.idx, p.kind, p.updated, b.id AS notebook_id, b.title AS notebook, s.id AS subject_id, s.name AS subject "
+                       "FROM pages p JOIN notebooks b ON b.id=p.notebook_id LEFT JOIN subjects s ON s.id=b.subject_id "
+                       "WHERE p.updated >= ? ORDER BY p.updated DESC, p.idx", ((today - timedelta(days=max(int(days), 0))).isoformat(),))
+        views = {r["id"]: self.view(r["id"]) for r in rows}
+        if queue and not quiet:
+            recent = (today - timedelta(days=1)).isoformat()
+            started = 0
+            for r in rows:
+                v = views[r["id"]]
+                if started >= AUTO_BATCH:
+                    break
+                if r["updated"] < recent:
+                    continue
+                if v["state"] == "unchecked" or (v["changed"] and v["state"] in ("done", "empty")):
+                    views[r["id"]] = self.queue(r["id"])
+                    started += 1
+        out = []
+        for r in rows:
+            v = views[r["id"]]
+            check = None if v["state"] == "unchecked" else {
+                "state": v["state"], "topic": v["topic"], "covered": v["covered"], "total": v["total"], "gaps": len(v["missing"]),
+                "unsure": sum(1 for ln in v["lines"] if ln["mark"] == "unsure"), "changed": v["changed"]}
+            out.append({"page_id": r["id"], "notebook_id": r["notebook_id"], "notebook": r["notebook"], "subject_id": r["subject_id"] or "",
+                        "subject": r["subject"] or "", "short": SHORT.get(r["subject"] or "", r["subject"] or ""), "idx": r["idx"],
+                        "kind": r["kind"] or "notes", "updated": r["updated"], "check": check})
+        return {"quiet": quiet, "pages": out}
+
     # -- reading and marking a page
     def run(self, page_id: str) -> dict:
         """Check one page now, start to finish, and return view(page_id). Every way out ends in a stored state."""
+        out = self._run(page_id)
+        self.svc.changed("study")                       # clients refresh when a check finishes
+        return out
+
+    def _run(self, page_id: str) -> dict:
         from .study import StudyError
         store = self.store
         page = store.page(page_id)                      # an unknown page is a 404, not a failed check
