@@ -371,7 +371,7 @@ export interface StudyAttempt { id: string; subject_id: string; topic: string | 
 export interface InkStroke { c: string; w: number; pts: number[][]; k?: string }
 export interface StudyPageRef { id: string; idx: number; background: string }
 export interface StudyNotebook { id: string; subject_id: string | null; title: string; updated: string; pages: StudyPageRef[] }
-export interface StudyPage { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[] }
+export interface StudyPage { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string }
 export interface BoardItem { id: string; kind: "stroke" | "text" | "sticky" | "shape" | "connector" | "image" | "pdf_page" | "link"; x: number; y: number; w: number; h: number; data: Record<string, unknown> }
 export interface StudyBoard { id: string; subject_id: string | null; title: string; updated: string; items: BoardItem[] }
 
@@ -398,6 +398,7 @@ export interface StudyNow {
   budget: Budget;
   flags: { topic_id: string; name: string; reason: string }[];
   minutes_default: number;
+  notes: { quiet: boolean; unchecked: number; gaps: number; pages: number; subjects: string[] };
 }
 export interface MissionStep { kind: "cards" | "questions" | "homework" | "paragraph" | "retry"; label: string; sub: string; min: number; count: number; device: "any" | "desk" }
 export interface Budget { new_today: number; new_limit: number; new_left: number; due: number; overdue: number; review_minutes: number }
@@ -451,3 +452,16 @@ export interface DisputeOut { changed: boolean; score: number; max: number; poin
 /** Where marks were lost, in his words: "careless 3, units 2". */
 export const errorLine = (e?: Record<string, number>): string =>
   Object.entries(e ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${({ concept: "not understood", careless: "careless", units: "units", accuracy: "rounding", command: "command word", method: "method" } as Record<string, string>)[k] ?? k} ${n}`).join(", ");
+
+// ---- study: notes check (the server's view of a checked page; boxes are in page units, PAGE_W x PAGE_H)
+export type CheckState = "unchecked" | "queued" | "reading" | "done" | "failed" | "empty" | "needs_subject" | "needs_topic";
+export interface CheckLine { n: number; text: string; box: [number, number, number, number]; conf: number; mark: "ok" | "unsure" | "wrong" | "none"; guess: string; fix: string; point: number | null }
+export interface CheckMissing { i: number; point: string; slide: number | null }
+export interface PageCheck {
+  page_id: string; state: CheckState; topic_id: string; topic: string; kind: "notes" | "blurt"; changed: boolean; error: string;
+  lines: CheckLine[]; missing: CheckMissing[]; solid: { i: number; point: string }[];
+  covered: number; total: number; cards: number; subject: string; short: string;
+}
+export interface CheckSummary { state: CheckState; topic: string; covered: number; total: number; gaps: number; unsure: number; changed: boolean }
+export interface NotesPage { page_id: string; notebook_id: string; notebook: string; subject_id: string | null; subject: string; short: string; idx: number; kind: "notes" | "blurt"; updated: string; check: CheckSummary | null }
+export interface NotesPages { quiet: boolean; pages: NotesPage[] }

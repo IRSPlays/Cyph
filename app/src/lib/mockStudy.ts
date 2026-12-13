@@ -1,8 +1,9 @@
-/** The Study half of the in-memory mock server: same routes and shapes as cyph/core/study_api.py, with canned "model"
+/** The Study half of the in-memory mock server: same routes and shapes as cyph/core/study_api.py, with canned "model"
+
  *  answers, so Study can be built and clicked through in a plain browser. */
 import { createMockSession } from "./mockSession";
 import { mockCyph } from "./mockLesson";
-import type { BoardItem, InkStroke, StudyCard } from "./types";
+import type { BoardItem, CheckLine, InkStroke, NotesPage, PageCheck, StudyCard } from "./types";
 
 type Rec = Record<string, unknown>;
 const NOT_HANDLED = Symbol("not handled");
@@ -21,6 +22,34 @@ export function schedule(c: { interval: number; ease: number; reps: number; laps
   else { interval = reps === 0 ? 1 : reps === 1 ? 3 : Math.max(1, Math.round(interval * ease)); ease = Math.min(3, ease + 0.05); reps++; }
   return { interval, ease: Math.round(ease * 1000) / 1000, reps, lapses, due: plus(on, interval) };
 }
+
+/** The mockup's ionic bonding page (devices.html screen 3), as the server's check view: 8 points, six lines read (line 4
+ *  unsure), points 6 and 8 missing with their slides. Boxes are page units: the title, then a line every 84 from y 140. */
+const mockLine = (n: number, text: string, p: Partial<CheckLine> = {}): CheckLine => {
+  const y = 140 + (n - 1) * 84;
+  return { n, text, box: [130, y, n === 1 ? 560 : 840, y + 56], conf: 0.92, mark: "ok", guess: "", fix: "", point: null, ...p };
+};
+export const mockupPage: PageCheck = {
+  page_id: "mockup", state: "done", topic_id: "", topic: "Ionic bonding", kind: "notes", changed: false, error: "",
+  lines: [
+    mockLine(1, "Ionic bonding"),
+    mockLine(2, "metal gives electrons to a non-metal", { point: 1 }),
+    mockLine(3, "this makes positive and negative ions", { point: 2 }),
+    mockLine(4, "giant lattiec of ions", { mark: "unsure", conf: 0.41, guess: "lattice", point: 7 }),
+    mockLine(5, "high melting point (strong forces)", { point: 4 }),
+    mockLine(6, "dot and cross diagram", { point: 3 }),
+  ],
+  missing: [{ i: 6, point: "conducts when molten or dissolved", slide: 14 }, { i: 8, point: "brittle", slide: 15 }],
+  solid: [{ i: 3, point: "dot and cross diagram" }, { i: 1, point: "ions form by transferring electrons" }, { i: 2, point: "opposite charges attract" },
+    { i: 4, point: "high melting point" }, { i: 5, point: "soluble in water" }, { i: 7, point: "giant lattice" }],
+  covered: 6, total: 8, cards: 2, subject: "Chemistry", short: "Chem",
+};
+
+/** Quiet-in-class preview switch: open the app with `?quiet` in the address (or run `localStorage.mockQuiet = "1"` and
+ *  reload) and the mock reports quiet: true, so the "Quiet in class" chip shows. Remove either to turn it off. */
+const mockQuiet = (): boolean => {
+  try { return /[?&]quiet\b/.test(globalThis.location?.search ?? "") || globalThis.localStorage?.getItem("mockQuiet") === "1"; } catch { return false; }
+};
 
 export function createMockStudy(changed: (what: string) => void, today: () => string) {
   const subjects = SUBJECTS.map(([name, color], i) => ({ id: `s${i}`, name, color }));
@@ -55,7 +84,9 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   const tests: Rec[] = [];
   const reviews: { card: string; grade: number; at: string }[] = [];
   const notebooks: Rec[] = [];
-  const pages: Record<string, { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[] }> = {};
+  const pages: Record<string, { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string }> = {};
+  const checks: Record<string, PageCheck> = {};
+  let seeded = false;
   const boards: { id: string; subject_id: string | null; title: string; updated: string; items: BoardItem[] }[] = [];
 
   // a little seed so the pages are not empty
@@ -103,7 +134,13 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   return async function handle(method: string, route: string, qs: URLSearchParams, b: Rec): Promise<unknown> {
     if (!route.startsWith("/study/")) return NOT_HANDLED;
     const mine = await engine(method, route, qs, b);
-    if (mine !== undefined) return mine;
+    if (mine !== undefined) {
+      if (route === "/study/now" && mine && typeof mine === "object") {
+        const vs = Object.values(checks);
+        (mine as Rec).notes = { quiet: mockQuiet(), unchecked: Object.values(pages).filter((p) => !checks[p.id]).length, gaps: vs.reduce((a, v) => a + v.missing.length, 0), pages: vs.length, subjects: [...new Set(vs.map((v) => v.subject).filter(Boolean))] };
+      }
+      return mine;
+    }
     let m: RegExpMatchArray | null;
     const subject = qs.get("subject") ?? undefined;
     const sid = subject ? sub(subject)?.id : undefined;
@@ -327,12 +364,35 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     }
     if ((m = route.match(/^\/study\/tests\/([^/]+)$/)) && method === "DELETE") { const i = tests.findIndex((t) => t.id === m![1]); if (i < 0) return fail(404, "no such test"); tests.splice(i, 1); changed("study"); return { ok: true }; }
     const nbView = (nb: Rec) => ({ ...nb, pages: Object.values(pages).filter((p) => p.notebook_id === nb.id).sort((a, c) => a.idx - c.idx).map((p) => ({ id: p.id, idx: p.idx, background: p.background })) });
-    const newPage = (nid: string, background = "lined") => {
+    const newPage = (nid: string, background = "lined", kind: "notes" | "blurt" = "notes", topic_id = "") => {
       if (!["lined", "grid", "blank", "dots"].includes(background)) throw { status: 422, detail: "background: lined, grid, dots or blank" };
       const idx = Math.max(0, ...Object.values(pages).filter((p) => p.notebook_id === nid).map((p) => p.idx)) + 1;
       const pid = id("p");
-      return (pages[pid] = { id: pid, notebook_id: nid, idx, background, strokes: [] });
+      return (pages[pid] = { id: pid, notebook_id: nid, idx, background, strokes: [], kind, topic_id });
     };
+    // ---- notes check: any page with ink checks to the mockup's ionic bonding page
+    const checkView = (pid: string): PageCheck => checks[pid] ?? { ...mockupPage, page_id: pid, state: "unchecked", lines: [], missing: [], solid: [], covered: 0, total: 0, cards: 0, topic: "", topic_id: "", subject: "", short: "" };
+    const summary = (v: PageCheck) => ({ state: v.state, topic: v.topic, covered: v.covered, total: v.total, gaps: v.missing.length, unsure: v.lines.filter((l) => l.mark === "unsure").length, changed: v.changed });
+    const nbSubject = (nid: string) => notebooks.find((x) => x.id === nid)?.subject_id as string | null | undefined;
+    const runCheck = (pid: string): PageCheck => {
+      const p = pages[pid];
+      const cur = checks[pid];
+      if (cur?.state === "done") return cur;
+      if (!p.strokes.length && p.kind !== "blurt") return (checks[pid] = { ...checkView(pid), state: "empty" });
+      const sid = nbSubject(p.notebook_id);
+      if (!sid) return (checks[pid] = { ...checkView(pid), state: "needs_subject" });
+      const tid = p.topic_id || topicOf(sid, "Ionic bonding") || "";
+      return (checks[pid] = { ...mockupPage, page_id: pid, topic_id: tid, kind: p.kind, subject: sub(sid)?.name ?? "", short: sub(sid)?.name === "Chemistry" ? "Chem" : sub(sid)?.name ?? "" });
+    };
+    if (!seeded) {
+      seeded = true;
+      const nb = { id: id("b"), subject_id: chem, title: "Chem notes", updated: new Date().toISOString() };
+      notebooks.push(nb);
+      const pg = newPage(nb.id);
+      const ink: InkStroke[] = [{ c: "#1d2a4f", w: 3, pts: [[130, 160], [300, 150], [520, 160]] }];
+      pages[pg.id].strokes = ink;
+      runCheck(pg.id);
+    }
     if (route === "/study/notebooks" && method === "GET") return { notebooks: notebooks.map(nbView) };
     if (route === "/study/notebooks" && method === "POST") { const nb = { id: id("b"), subject_id: sub(b.subject as string)?.id ?? null, title: String(b.title || "Notebook"), updated: new Date().toISOString() }; notebooks.unshift(nb); newPage(nb.id); changed("study"); return nbView(nb); }
     if ((m = route.match(/^\/study\/notebooks\/([^/]+)$/))) { const nb = notebooks.find((x) => x.id === m![1]); if (!nb) return fail(404, "no such notebook"); if (method === "DELETE") { notebooks.splice(notebooks.indexOf(nb), 1); for (const k of Object.keys(pages)) if (pages[k].notebook_id === nb.id) delete pages[k]; changed("study"); return { ok: true }; } return nbView(nb); }
@@ -344,6 +404,39 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       if (method === "DELETE") { if (Object.values(pages).filter((x) => x.notebook_id === p.notebook_id).length <= 1) return fail(409, "a notebook keeps at least one page"); delete pages[m[1]]; changed("study"); return { ok: true }; }
       if (method === "PUT") { p.strokes = ((b.strokes as InkStroke[]) ?? []).filter((s) => s.pts?.length); if (b.background) p.background = String(b.background); changed("study"); }
       return p;
+    }
+    if (route === "/study/checks" && method === "GET") {
+      const rows: NotesPage[] = Object.values(pages).map((p) => {
+        const nb = notebooks.find((x) => x.id === p.notebook_id)!;
+        const s = sub(nb.subject_id as string | null);
+        return { page_id: p.id, notebook_id: p.notebook_id, notebook: String(nb.title), subject_id: s?.id ?? null, subject: s?.name ?? "", short: s?.name === "Chemistry" ? "Chem" : s?.name ?? "", idx: p.idx, kind: p.kind, updated: String(nb.updated), check: checks[p.id] ? summary(checks[p.id]) : null };
+      });
+      return { quiet: mockQuiet(), pages: rows };
+    }
+    if ((m = route.match(/^\/study\/checks\/([^/]+)$/))) {
+      if (!pages[m[1]]) return fail(404, "no such page");
+      if (method === "PATCH") {
+        const p = pages[m[1]]; const tid = String(b.topic_id ?? "");
+        const t = topics.find((x) => x.id === tid);
+        if (!t) return fail(404, "no such topic");
+        p.topic_id = tid; delete checks[p.id]; const v = runCheck(p.id); v.topic_id = tid; v.topic = t.name; changed("study"); return v;
+      }
+      return checkView(m[1]);
+    }
+    if ((m = route.match(/^\/study\/pages\/([^/]+)\/check$/)) && method === "POST") { if (!pages[m[1]]) return fail(404, "no such page"); const v = runCheck(m[1]); changed("study"); return v; }
+    if ((m = route.match(/^\/study\/checks\/([^/]+)\/confirm$/)) && method === "POST") {
+      const v = checks[m[1]]; if (!v) return fail(404, "no such check");
+      const l = v.lines.find((x) => x.n === Number(b.n)); if (!l) return fail(404, "no such line");
+      l.text = String(b.text ?? l.text); l.mark = "ok"; l.guess = ""; l.conf = 1; changed("study"); return v;
+    }
+    if (route === "/study/blurts" && method === "POST") {
+      const t = topics.find((x) => x.id === b.topic_id);
+      if (!t) return fail(404, "no such topic");
+      const nb = { id: id("b"), subject_id: t.subject_id, title: `Blurt: ${t.name}`, updated: new Date().toISOString() };
+      notebooks.unshift(nb);
+      const page = newPage(nb.id, "lined", "blurt", t.id);
+      changed("study");
+      return { page, notebook_id: nb.id };
     }
     if (route === "/study/boards" && method === "GET") return { boards: boards.map(({ items, ...r }) => (void items, r)) };
     if (route === "/study/boards" && method === "POST") { const bd = { id: id("d"), subject_id: sub(b.subject as string)?.id ?? null, title: String(b.title || "Board"), updated: new Date().toISOString(), items: [] }; boards.unshift(bd); changed("study"); return bd; }

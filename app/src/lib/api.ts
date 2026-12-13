@@ -4,6 +4,8 @@ import { ipc } from "./ipc";
 import type { CyphReply } from "./lesson";
 import type {
   BrainStatus,
+  NotesPages,
+  PageCheck,
   DraftCard,
   DueCard,
   InboxCurrent,
@@ -112,6 +114,12 @@ export const api = {
   studySavePage: (id: string, strokes: InkStroke[], background?: string) => ipc.api<StudyPage>("PUT", `/study/pages/${id}`, { strokes, background }),
   studyDeletePage: (id: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/pages/${id}`),
   studyPdf: (nid: string) => ipc.api<{ mime: string; data: string }>("GET", `/study/notebooks/${nid}/pdf/data`),
+  studyChecks: (days = 7) => ipc.api<NotesPages>("GET", `/study/checks?${q({ days })}`),
+  studyCheck: (pid: string) => ipc.api<PageCheck>("GET", `/study/checks/${pid}`),
+  studyCheckPage: (pid: string) => ipc.api<PageCheck>("POST", `/study/pages/${pid}/check`),
+  studyConfirm: (pid: string, n: number, text: string) => ipc.api<PageCheck>("POST", `/study/checks/${pid}/confirm`, { n, text }),
+  studyCheckTopic: (pid: string, topicId: string) => ipc.api<PageCheck>("PATCH", `/study/checks/${pid}`, { topic_id: topicId }),
+  studyBlurt: (topicId: string) => ipc.api<{ page: StudyPage; notebook_id: string }>("POST", "/study/blurts", { topic_id: topicId }),
   studyBoards: () => ipc.api<{ boards: { id: string; subject_id: string | null; title: string; updated: string }[] }>("GET", "/study/boards"),
   studyAddBoard: (title: string, subject?: string) => ipc.api<StudyBoard>("POST", "/study/boards", { title, subject }),
   studyBoard: (id: string) => ipc.api<StudyBoard>("GET", `/study/boards/${id}`),

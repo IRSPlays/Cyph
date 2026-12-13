@@ -8,7 +8,7 @@ const mk = (p: Partial<StudyNow> = {}): StudyNow => ({
   state: "ready", kind: "normal", minutes: 0, headline: "", steps: [], session: null, session_device: null, weak: [], test: null,
   debrief: { done: false, open: false, result: null }, inbox: { today: 0, reading: 0, titles: [] }, homework: [],
   goal: { done: 0, target: 20, met: false }, streak: { days: 0, frozen: [], today_met: false },
-  budget: { new_today: 0, new_limit: 20, new_left: 20, due: 0, overdue: 0, review_minutes: 0 }, flags: [], minutes_default: 35, ...p,
+  budget: { new_today: 0, new_limit: 20, new_left: 20, due: 0, overdue: 0, review_minutes: 0 }, flags: [], minutes_default: 35, notes: { quiet: false, unchecked: 0, gaps: 0, pages: 0, subjects: [] }, ...p,
 });
 
 describe("missionCopy", () => {
