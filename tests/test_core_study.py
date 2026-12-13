@@ -116,20 +116,23 @@ class TestStore(Base):
             self.store.add_card(self.chem, "", "A")
 
     def test_topics_rename_and_merge(self):
-        a = self.store.topic(self.chem, "Moles")
-        b = self.store.topic(self.chem, "Mole concept")
-        self.store.add_card(self.chem, "Q", "A", topic="Moles")
-        merged = self.store.rename_topic(a, "mole concept")
+        a = self.store.topic(self.chem, "Gas laws", create=True)          # his own topics: the syllabus ones keep their names
+        b = self.store.topic(self.chem, "Gas volumes", create=True)
+        self.store.add_card(self.chem, "Q", "A", topic="Gas laws")
+        n = len(self.store.topics(self.chem))
+        merged = self.store.rename_topic(a, "gas volume")
         self.assertEqual(merged["id"], b)
         self.assertEqual(self.store.card(self.store.cards()[0]["id"])["topic_id"], b)
-        self.assertEqual(len(self.store.topics(self.chem)), 1)
+        self.assertEqual(len(self.store.topics(self.chem)), n - 1)
         self.assertEqual(self.store.rename_topic(b, "Stoichiometry")["name"], "Stoichiometry")
+        with self.assertRaises(StudyError):
+            self.store.rename_topic(self.store.topic(self.chem, "Redox"), "Oxidation")
 
     def test_weak_topics_rank_by_marks(self):
         self.store.add_attempt(self.chem, "Acids", "structured", "q", "a", 1, 4, "")
         self.store.add_attempt(self.chem, "Bonding", "structured", "q", "a", 4, 4, "")
         weak = self.store.weak_topics(self.chem)
-        self.assertEqual([w["name"] for w in weak], ["Acids"])
+        self.assertEqual([w["name"] for w in weak], ["Acids, bases and salts"])      # the AI's "Acids" is the syllabus topic
         self.assertAlmostEqual(weak[0]["weakness"], 0.75, places=2)
 
     def test_notebook_and_pages(self):
@@ -167,7 +170,7 @@ class TestService(Base):
         self.assertEqual(set(out), {"summary", "study_guide", "key_terms", "likely_questions", "clean_notes"})
         notes = self.store.notes(self.chem)
         self.assertEqual(len(notes), 1)
-        self.assertEqual(notes[0]["topic"], "Mole concept")
+        self.assertEqual(notes[0]["topic"], "Chemical calculations (mole concept)")     # the model's "Mole concept", on the list
         self.assertEqual(self.ai.calls[0][1], 1)                     # the PDF went to the model as a part
         hits = self.svc.search("molar mass in grams", "Chemistry")
         self.assertTrue(hits and "Molar mass" in hits[0]["text"] or "mole" in hits[0]["text"])
@@ -200,7 +203,7 @@ class TestService(Base):
         note = self.svc.save_note("Chemistry", "Moles", "A mole is 6.02e23 particles", topic="Moles")
         cards = self.svc.draft_cards(note_id=note["id"])
         self.assertEqual(len(cards), 2)
-        self.assertTrue(all(c["state"] == "draft" and c["topic"] == "Moles" for c in cards))
+        self.assertTrue(all(c["state"] == "draft" and c["topic"] == "Chemical calculations (mole concept)" for c in cards))
 
     def test_tutor_ladder_and_cites(self):
         self.svc.save_note("Chemistry", "Moles", "A mole is 6.02e23 particles")
@@ -222,7 +225,7 @@ class TestService(Base):
         self.assertEqual((res["score"], res["marks"]), (1.0, 4))
         with self.assertRaises(StudyError):                          # a question is marked once
             self.svc.mark(q["id"], "36")
-        self.assertEqual(self.store.weak_topics(self.chem)[0]["name"], "Mole concept")
+        self.assertEqual(self.store.weak_topics(self.chem)[0]["name"], "Chemical calculations (mole concept)")
         # Cyph picks the weak topic for the next question
         self.assertEqual(self.svc.practice("Chemistry")["topic"], "Mole concept")
         with self.assertRaises(StudyError):
@@ -365,13 +368,13 @@ class TestApi(Base):
         r = c.post(f"/study/practice/{q['id']}/answer", headers=h, json={"answer": "36"}).json()
         self.assertEqual(r["score"], 1.0)
         self.assertEqual(c.post(f"/study/practice/{q['id']}/answer", headers=h, json={"answer": "36"}).status_code, 404)
-        self.assertEqual(c.get("/study/topics?subject=Chemistry", headers=h).json()["weak"][0]["name"], "Mole concept")
+        self.assertEqual(c.get("/study/topics?subject=Chemistry", headers=h).json()["weak"][0]["name"], "Chemical calculations (mole concept)")
         day = (date.today() + timedelta(days=9)).isoformat()
         t = c.post("/study/tests", headers=h, json={"subject": "Chemistry", "title": "Ch 5", "date": day}).json()
         self.assertEqual(len(t["blocks"]), 3)
         self.assertEqual(len(c.get("/study/tests", headers=h).json()["tests"]), 1)
         self.assertEqual(c.delete(f"/study/tests/{t['test']['id']}", headers=h).status_code, 200)
-        self.assertEqual(c.get("/study/attempts", headers=h).json()["attempts"][0]["topic"], "Mole concept")
+        self.assertEqual(c.get("/study/attempts", headers=h).json()["attempts"][0]["topic"], "Chemical calculations (mole concept)")
 
     def test_errors_map_to_http(self):
         c, h = self.client, self.h

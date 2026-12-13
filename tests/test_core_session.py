@@ -12,8 +12,9 @@ from cyph.core.app import Deps, create_app
 from cyph.core.devices import DeviceStore
 from cyph.core.limiter import Limiter
 from cyph.core.planner import Planner
+from cyph.core import syllabus
 from cyph.core.session import close, quick_of, scheme_of, _num
-from cyph.core.study import StudyError, StudyService, StudyStore, parse_json, today
+from cyph.core.study import StudyError, StudyService, StudyStore, new_id, now_iso, parse_json, today
 from cyph.core.toolbox import ToolBox
 from cyph.memory import MemoryStore
 
@@ -87,6 +88,9 @@ class Base(unittest.TestCase):
         self.svc = StudyService(self.store, self.ai, planner=self.planner, background=False)
         self.eng = self.svc.engine
         self.chem = self.store.subject("Chemistry")["id"]
+        # the AI only picks from the list, so the names these tests' fake model writes are on it, as his own topics
+        for sub, name in (("Chemistry", "Limiting reagent"), ("Chemistry", "Titration"), ("Physics", "Moments")):
+            self.store.topic(self.store.subject(sub)["id"], name, create=True)
 
     def tearDown(self):
         self.store.close()
@@ -151,8 +155,10 @@ class TestImport(Base):
         self.store.move_source(src["id"], phys)
         self.assertEqual({c["subject_id"] for c in self.store.cards()}, {phys})
         self.assertEqual(self.store.q("SELECT subject_id FROM questions")[0]["subject_id"], phys)
-        self.assertEqual([t["name"] for t in self.store.topics(phys)], ["Limiting reagent"])
-        self.assertEqual(self.store.topics(self.chem), [])
+        # Physics has no "Limiting reagent" topic and the AI never invents one: the rows wait on Unfiled with their name kept
+        self.assertEqual([t["name"] for t in self.store.topics(phys)], ["Moments", "Unfiled"])
+        self.assertEqual(self.store.unfiled(phys), [{"subject_id": phys, "name": "Limiting reagent", "count": 4}])
+        self.assertEqual([t["notes"] + t["cards"] for t in self.store.topics(self.chem)], [0, 0])     # nothing left behind in Chemistry
 
     def test_reading_again_does_not_duplicate(self):
         src = self.load("Chemistry")
@@ -384,6 +390,7 @@ class TestPurpose(Base):
 class TestWriting(Base):
     def test_ss_is_planned_and_self_checked_never_marked(self):
         ss = self.store.subject("SS")["id"]
+        self.store.topic(ss, "Limiting reagent", create=True)        # the fake model's topic name, on the list
         self.ai.subject = "SS"
         self.load("SS")
         v = self.run_to(self.eng.start("phone")["id"], "question")
@@ -501,6 +508,9 @@ class TestMaths(Base):
     def setUp(self):
         super().setUp()
         self.math = self.store.subject("Math")["id"]
+        quad = next(r for r in syllabus.load()["math"] if r["name"] == "Quadratic equations and functions")      # the one syllabus topic these tests use
+        self.store.run("INSERT INTO topics(id, subject_id, name, created, code, level) VALUES(?,?,?,?,?,?)",
+                       (new_id("t"), self.math, quad["name"], now_iso(), quad["code"], quad["level"]))
         self.topic = self.store.topic(self.math, "Quadratic equations and functions")
 
     def ask(self, spec=QUAD, **extra):
@@ -519,7 +529,7 @@ class TestMaths(Base):
             names = lambda sub: [t["name"] for t in st.topics(st.subject(sub)["id"])]      # noqa: E731
             self.assertIn("Surds", names("Amath"))
             self.assertIn("Bearings", names("Math"))
-            self.assertEqual(names("Chemistry"), [])
+            self.assertEqual(len(names("Chemistry")), 16)       # every subject gets its syllabus list now, not just the maths ones
             st.run("DELETE FROM topics WHERE name='Surds'")
             st.seed()
             self.assertNotIn("Surds", names("Amath"))          # what he removed stays removed
@@ -627,7 +637,8 @@ class TestMaths(Base):
 
     def test_a_quiet_subject_gets_its_turn(self):
         amath = self.store.subject("Amath")["id"]
-        self.store.topic(amath, "Surds")
+        self.store.run("DELETE FROM kv WHERE k=?", ("syllabus:" + amath,))         # Amath's syllabus list, Surds included
+        self.store.seed()
         self.store.add_attempt(self.math, "Quadratic equations and functions", "full", "q", "a", 0, 3, "")     # Math is weak and busy
         self.store.add_attempt(self.math, "Quadratic equations and functions", "full", "q", "a", 0, 3, "")
         t = self.eng._pick_topic()

@@ -18,23 +18,12 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from ..clock import TZ
-from . import fsrs
+from . import fsrs, syllabus
 
 SUBJECTS = [("Math", "#d9984a"), ("Chemistry", "#2f9d8f"), ("Physics", "#5dff7a"), ("Amath", "#f08a73"),
             ("English", "#b79df0"), ("SS", "#e0c36a"), ("Geog", "#7fb4e8")]
-# Topic names for the two maths subjects, so a fresh install has something to practise before any worksheet is photographed.
-# Names only (no exam year or paper codes); the other subjects get their topics from the material he adds, or from POST /study/syllabus.
-SEED_TOPICS = {
-    "math": ["Numbers and the four operations", "Ratio and proportion", "Percentage", "Rate and speed", "Indices and standard form",
-             "Algebraic manipulation and formulae", "Linear and simultaneous equations", "Quadratic equations and functions", "Inequalities",
-             "Graphs of functions", "Set language and notation", "Angles, triangles and polygons", "Congruence and similarity",
-             "Properties of circles", "Pythagoras and trigonometry", "Bearings", "Mensuration", "Coordinate geometry", "Vectors in two dimensions",
-             "Statistics", "Probability"],
-    "amath": ["Quadratic functions and equations", "Equations and inequalities", "Surds", "Polynomials and partial fractions", "Binomial expansion",
-              "Exponential and logarithmic functions", "Trigonometric functions and identities", "Trigonometric equations", "Coordinate geometry",
-              "Linear law", "Differentiation and its applications", "Integration and its applications", "Kinematics", "Permutations and combinations",
-              "Proofs in plane geometry", "Simultaneous equations"],
-}
+# Topics come from the fixed syllabus list (syllabus.json); a name the AI makes up goes to the subject's Unfiled topic.
+HINT_TABLES = ("cards", "notes", "attempts", "questions", "homework")
 RATINGS = {1: "again", 2: "hard", 3: "good", 4: "easy"}
 CARD_STATES = ("draft", "approved", "suspended")
 PRACTICE_KINDS = ("worked", "structured", "sbq", "essay", "paper")
@@ -181,6 +170,7 @@ CREATE TABLE IF NOT EXISTS debriefs(id TEXT PRIMARY KEY, day TEXT, turns TEXT, r
 CREATE TABLE IF NOT EXISTS homework(id TEXT PRIMARY KEY, subject_id TEXT, topic_id TEXT, title TEXT, due TEXT, plan_event_id TEXT,
   done INTEGER DEFAULT 0, created TEXT);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS topic_hints(tbl TEXT, ref TEXT, subject_id TEXT, name TEXT, created TEXT, PRIMARY KEY(tbl, ref));
 CREATE INDEX IF NOT EXISTS i_cards_due ON cards(state, due);
 CREATE INDEX IF NOT EXISTS i_chunks_subject ON chunks(subject_id);
 """
@@ -210,24 +200,55 @@ class StudyStore:
                                      ("topics", "why", "TEXT"), ("cards", "source_id", "TEXT"),
                                      ("questions", "keyspec", "TEXT DEFAULT ''"), ("attempts", "redo", "INTEGER DEFAULT 0"),
                                      ("attempts", "tag", "TEXT DEFAULT ''"), ("cards", "stability", "REAL"),
-                                     ("cards", "difficulty", "REAL"), ("cards", "last_review", "TEXT"), ("reviews", "rating", "INTEGER")):
+                                     ("cards", "difficulty", "REAL"), ("cards", "last_review", "TEXT"), ("reviews", "rating", "INTEGER"),
+                                     ("topics", "code", "TEXT DEFAULT ''"), ("topics", "level", "TEXT DEFAULT 'upper'")):
                 if not any(r[1] == col for r in self.db.execute(f"PRAGMA table_info({table})")):
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
             # an import cut short by a restart would read "processing" forever
             self.db.execute("UPDATE sources SET status='failed', error='interrupted, try again' WHERE status='processing'")
             self.db.execute("UPDATE reviews SET rating=grade+1 WHERE rating IS NULL")      # old 0/1/2 grades are FSRS ratings 1/2/3
             self.db.commit()
+        self.seed()                                     # before the replay, so lower secondary cards replay at their own retention
         self.replay_fsrs()
-        self.seed()
 
-    def seed(self):
-        """Maths topics once, for a subject with none yet (so deleting one he does not want is not undone)."""
+    def seed(self) -> int:
+        """The syllabus list, once per subject (kv syllabus:<sid>), so a topic he deletes is not put back on every start.
+        A topic already there under the same name (or the same _topic_key) gets the code and level instead of a duplicate.
+        Adds only: no topic is removed or moved. One bad subject is skipped, it never stops the server starting."""
+        syl, n = syllabus.load(), 0
         for sub in self.q("SELECT id, name FROM subjects"):
-            names = SEED_TOPICS.get(sub["name"].strip().lower().replace("-", "").replace(" ", ""))
-            if names and not self.one("SELECT 1 FROM topics WHERE subject_id=?", (sub["id"],)) and not self.one("SELECT 1 FROM kv WHERE k=?", ("seeded:" + sub["id"],)):
-                for n in names:
-                    self.topic(sub["id"], n)
-                self.run("INSERT INTO kv(k, v) VALUES(?,?)", ("seeded:" + sub["id"], "1"))
+            rows = syl.get(syllabus.subject_key(sub["name"]))
+            if not rows or not sub["id"] or self._kv("syllabus:" + str(sub["id"])):
+                continue
+            try:
+                n += self._seed_subject(sub["id"], rows)
+            except Exception:                           # noqa: BLE001 - a bad row must not stop the server starting
+                with self.lock:
+                    self.db.rollback()
+        return n
+
+    def _seed_subject(self, sid: str, rows: list[dict]) -> int:
+        n = 0
+        with self.lock:
+            have = [dict(r) for r in self.db.execute("SELECT id, name, code FROM topics WHERE subject_id=?", (sid,))]
+            coded = {r["code"] for r in have if r["code"]}
+            free = [{**r, "name": str(r["name"])} for r in have if r["name"] and (not r["code"] or str(r["code"]).startswith("u."))]
+            for item in rows:
+                if item["code"] in coded:
+                    continue
+                key = _topic_key(item["name"])
+                hit = (next((r for r in free if r["name"].lower() == item["name"].lower()), None)
+                       or next((r for r in free if key and _topic_key(r["name"]) == key), None))
+                if hit:
+                    free.remove(hit)
+                    self.db.execute("UPDATE topics SET code=?, level=? WHERE id=?", (item["code"], item["level"], hit["id"]))
+                else:
+                    self.db.execute("INSERT OR IGNORE INTO topics(id, subject_id, name, created, code, level) VALUES(?,?,?,?,?,?)",
+                                    (new_id("t"), sid, item["name"], now_iso(), item["code"], item["level"]))
+                n += 1
+            self.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("syllabus:" + sid, now_iso()))
+            self.db.commit()                            # the topics and their flag land together or not at all
+        return n
 
     def close(self):
         with self.lock:
@@ -312,19 +333,158 @@ class StudyStore:
         except OSError:
             return None
 
-    # -- topics
-    def topic(self, subject_id: str, name: str) -> str:
-        name = " ".join(str(name or "").split())[:80] or "General"
-        got = self.one("SELECT id FROM topics WHERE subject_id=? AND lower(name)=lower(?)", (subject_id, name))
+    # -- topics: the syllabus list plus his own; the AI only ever picks
+    @staticmethod
+    def _clean_topic(name) -> str:
+        return " ".join(str(name or "").split())[:80]
+
+    @staticmethod
+    def is_syllabus(code) -> bool:
+        return bool(code) and code != "unfiled" and not str(code).startswith("u.")
+
+    def _find_topic(self, subject_id: str, name: str, fuzzy: bool = True) -> str | None:
+        """An existing topic for this name, never Unfiled: exact name, then the same _topic_key ("Quadratics" is
+        "Quadratic equations"), then (fuzzy) the one listed topic whose key words hold all of the name's ("Moles",
+        "Chemical calculations (mole)" -> "Chemical calculations (mole concept)") or, failing that, the one whose words
+        the name holds all of ("Pressure in liquids" -> "Pressure"). More than one candidate is a miss, not a guess."""
+        rows = [{**r, "name": str(r["name"])} for r in self.q("SELECT id, name, code FROM topics WHERE subject_id=?", (subject_id,))
+                if r["name"] and r["code"] != "unfiled"]
+        low = name.lower()
+        for r in rows:
+            if r["name"].lower() == low:
+                return r["id"]
+        key = _topic_key(name)
+        for r in rows:
+            if key and _topic_key(r["name"]) == key:
+                return r["id"]
+        words_ = set(key.split())
+        if not fuzzy or not words_:
+            return None
+        listed = [(r["id"], set(_topic_key(r["name"]).split())) for r in rows if r["code"]]
+        for test in (lambda tw: words_ <= tw, lambda tw: tw and tw <= words_):
+            got = {tid for tid, tw in listed if test(tw)}
+            if len(got) == 1:
+                return got.pop()
+            if got:
+                return None
+        return None
+
+    def unfiled_topic(self, subject_id: str) -> str:
+        """The subject's Unfiled topic (code "unfiled"), made the first time something lands there."""
+        got = self.one("SELECT id FROM topics WHERE subject_id=? AND code='unfiled'", (subject_id,))
         if got:
             return got["id"]
-        key = _topic_key(name)                          # "Quadratics" and "Quadratic equations" are one topic, not two
-        for r in self.q("SELECT id, name FROM topics WHERE subject_id=?", (subject_id,)):
-            if _topic_key(r["name"]) == key:
-                return r["id"]
-        tid = new_id("t")
-        self.run("INSERT INTO topics(id,subject_id,name,created) VALUES(?,?,?,?)", (tid, subject_id, name, now_iso()))
+        with self.lock:
+            old = self.db.execute("SELECT id FROM topics WHERE subject_id=? AND name='Unfiled'", (subject_id,)).fetchone()
+            if old:                                     # a topic he once called Unfiled becomes the real one
+                self.db.execute("UPDATE topics SET code='unfiled' WHERE id=?", (old["id"],))
+                tid = old["id"]
+            else:
+                tid = new_id("t")
+                self.db.execute("INSERT INTO topics(id, subject_id, name, created, code, level) VALUES(?,?,?,?,?,?)",
+                                (tid, subject_id, "Unfiled", now_iso(), "unfiled", "upper"))
+            self.db.commit()
         return tid
+
+    def topic(self, subject_id: str, name: str, create: bool = False) -> str:
+        """The topic for a name. The AI may only pick: with create=False an unknown name is the subject's Unfiled topic.
+        create=True is for his own actions only, and makes a user topic (code u.<id>)."""
+        name = self._clean_topic(name) or "General"
+        got = self._find_topic(subject_id, name, fuzzy=not create)
+        if got:
+            return got
+        if not create:
+            return self.unfiled_topic(subject_id)
+        tid = new_id("t")
+        self.run("INSERT INTO topics(id, subject_id, name, created, code, level) VALUES(?,?,?,?,?,?)",
+                 (tid, subject_id, name, now_iso(), "u." + tid, "upper"))
+        return tid
+
+    def file_topic(self, tbl: str, ref: str, subject_id: str, name: str | None) -> str | None:
+        """File one row under the topic for a model's (or free-text) name. Landing on Unfiled keeps the name as a hint, so he can
+        file it later; landing anywhere else drops any old hint. No name: no topic."""
+        if tbl not in HINT_TABLES:
+            raise StudyError("rows of that kind have no topic")
+        name = self._clean_topic(name)
+        tid = self.topic(subject_id, name) if name else None
+        unf = bool(tid) and bool(self.one("SELECT 1 FROM topics WHERE id=? AND code='unfiled'", (tid,)))
+        with self.lock:
+            self.db.execute(f"UPDATE {tbl} SET topic_id=? WHERE id=?", (tid, ref))
+            if unf:
+                self.db.execute("INSERT OR REPLACE INTO topic_hints(tbl, ref, subject_id, name, created) VALUES(?,?,?,?,?)",
+                                (tbl, ref, subject_id, name, now_iso()))
+            else:
+                self.db.execute("DELETE FROM topic_hints WHERE tbl=? AND ref=?", (tbl, ref))
+            self.db.commit()
+        return tid
+
+    def _unfiled_rows(self, subject_id: str | None = None, name: str | None = None) -> list[dict]:
+        """Hints whose row still exists and still sits on its subject's Unfiled topic."""
+        out = []
+        for tbl in HINT_TABLES:
+            sql = (f"SELECT h.tbl, h.ref, h.subject_id, h.name FROM topic_hints h JOIN {tbl} x ON x.id=h.ref "
+                   "JOIN topics t ON t.id=x.topic_id AND t.code='unfiled' WHERE h.tbl=?")
+            args: list = [tbl]
+            if subject_id:
+                sql += " AND h.subject_id=?"
+                args.append(subject_id)
+            if name is not None:
+                sql += " AND lower(h.name)=lower(?)"
+                args.append(name)
+            out += self.q(sql + " ORDER BY h.created, h.rowid", args)
+        return out
+
+    def unfiled(self, subject_id: str | None = None) -> list[dict]:
+        """What landed on Unfiled, grouped by the name the model gave: [{subject_id, name, count}], most first."""
+        groups: dict[tuple, dict] = {}
+        for r in self._unfiled_rows(subject_id):
+            g = groups.setdefault((r["subject_id"], r["name"].lower()), {"subject_id": r["subject_id"], "name": r["name"], "count": 0})
+            g["count"] += 1
+        return sorted(groups.values(), key=lambda g: (-g["count"], g["name"].lower()))
+
+    def file_unfiled(self, subject_id: str, name: str, tid: str) -> int:
+        """Move every Unfiled row with this hint name to a real topic of the same subject. Returns how many moved."""
+        t = self.one("SELECT * FROM topics WHERE id=?", (tid,))
+        if not t or t["subject_id"] != subject_id or t["code"] == "unfiled":
+            raise StudyError("file them under a topic of the same subject")
+        rows = self._unfiled_rows(subject_id, self._clean_topic(name))
+        with self.lock:
+            for r in rows:
+                self.db.execute(f"UPDATE {r['tbl']} SET topic_id=? WHERE id=?", (tid, r["ref"]))
+                self.db.execute("DELETE FROM topic_hints WHERE tbl=? AND ref=?", (r["tbl"], r["ref"]))
+            self.db.commit()
+        return len(rows)
+
+    def set_level(self, tid: str, level: str):
+        if level not in syllabus.LEVELS:
+            raise StudyError("level is lower or upper")
+        if not self.one("SELECT 1 FROM topics WHERE id=?", (tid,)):
+            raise StudyError("no such topic", 404)
+        self.run("UPDATE topics SET level=? WHERE id=?", (level, tid))
+        return self.one("SELECT * FROM topics WHERE id=?", (tid,))
+
+    def topic_matches(self) -> list[dict]:
+        """Every topic that is not on the syllabus list and not Unfiled (old free-text ones, and his own), with the syllabus topic
+        of the same subject whose key words overlap most as a suggestion (None when nothing overlaps)."""
+        rows = self.q("SELECT id, name, subject_id, code FROM topics ORDER BY subject_id, name")
+        listed: dict[str, list] = {}
+        for r in rows:
+            if self.is_syllabus(r["code"]) and r["name"]:
+                listed.setdefault(r["subject_id"], []).append((r, set(_topic_key(r["name"]).split())))
+        out = []
+        for r in rows:
+            if self.is_syllabus(r["code"]) or r["code"] == "unfiled":
+                continue
+            mine, best = set(_topic_key(str(r["name"] or "")).split()), None
+            for t, tw in listed.get(r["subject_id"], []):
+                common = len(mine & tw)
+                if common:
+                    score = (common, common / len(mine | tw))
+                    if best is None or score > best[0]:
+                        best = (score, t)
+            out.append({"id": r["id"], "name": r["name"], "subject_id": r["subject_id"], "code": r["code"] or "",
+                        "suggest": {"id": best[1]["id"], "name": best[1]["name"]} if best else None})
+        return out
 
     def topics(self, subject_id: str | None = None):
         sql = ("SELECT t.*, (SELECT COUNT(*) FROM cards c WHERE c.topic_id=t.id AND c.state='approved') AS cards, "
@@ -339,13 +499,15 @@ class StudyStore:
         t = self.one("SELECT * FROM topics WHERE id=?", (tid,))
         if not t:
             raise StudyError("no such topic", 404)
-        name = " ".join(str(name or "").split())[:80]
+        name = self._clean_topic(name)
         if not name:
             raise StudyError("a topic needs a name")
-        other = self.one("SELECT id FROM topics WHERE subject_id=? AND lower(name)=lower(?) AND id!=?", (t["subject_id"], name, tid))
-        if other:                                   # renaming onto an existing topic merges the two
-            self.merge_topics(tid, other["id"])
-            return self.one("SELECT * FROM topics WHERE id=?", (other["id"],))
+        if self.is_syllabus(t["code"]) or t["code"] == "unfiled":
+            raise StudyError("syllabus topics keep their names", 409)
+        other = self._find_topic(t["subject_id"], name, fuzzy=False)     # his own action: an exact or same-key name, never a guess
+        if other and other != tid:                  # renaming onto an existing topic merges the two
+            self.merge_topics(tid, other)
+            return self.one("SELECT * FROM topics WHERE id=?", (other,))
         self.run("UPDATE topics SET name=? WHERE id=?", (name, tid))
         return self.one("SELECT * FROM topics WHERE id=?", (tid,))
 
@@ -353,9 +515,15 @@ class StudyStore:
         a, b = (self.one("SELECT * FROM topics WHERE id=?", (x,)) for x in (src, dst))
         if not a or not b or a["subject_id"] != b["subject_id"] or src == dst:
             raise StudyError("those topics cannot be merged")
-        for t in ("cards", "notes", "attempts", "questions", "homework"):
-            self.run(f"UPDATE {t} SET topic_id=? WHERE topic_id=?", (dst, src))
-        self.run("DELETE FROM topics WHERE id=?", (src,))
+        if self.is_syllabus(a["code"]) or "unfiled" in (a["code"], b["code"]):
+            raise StudyError("syllabus topics stay; file Unfiled rows by name")
+        with self.lock:
+            for t in HINT_TABLES:
+                self.db.execute(f"UPDATE {t} SET topic_id=? WHERE topic_id=?", (dst, src))
+            for t in ("rules", "lessons"):          # what was learnt about the old topic follows it (a lesson only if dst has none)
+                self.db.execute(f"UPDATE OR IGNORE {t} SET topic_id=? WHERE topic_id=?", (dst, src))
+            self.db.execute("DELETE FROM topics WHERE id=?", (src,))
+            self.db.commit()
 
     def weak_topics(self, subject_id: str | None = None, limit: int = 5, include_ok: bool = False):
         """Topics ranked by how badly they are going: low practice scores, cards forgotten, cards overdue."""
@@ -387,9 +555,9 @@ class StudyStore:
         if not body:
             raise StudyError("a note needs some text")
         nid = new_id("n")
-        tid = self.topic(subject_id, topic) if topic else None
         ts = now_iso()
-        self.run("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?)", (nid, subject_id, source_id, tid, title, body[:60000], kind, ts, ts))
+        self.run("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?)", (nid, subject_id, source_id, None, title, body[:60000], kind, ts, ts))
+        self.file_topic("notes", nid, subject_id, topic)
         self.set_chunks(nid, subject_id, body, embeddings)
         return self.note(nid)
 
@@ -420,10 +588,9 @@ class StudyStore:
         n = self.note(nid)
         title = " ".join(str(patch.get("title", n["title"])).split())[:120] or n["title"]
         body = str(patch.get("body", n["body"])).strip() or n["body"]
-        tid = n["topic_id"]
+        self.run("UPDATE notes SET title=?, body=?, updated=? WHERE id=?", (title, body[:60000], now_iso(), nid))
         if "topic" in patch:
-            tid = self.topic(n["subject_id"], patch["topic"]) if patch["topic"] else None
-        self.run("UPDATE notes SET title=?, body=?, topic_id=?, updated=? WHERE id=?", (title, body[:60000], tid, now_iso(), nid))
+            self.file_topic("notes", nid, n["subject_id"], patch["topic"])
         if body != n["body"]:
             self.set_chunks(nid, n["subject_id"], body, embeddings)
         return self.note(nid)
@@ -442,9 +609,9 @@ class StudyStore:
         if state not in CARD_STATES:
             raise StudyError("bad card state")
         cid = new_id("c")
-        tid = self.topic(subject_id, topic) if topic else None
         self.run("INSERT INTO cards(id,subject_id,topic_id,note_id,front,back,image_id,state,due,created,source_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                 (cid, subject_id, tid, note_id, front, back, image_id, state, today().isoformat(), now_iso(), source_id))
+                 (cid, subject_id, None, note_id, front, back, image_id, state, today().isoformat(), now_iso(), source_id))
+        self.file_topic("cards", cid, subject_id, topic)
         return self.card(cid)
 
     def card(self, cid: str):
@@ -470,11 +637,10 @@ class StudyStore:
         state = patch.get("state", c["state"])
         if state not in CARD_STATES:
             raise StudyError("bad card state")
-        tid = c["topic_id"]
-        if "topic" in patch:
-            tid = self.topic(c["subject_id"], patch["topic"]) if patch["topic"] else None
         image = patch.get("image_id", c["image_id"])
-        self.run("UPDATE cards SET front=?, back=?, state=?, topic_id=?, image_id=? WHERE id=?", (front[:1500], back[:3000], state, tid, image, cid))
+        self.run("UPDATE cards SET front=?, back=?, state=?, image_id=? WHERE id=?", (front[:1500], back[:3000], state, image, cid))
+        if "topic" in patch:
+            self.file_topic("cards", cid, c["subject_id"], patch["topic"])
         return self.card(cid)
 
     def remove_card(self, cid: str):
@@ -506,8 +672,9 @@ class StudyStore:
         return list(fsrs.W5)
 
     def retention(self, card: dict) -> float:
-        """Desired retention for this card. Until topics carry a level (Task 3) every card aims for 0.90."""
-        return 0.90
+        """Desired retention for this card: 0.85 on a lower secondary topic, else 0.90."""
+        t = self.one("SELECT level FROM topics WHERE id=?", (card.get("topic_id"),)) if card.get("topic_id") else None
+        return 0.85 if t and t["level"] == "lower" else 0.90
 
     @staticmethod
     def _elapsed(card: dict, on: date) -> int:
@@ -610,11 +777,11 @@ class StudyStore:
     def add_attempt(self, subject_id, topic, kind, prompt, answer, score, mx, feedback, scheme="", question_id=None,
                     hints=0, detail=""):
         aid = new_id("a")
-        tid = self.topic(subject_id, topic) if topic else None
         self.run("INSERT INTO attempts(id,subject_id,topic_id,kind,prompt,answer,score,max,feedback,scheme,at,question_id,hints,detail) "
                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                 (aid, subject_id, tid, kind, prompt[:4000], answer[:8000], float(score), float(mx), feedback[:4000], scheme[:4000],
+                 (aid, subject_id, None, kind, prompt[:4000], answer[:8000], float(score), float(mx), feedback[:4000], scheme[:4000],
                   now_iso(), question_id, int(hints), detail[:8000]))
+        self.file_topic("attempts", aid, subject_id, topic)
         return self.one("SELECT * FROM attempts WHERE id=?", (aid,))
 
     def attempts(self, subject_id=None, limit=50):
@@ -818,18 +985,19 @@ class StudyStore:
         if not self.one("SELECT 1 FROM subjects WHERE id=?", (subject_id,)):
             raise StudyError("no such subject", 404)
         old = set()
-        def moved(tid):
-            t = self.one("SELECT name FROM topics WHERE id=?", (tid,)) if tid else None
-            if t:
-                old.add(tid)
-            return self.topic(subject_id, t["name"]) if t else None
-        for table, where in (("notes", "source_id=?"), ("cards", "source_id=?"), ("questions", "source_id=?")):
-            for r in self.q(f"SELECT id, topic_id FROM {table} WHERE {where}", (sid,)):
-                self.run(f"UPDATE {table} SET subject_id=?, topic_id=? WHERE id=?", (subject_id, moved(r["topic_id"]), r["id"]))
+        for table in ("notes", "cards", "questions"):
+            for r in self.q(f"SELECT id, topic_id FROM {table} WHERE source_id=?", (sid,)):
+                t = self.one("SELECT name, code FROM topics WHERE id=?", (r["topic_id"],)) if r["topic_id"] else None
+                hint = self.one("SELECT name FROM topic_hints WHERE tbl=? AND ref=?", (table, r["id"]))
+                name = (hint or {}).get("name") if t and t["code"] == "unfiled" else (t or {}).get("name")
+                if t:
+                    old.add(r["topic_id"])
+                self.run(f"UPDATE {table} SET subject_id=? WHERE id=?", (subject_id, r["id"]))
+                self.file_topic(table, r["id"], subject_id, name)      # same name, refiled in the new subject (Unfiled + hint if it has none)
         self.run("UPDATE chunks SET subject_id=? WHERE note_id IN (SELECT id FROM notes WHERE source_id=?)", (subject_id, sid))
         self.run("UPDATE sources SET subject_id=? WHERE id=?", (subject_id, sid))
-        for tid in old:                                 # a topic the move emptied does not stay behind as a ghost
-            if not any(self.one(f"SELECT 1 FROM {t} WHERE topic_id=?", (tid,)) for t in ("notes", "cards", "questions", "attempts", "homework")):
+        for tid in old:                                 # an old free-text topic the move emptied does not stay behind as a ghost
+            if (self.one("SELECT code FROM topics WHERE id=?", (tid,)) or {}).get("code") == "" and not any(self.one(f"SELECT 1 FROM {t} WHERE topic_id=?", (tid,)) for t in ("notes", "cards", "questions", "attempts", "homework")):
                 self.run("DELETE FROM topics WHERE id=?", (tid,))
         return self.source(sid)
 

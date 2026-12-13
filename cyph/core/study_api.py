@@ -203,6 +203,27 @@ class MoveIn(BaseModel):
 class SyllabusIn(BaseModel):
     subject: str
     topics: list[str]
+    level: str = "upper"
+
+
+class UnfiledIn(BaseModel):
+    subject: str
+    name: str
+    topic: str
+
+
+class MapIn(BaseModel):
+    to: str
+
+
+class LevelIn(BaseModel):
+    level: str
+
+
+class TopicIn(BaseModel):
+    subject: str
+    name: str
+    level: str = "upper"
 
 
 def pics(raw: list[dict]) -> list[dict]:
@@ -630,4 +651,52 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/syllabus")
     def syllabus(body: SyllabusIn, dev: dict = Depends(auth)):
-        return {"added": guard(lambda: eng().add_syllabus(body.subject, body.topics))}
+        return {"added": guard(lambda: eng().add_syllabus(body.subject, body.topics, body.level))}
+
+    # ---- the syllabus list: Unfiled, suggestions for old topics, levels, his own topics ----------------
+    @app.get("/study/syllabus/unfiled")
+    def syllabus_unfiled(subject: Optional[str] = None, dev: dict = Depends(auth)):
+        return {"unfiled": svc().store.unfiled(guard(lambda: sid(subject)))}
+
+    @app.post("/study/syllabus/unfiled")
+    def syllabus_file(body: UnfiledIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().store.file_unfiled(svc().store.subject(body.subject)["id"], body.name, body.topic))
+        changed("study")
+        return {"moved": got}
+
+    @app.get("/study/syllabus/matches")
+    def syllabus_matches(dev: dict = Depends(auth)):
+        return {"matches": svc().store.topic_matches()}
+
+    @app.post("/study/topics/{tid}/map")
+    def topic_map(tid: str, body: MapIn, dev: dict = Depends(auth)):
+        def go():
+            dst = svc().store.one("SELECT * FROM topics WHERE id=?", (body.to,))
+            if not dst or not svc().store.is_syllabus(dst["code"]):
+                raise StudyError("map it onto a syllabus topic")
+            svc().store.merge_topics(tid, body.to)
+            return dst
+        got = guard(go)
+        changed("study")
+        return got
+
+    @app.post("/study/topics/{tid}/level")
+    def topic_level(tid: str, body: LevelIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().store.set_level(tid, body.level))
+        changed("study")
+        return got
+
+    @app.post("/study/topics")
+    def topic_add(body: TopicIn, dev: dict = Depends(auth)):
+        def go():
+            st = svc().store
+            if body.level not in ("lower", "upper"):
+                raise StudyError("level is lower or upper")
+            if not st._clean_topic(body.name):
+                raise StudyError("a topic needs a name")
+            tid = st.topic(st.subject(body.subject)["id"], body.name, create=True)
+            t = st.one("SELECT * FROM topics WHERE id=?", (tid,))
+            return st.set_level(tid, body.level) if str(t["code"] or "").startswith("u.") else t
+        got = guard(go)
+        changed("study")
+        return got

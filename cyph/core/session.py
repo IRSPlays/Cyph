@@ -116,11 +116,12 @@ def save_questions(st, src: dict, raw: list, topic, meta: dict | None = None, da
         spec["show"] = bool(q.get("show")) or bool(re.search(r"\b(show that|prove that|verify that|show that)\b", str(q.get("text") or ""), re.I))
         st.run("INSERT INTO questions(id,subject_id,topic_id,source_id,origin,ref,text,marks,scheme,answer,numeric,unit,key,quick,figure,state,created,keyspec) "
                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-               (qid, src["subject_id"], st.topic(src["subject_id"], q.get("topic") or topic or "General"), src.get("id"), origin,
+               (qid, src["subject_id"], None, src.get("id"), origin,
                 str(q.get("ref") or "")[:20], str(q["text"]).strip()[:4000], marks, json.dumps(scheme), str(q.get("answer") or "")[:2000],
                 spec["values"][0] if spec["values"] else (_num(q.get("numeric")) if q.get("numeric") is not None else None), str(q.get("unit") or "")[:20],
                 "printed" if origin == "source" and q.get("key") == "printed" else "cyph", json.dumps(quick) if quick else "", fig,
                 "active", now_iso(), json.dumps(spec)))
+        st.file_topic("questions", qid, src["subject_id"], str(q.get("topic") or topic or "General"))
         out.append(qid)
     return out
 
@@ -200,7 +201,8 @@ class Engine:
     def weakest(self, n=3, subject_id=None) -> list[dict]:
         """Topics to work on, worst first. A test coming up pushes its topics to the front."""
         boost = self._test_topics()
-        rows = [t for t in self.topics(subject_id) if t["label"] != "solid" and (t["cards"] or t["questions"] or t["notes"] or self._is_math(t["subject_id"]))]
+        rows = [t for t in self.topics(subject_id) if t["label"] != "solid" and t.get("code") != "unfiled"       # Unfiled is a tray, not a topic to teach
+                and (t["cards"] or t["questions"] or t["notes"] or self._is_math(t["subject_id"]))]
         def rank(t):
             s = 50 if t["score"] is None else t["score"]
             return s - (60 if t["id"] in boost else 0)
@@ -1105,7 +1107,8 @@ class Engine:
         if self.svc.planner is not None:
             ev = self.svc.planner.create({"title": f"{subj['name']} homework: {title}", "date": str(due), "kind": "deadline", "project": "Study"}, today())["event"]["id"]
         hid = new_id("h")
-        self.st.run("INSERT INTO homework VALUES(?,?,?,?,?,?,?,?)", (hid, subj["id"], self.st.topic(subj["id"], topic) if topic else None, title, str(due), ev, 0, now_iso()))
+        self.st.run("INSERT INTO homework VALUES(?,?,?,?,?,?,?,?)", (hid, subj["id"], None, title, str(due), ev, 0, now_iso()))
+        self.st.file_topic("homework", hid, subj["id"], topic)
         self.svc.changed("study")
         self.svc.changed("plan")
         return {**self.st.one("SELECT * FROM homework WHERE id=?", (hid,)), "subject": subj["name"]}
@@ -1143,9 +1146,11 @@ class Engine:
             ts = self.topics(s["id"])
             scored = [t["score"] for t in ts if t["score"] is not None]
             avg = round(sum(scored) / len(scored)) if scored else None
+            ts = sorted(ts, key=lambda t: (t["score"] is None, t["score"] if t["score"] is not None else 0))
+            listed = [t for t in ts if t.get("code") != "unfiled"]
             subs.append({**s, "score": avg, "label": "new" if avg is None else "weak" if avg < 45 else "okay" if avg < 72 else "solid",
-                         "topics": sorted(ts, key=lambda t: (t["score"] is None, t["score"] if t["score"] is not None else 0)),
-                         "due": len(self.st.due(s["id"], 5000))})
+                         "topics": ts, "upper": [t for t in listed if t.get("level") != "lower"],
+                         "lower": [t for t in listed if t.get("level") == "lower"], "due": len(self.st.due(s["id"], 5000))})
         subs.sort(key=lambda s: (s["score"] is None, s["score"] if s["score"] is not None else 0))
         return {"subjects": subs}
 
@@ -1168,14 +1173,19 @@ class Engine:
                                   for q in self.st.q("SELECT * FROM questions WHERE topic_id=? AND state='active' ORDER BY origin DESC, created LIMIT 40", (tid,))],
                 "attempts": att, "rules": [r["text"] for r in self.st.q("SELECT text FROM rules WHERE topic_id=?", (tid,))]}
 
-    def add_syllabus(self, subject_ref, names) -> int:
+    def add_syllabus(self, subject_ref, names, level="upper") -> int:
+        """His own topics (create=True): the syllabus list is fixed, so these are user topics, at the level he gives."""
         subj = self.st.subject(subject_ref)
         if not subj:
             raise StudyError("no such subject", 404)
+        if level not in ("lower", "upper"):
+            raise StudyError("level is lower or upper")
         n = 0
         for name in names or []:
             if str(name).strip():
-                self.st.topic(subj["id"], str(name))
+                tid = self.st.topic(subj["id"], str(name), create=True)
+                if str((self.st.one("SELECT code FROM topics WHERE id=?", (tid,)) or {}).get("code") or "").startswith("u."):   # a syllabus topic keeps its level
+                    self.st.set_level(tid, level)
                 n += 1
         self.svc.changed("study")
         return n
