@@ -749,6 +749,16 @@ class StudyStore:
             self.db.commit()
         return True
 
+    def new_today(self, on: date | None = None, level: str | None = None) -> int:
+        """Cards whose first-ever review is on this day (optionally only those on topics of one level)."""
+        sql = ("SELECT COUNT(*) n FROM (SELECT r.card_id, MIN(substr(r.at,1,10)) d FROM reviews r GROUP BY r.card_id) f "
+               "JOIN cards c ON c.id=f.card_id LEFT JOIN topics t ON t.id=c.topic_id WHERE f.d=?")
+        args = [(on or today()).isoformat()]
+        if level:
+            sql += " AND t.level=?"
+            args.append(level)
+        return self.one(sql, tuple(args))["n"]
+
     def stats(self, subject_id=None, on: date | None = None):
         on = on or today()
         w, a = (" AND subject_id=?", (subject_id,)) if subject_id else ("", ())
@@ -765,7 +775,7 @@ class StudyStore:
         return {"approved": cnt("approved"), "drafts": cnt("draft"), "suspended": cnt("suspended"),
                 "due": len(self.due(subject_id, 10000, on)), "reviewed_today": done_today, "streak": streak,
                 "retention": round(sum(1 for r in rv if (r["rating"] or r["grade"] + 1) >= 2) / len(rv), 3) if rv else None,
-                "reviews_30d": len(rv)}
+                "reviews_30d": len(rv), "new_today": self.new_today(on)}
 
     # -- attempts
     def add_attempt(self, subject_id, topic, kind, prompt, answer, score, mx, feedback, scheme="", question_id=None,

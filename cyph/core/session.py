@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import re
 from datetime import date, timedelta
 
@@ -19,6 +20,8 @@ from .study import SYSTEM, StudyError, _int, generate_light, new_id, now_iso, pa
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
 DEVICES = {"phone": {"minutes": 8, "cards": 10, "questions": 1}, "desk": {"minutes": 15, "cards": 14, "questions": 2}}
 CARD_SECS = 22
+NEW_LIMIT = 15                 # never-seen cards a day
+LOWER_NEW_LIMIT = 5            # of which lower secondary at most
 FLAGS = {"not_in_notes": "I only ask from your own worksheets for this topic now.",
          "wrong": "Binned. I will double-check the answer key before I ask anything like it.",
          "confusing": "Binned. I will keep questions on this topic shorter and plainer."}
@@ -211,18 +214,58 @@ class Engine:
         day = today().isoformat()
         return bool(self.st.one("SELECT 1 FROM sessions WHERE day=? AND state='done'", (day,)))
 
-    def _due_cards(self, subject_id=None, limit=200):
-        """Due cards, weakest topics first, so a short session spends its time where it matters."""
-        rows = self.st.due(subject_id, 2000)
-        memo = {}
-        def key(c):
-            tid = c["topic_id"]
-            if tid not in memo:
-                s = self.strength(tid)["score"] if tid else None
-                memo[tid] = 50 if s is None else s
-            return (memo[tid], c["due"])
-        rows.sort(key=key)
+    def budget(self, on: date | None = None) -> dict:
+        """What today holds for cards: new cards left in the daily budget and the whole due pile, shown, never hidden."""
+        on = on or today()
+        new_today = self.st.new_today(on)
+        due = self.st.one("SELECT COUNT(*) n, SUM(due<?) o FROM cards WHERE state='approved' AND last_review IS NOT NULL AND due<=?",
+                          (on.isoformat(), on.isoformat()))
+        n = due["n"] or 0
+        return {"new_today": new_today, "new_limit": NEW_LIMIT, "new_left": max(0, NEW_LIMIT - new_today), "due": n,
+                "overdue": due["o"] or 0, "review_minutes": math.ceil(n * CARD_SECS / 60)}
+
+    def _due_cards(self, subject_id=None, limit=200, on: date | None = None) -> list[dict]:
+        """Reviewed cards that are due, plus cards a test within 7 days pulls in (their predicted recall on the test day is under
+        target). Upper secondary first, then pulled-in cards, then lowest recall. Nothing here writes a due date."""
+        on = on or today()
+        rows = [c for c in self.st.due(subject_id, 100000, on) if c.get("last_review")]
+        seen, pulled = {c["id"] for c in rows}, set()
+        for t in self._tests(7):
+            if subject_id and t["subject_id"] != subject_id:
+                continue
+            day = date.fromisoformat(t["date"])
+            for c in self.st.q("SELECT c.*, tp.name AS topic FROM cards c LEFT JOIN topics tp ON tp.id=c.topic_id WHERE c.state='approved' "
+                               "AND c.subject_id=? AND c.due>? AND c.last_review IS NOT NULL", (t["subject_id"], on.isoformat())):
+                if c["id"] in seen:
+                    continue
+                r = self.st.recall(c, day)
+                if r is not None and r < self.st.retention(c):
+                    rows.append(c)
+                    seen.add(c["id"])
+                    pulled.add(c["id"])
+        level = {r["id"]: r["level"] for r in self.st.q("SELECT id, level FROM topics")}
+        rows.sort(key=lambda c: (level.get(c["topic_id"]) == "lower", c["id"] not in pulled, self.st.recall(c, on) or 0.0))
         return rows[:limit]
+
+    def _new_cards(self, n: int, on: date | None = None) -> list[dict]:
+        """Never-reviewed approved cards, oldest first, inside today's budget (and at most LOWER_NEW_LIMIT lower secondary)."""
+        on = on or today()
+        left = min(n, self.budget(on)["new_left"])
+        lower_left = max(0, LOWER_NEW_LIMIT - self.st.new_today(on, "lower"))
+        out = []
+        if left <= 0:
+            return out
+        for c in self.st.q("SELECT c.*, t.name AS topic, t.level AS level FROM cards c LEFT JOIN topics t ON t.id=c.topic_id "
+                           "WHERE c.state='approved' AND c.last_review IS NULL AND NOT EXISTS(SELECT 1 FROM reviews r WHERE r.card_id=c.id) "
+                           "ORDER BY c.created, c.rowid"):
+            if c["level"] == "lower":
+                if lower_left <= 0:
+                    continue
+                lower_left -= 1
+            out.append(c)
+            if len(out) >= left:
+                break
+        return out
 
     def _has_material(self, t) -> bool:
         return bool(t["questions"] or t["notes"] or self._is_math(t["subject_id"]))      # maths questions come from the syllabus topic itself
@@ -330,6 +373,7 @@ class Engine:
                 return {**out, "minutes": 6, "headline": "You vanished. I napped. No lecture. Six easy minutes to warm up.",
                         "steps": [{"label": "A few cards you nearly know", "sub": "the rest can wait", "min": 6}]}
         cards = self._due_cards(limit=dev["cards"])
+        cards += self._new_cards(dev["cards"] - len(cards))
         out["cards"] = [c["id"] for c in cards]
         if cards:
             names = sorted({self._subj(c["subject_id"])["name"] for c in cards})
@@ -565,7 +609,6 @@ class Engine:
             p = self.plan(device, kind, topic_id)
         if p["kind"] in ("empty", "idle"):
             raise StudyError(p["headline"], 409)
-        self._spread_backlog(DEVICES[device]["cards"])
         steps = []
         if p.get("homework"):
             steps.append({"type": "homework", "homework": p["homework"]["id"]})
@@ -606,19 +649,6 @@ class Engine:
         for q in self._questions_for(topic, n, device):
             steps.append({"type": "question", "question": q["id"]})
         return steps
-
-    def _spread_backlog(self, cap):
-        """After time away the pile is spread over the coming days instead of shown. He never sees a backlog."""
-        day = today().isoformat()
-        if self.kv("spread:" + day):
-            return
-        due = self.st.due(None, 5000)
-        if len(due) <= cap * 3:
-            return
-        self.kv("spread:" + day, "1")
-        due.sort(key=lambda c: (c["ease"], c["due"]))                    # hardest first: the easy ones are what can wait
-        for i, c in enumerate(due[cap * 2:]):
-            self.st.run("UPDATE cards SET due=? WHERE id=?", ((today() + timedelta(days=1 + i // cap)).isoformat(), c["id"]))
 
     def _step_topic(self, s):
         if s["type"] == "card":

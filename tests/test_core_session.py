@@ -195,12 +195,6 @@ class TestNow(Base):
         self.assertEqual((n["kind"], n["minutes"]), ("comeback", 6))
         self.assertNotIn("due", json.dumps(n["steps"]).lower())
 
-    def test_backlog_is_spread_not_shown(self):
-        for i in range(60):
-            self.store.add_card(self.chem, f"q{i}", "a", "approved", "Moles")
-        self.eng.start("phone")
-        self.assertLessEqual(len(self.store.due(None, 500)), 30)
-
     def test_homework_due_tomorrow_replaces_the_session(self):
         self.load("Chemistry")
         self.eng.add_homework("Amath", "Ex 7B", (today() + timedelta(days=1)).isoformat(), "Chain rule")
