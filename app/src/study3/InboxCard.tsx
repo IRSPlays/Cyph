@@ -1,0 +1,141 @@
+import "./study3.css";
+import { useRef, useState } from "react";
+import { api } from "../lib/api";
+import { inboxCurrent, studyLibrary } from "../lib/resources";
+import { useResource } from "../lib/store";
+import { toast } from "../lib/toast";
+import type { InboxFile, LibSubject } from "../lib/types";
+import { CyphSays } from "./CyphSays";
+import { Triage } from "./Triage";
+
+const MAX = 25 * 1024 * 1024;
+const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const BY_EXT: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", txt: "text/plain", pptx: PPTX };
+const OK = new Set(Object.values(BY_EXT));
+export const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.txt,.pptx," + [...OK].join(",");
+const errText = (e: unknown) => String((e as { detail?: string })?.detail ?? (e as Error)?.message ?? e);
+
+/** The file's type, from the extension when the browser gives none (PPTX on Android often has none). "" if unknown. */
+export function mimeOf(f: File): string {
+  if (f.type && OK.has(f.type)) return f.type;
+  return BY_EXT[f.name.split(".").pop()?.toLowerCase() ?? ""] ?? "";
+}
+
+async function b64(f: File): Promise<string> {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Every dropped file goes up as waiting, in order, one request at a time, with no subject: he picks that per file. */
+export async function uploadAll(files: File[]): Promise<void> {
+  for (const f of files) {
+    const mime = mimeOf(f);
+    if (!mime) { toast(`${f.name}: Cyph reads PDF, slides, photos and text files only.`); continue; }
+    if (f.size > MAX) { toast(`${f.name} is over 25 MB. Split it or export a smaller copy.`); continue; }
+    try { await api.inboxUpload(f.name, mime, await b64(f)); }
+    catch (e) { toast(`${f.name} did not upload: ${errText(e)}`); }
+  }
+}
+
+/** The inbox, one file at a time: drop files, then for each pick the subject (and maybe the topic), let Cyph read it,
+ *  sort the cards he drafted, and move on. */
+export function InboxCard({ showCyph = true }: { showCyph?: boolean }) {
+  const res = useResource(inboxCurrent());
+  const lib = useResource(studyLibrary());
+  const [sorting, setSorting] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const q = res.data;
+  const cur = q?.current ?? null;
+  const run = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); await res.refresh(); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
+
+  if (res.error && !q) return <div className="s3-fail">Could not reach the inbox. <button className="s3-btn" onClick={() => void res.refresh()}>Retry</button></div>;
+  if (!res.ready) return <div className="s3-dim">Loading the inbox…</div>;
+  if (sorting) return <Triage subject={sorting} onDone={() => setSorting(null)} />;
+
+  const more = q && q.queued > 0 ? <p className="s3-dim s3-more">{q.queued} more waiting</p> : null;
+  let body;
+  if (!cur) body = <Drop busy={busy} onFiles={(fs) => run(() => uploadAll(fs))} doneToday={q?.done_today ?? 0} />;
+  else if (cur.status === "waiting") body = <Waiting key={cur.id} f={cur} subjects={lib.data ?? []} busy={busy} onFile={(s, t) => run(() => api.sourceFile(cur.id, s, t))} onUndo={() => run(() => api.sourceDelete(cur.id))} />;
+  else if (cur.status === "processing") body = (
+    <div className="s3-card s3-inbox">
+      <p className="s3-dim">{cur.title} · {cur.subject}</p>
+      {showCyph ? <CyphSays layout="panel" mood="think" text="Cyph is reading… I'm checking it against the syllabus and drafting cards." replies={[]} /> : <p className="s3-h3">Cyph is reading…</p>}
+    </div>
+  );
+  else if (cur.status === "failed") body = (
+    <div className="s3-card s3-inbox">
+      <p className="s3-dim">{cur.title}</p>
+      <p className="s3-fail">{cur.error || "Cyph could not read this file."}</p>
+      <div className="s3-row"><button className="s3-btn s3-main" disabled={busy} onClick={() => run(() => api.studyRetry(cur.id))}>Retry</button><button className="s3-btn" disabled={busy} onClick={() => run(() => api.sourceDelete(cur.id))}>Remove it</button></div>
+    </div>
+  );
+  else body = <Receipt f={cur} busy={busy} onSort={() => setSorting(cur.subject_id ?? "")} onDone={() => run(() => api.sourceDone(cur.id))} />;
+  return <div className="s3-inboxwrap">{body}{more}</div>;
+}
+
+function Drop({ busy, onFiles, doneToday }: { busy: boolean; onFiles: (f: File[]) => void; doneToday: number }) {
+  const pick = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  return (
+    <div
+      className={"s3-drop" + (over ? " s3-over" : "")}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}
+    >
+      <p className="s3-h3">Add slides, PDF or a Flow export</p>
+      <p className="s3-dim">Drop them here, as many as you like. You pick the subject for each one.{doneToday ? ` ${doneToday} done today.` : ""}</p>
+      <button className="s3-btn s3-main" disabled={busy} onClick={() => pick.current?.click()}>{busy ? "Uploading…" : "Choose files"}</button>
+      <input ref={pick} type="file" multiple accept={ACCEPT} hidden aria-label="Choose files to add" onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
+    </div>
+  );
+}
+
+function Waiting({ f, subjects, busy, onFile, onUndo }: { f: InboxFile; subjects: LibSubject[]; busy: boolean; onFile: (subject: string, topic?: string) => void; onUndo: () => void }) {
+  const [sid, setSid] = useState<string>("");
+  const [tid, setTid] = useState<string>("");
+  const s = subjects.find((x) => x.id === sid);
+  const topics = s ? [...(s.upper ?? s.topics), ...(s.lower ?? [])] : [];
+  return (
+    <div className="s3-card s3-inbox">
+      <p className="s3-dim">Next file</p>
+      <p className="s3-h3 s3-fname">{f.title}</p>
+      <div className="s3-row s3-between"><p>Which subject?</p><button className="s3-btn" disabled={busy} onClick={onUndo}>Undo</button></div>
+      <div className="s3-chips" role="radiogroup" aria-label="Subject">
+        {subjects.map((x) => (
+          <button key={x.id} role="radio" aria-checked={sid === x.id} className={"s3-chip" + (sid === x.id ? " s3-on" : "")} style={{ ["--c" as string]: x.color }} onClick={() => { setSid(x.id); setTid(""); }}>{x.name}</button>
+        ))}
+      </div>
+      {s && (
+        <label className="s3-pick">Topic (optional)
+          <select value={tid} onChange={(e) => setTid(e.target.value)}>
+            <option value="">Let Cyph sort it</option>
+            {topics.map((t) => <option key={t.id} value={t.id}>{t.name}{(s.lower ?? []).some((l) => l.id === t.id) ? " (lower sec)" : ""}</option>)}
+          </select>
+        </label>
+      )}
+      <div className="s3-row"><button className="s3-go" disabled={!sid || busy} onClick={() => onFile(sid, tid || undefined)}>Read it</button>{!sid && <span className="s3-dim">Pick a subject first</span>}</div>
+    </div>
+  );
+}
+
+function Receipt({ f, busy, onSort, onDone }: { f: InboxFile; busy: boolean; onSort: () => void; onDone: () => void }) {
+  const r = f.receipt ?? { summary: "", drafts: 0, questions: 0, topic: "", missing: [] };
+  const line = [r.topic || f.subject, `${r.drafts} draft card${r.drafts === 1 ? "" : "s"}`, `${r.questions} question${r.questions === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  return (
+    <div className="s3-card s3-inbox">
+      <p className="s3-dim">{f.title} · read</p>
+      <p className="s3-h3">{line}</p>
+      {r.summary && <p className="s3-why">{r.summary}</p>}
+      {r.missing.length > 0 && (
+        <div className="s3-missing"><p className="s3-dim">Not in your notes yet</p><ul>{r.missing.map((m) => <li key={m}>{m}</li>)}</ul></div>
+      )}
+      <div className="s3-row">
+        {r.drafts > 0 && <button className="s3-go" disabled={busy} onClick={onSort}>Sort the {r.drafts} card{r.drafts === 1 ? "" : "s"}</button>}
+        <button className={"s3-btn" + (r.drafts ? "" : " s3-main")} disabled={busy} onClick={onDone}>Done, next file</button>
+      </div>
+    </div>
+  );
+}

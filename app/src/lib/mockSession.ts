@@ -192,7 +192,7 @@ export function createMockSession(c: Ctx) {
       const to = subByName(String(b.subject ?? ""));
       if (!to) return fail(404, "no such subject");
       if (s.status !== "waiting" && s.status !== "failed") return fail(409, "that file is already filed");
-      const tname = String(b.topic ?? "").trim() || "Moments";
+      const tname = c.topics.find((x) => x.id === b.topic)?.name ?? (String(b.topic ?? "").trim() || "Moments");
       Object.assign(s, { subject_id: to.id, topic_id: c.topicOf(to.id, tname), status: "processing", error: "" });
       c.changed("study");
       setTimeout(() => {

@@ -1,6 +1,6 @@
 /* v3 study pieces, shared by PC, phone and iPad. Tokens copied from docs/mockups/study3/pc.html, prefixed so they never
    fight the shells' own variables. */
-:where(.s3-root, .s3-cyph, .s3-mission, .s3-tri, .s3-weak, .s3-grades, .s3-fail, .s3-snack) {
+:where(.s3-root, .s3-cyph, .s3-mission, .s3-tri, .s3-weak, .s3-grades, .s3-fail, .s3-snack, .s3-inboxwrap, .s3-drop, .s3-inbox) {
   --s3-ol: #10150e; --s3-ol2: #0b0f08; --s3-pn: #141a10; --s3-pn2: #192014; --s3-ln: #2c3820; --s3-ln2: #3a4a2b;
   --s3-ne: #5dff7a; --s3-am: #d9984a; --s3-cr: #f3ecb2; --s3-co: #f08a73; --s3-dim: #7d8c6f; --s3-tx: #e6efd8;
   --s3-paper: #f6f1e1; --s3-ink: #1f2a44;
@@ -150,3 +150,21 @@
 @media (prefers-reduced-motion: reduce) {
   .s3-tcard, .s3-fling-keep, .s3-fling-bin, .s3-ring-fg, .s3-btn, .s3-go, .s3-replies button, .s3-grade { transition: none !important; }
 }
+
+/* ---------- inbox, unfiled, matches */
+.s3-inboxwrap { display: flex; flex-direction: column; gap: 10px; }
+.s3-inbox { display: flex; flex-direction: column; gap: 12px; }
+.s3-fname { overflow-wrap: anywhere; }
+.s3-between { justify-content: space-between; }
+.s3-more { text-align: center; }
+.s3-drop { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 28px; border-radius: var(--s3-r); border: 1.5px dashed var(--s3-ln2); transition: border-color .2s, background .2s; }
+.s3-drop.s3-over { border-color: var(--s3-ne); background: rgba(93, 255, 122, .05); }
+.s3-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.s3-chip { padding: 8px 14px; border-radius: 99px; border: 1px solid var(--s3-ln2) !important; font-size: 13px; color: #c9d4b6; }
+.s3-chip.s3-on { border-color: var(--c, var(--s3-ne)) !important; color: var(--s3-cr); background: color-mix(in srgb, var(--c, #5dff7a) 18%, transparent); }
+.s3-pick { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--s3-dim); }
+.s3-pick select { font: 13px "DM Mono", monospace; color: var(--s3-tx); background: var(--s3-ol2); border: 1px solid var(--s3-ln2); border-radius: 10px; padding: 8px 10px; min-width: 200px; max-width: 100%; }
+.s3-pick select:focus-visible { outline: 2px solid var(--s3-ne); }
+.s3-missing ul { margin: 6px 0 0 18px; color: var(--s3-co); font-size: 13px; }
+.s3-urow { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
+.s3-go:disabled, .s3-btn:disabled { opacity: .45; cursor: default; }
