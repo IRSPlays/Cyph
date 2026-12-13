@@ -2,14 +2,15 @@ import "../../study3/study3.css";
 import "./study-pc.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
-import { devicesRes, inboxCurrent, studyDrafts, studyNow } from "../../lib/resources";
+import { checkLine, firstPage, fixWord, localDay, newGaps, replyAction } from "../../lib/notesCheck";
+import { devicesRes, inboxCurrent, studyChecks, studyDrafts, studyNow } from "../../lib/resources";
 import { goSmooth } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { DebriefOut } from "../../lib/types";
 import { CyphSays, type Reply } from "../../study3/CyphSays";
 import { WeakSpots } from "../../study3/WeakSpots";
-import { MyNotes } from "./MyNotes";
+import { MyNotes, checkNow, confirmLine, useCheck } from "./MyNotes";
 import { Questions, type Live } from "./Questions";
 import { Today } from "./Today";
 
@@ -40,16 +41,25 @@ export function StudyPC() {
   const drafts = useResource(studyDrafts());
   const inbox = useResource(inboxCurrent());
   const devs = useResource(devicesRes());
+  const checks = useResource(studyChecks());
+  const [pageSel, setPage] = useState<string | null>(null);
+  const today = localDay();
+  const notesPages = checks.data?.pages ?? [];
+  const page = pageSel && notesPages.some((p) => p.page_id === pageSel) ? pageSel : firstPage(notesPages, today);
+  const check = useCheck(page);
 
   const ipad = (devs.data ?? []).some((d) => d.kind === "ipad" && !d.revoked && d.last_seen != null && Date.now() / 1000 - d.last_seen < 120);
-  const badge = (drafts.data?.length ?? 0) + (inbox.data ? inbox.data.queued + (inbox.data.current?.status === "waiting" ? 1 : 0) : 0);
+  const waiting = (drafts.data?.length ?? 0) + (inbox.data ? inbox.data.queued + (inbox.data.current?.status === "waiting" ? 1 : 0) : 0);
+  // today's pages with gaps come first on the badge (pc.html "3 new"); otherwise what is waiting in drafts and the inbox
+  const fresh = newGaps(notesPages, today);
+  const badge = fresh ? `${fresh} new` : waiting ? String(waiting) : "";
   // /study/now is the heartbeat: when it fails, every place says so, even while older data stays on screen
   const down = !!now.error;
 
   // a session already open (maybe started on the phone) carries on here
   useEffect(() => { if (now.data?.state === "open" && now.data.session && !sid) setSid(now.data.session); }, [now.data, sid]);
   // what Cyph said last belongs to the place it was said on
-  useEffect(() => setSaid(null), [place, live?.step?.q?.id, live?.step?.card?.id, !!live?.result]);
+  useEffect(() => setSaid(null), [place, page, live?.step?.q?.id, live?.step?.card?.id, !!live?.result]);
   const onLive = useCallback((l: Live | null) => setLive(l), []);
 
   const go = (p: Place) => { setPlace(p); if (p !== "notes") setSorting(false); };
@@ -124,6 +134,24 @@ export function StudyPC() {
         { label: "Why this mark?", onPick: () => void ask(st?.result ? `I got ${st.result.score ?? 0} out of ${st.result.max ?? q?.marks ?? "?"}. Why did I lose marks, and what would get full marks?` : "What does a full-mark answer to this need?", ctx) },
       ] };
     }
+    if (place === "notes" && !sorting && check.data) {
+      const c = check.data;
+      const said = checkLine(c, "pc");
+      if (said.lines.length) {
+        const u = c.lines.find((l) => l.mark === "unsure" && l.guess);
+        const act = (label: string) => {
+          switch (replyAction(label)) {
+            case "confirm": return () => { if (u && page) void confirmLine(page, u.n, fixWord(u.text, u.guess).text); };
+            case "test": return () => (c.topic_id ? void start(undefined, "topic", c.topic_id) : toast("This page has no topic yet."));
+            case "explain": return () => void ask(`Explain these to me: ${c.missing.map((m) => m.point).join("; ")}`, { subject: c.subject });
+            case "queue": return () => { if (page) void checkNow(page); };
+            case "pick": return () => document.querySelector<HTMLElement>(".s3-checkpick select")?.focus();
+            default: return () => {};
+          }
+        };
+        return { text: said.lines.join("\n\n"), mood: said.mood, replies: said.replies.map((label) => ({ label, onPick: act(label) })) };
+      }
+    }
     if (place === "notes") {
       const c = inbox.data?.current;
       const text = c?.status === "waiting" ? `Next up is ${c.title}. Tell me which subject it's for and I'll read it.`
@@ -140,7 +168,7 @@ export function StudyPC() {
       ...(weakest ? [{ label: "Practise the weakest", onPick: () => void start(undefined, "topic", weakest.id) }] : []),
       { label: "Why is this weak?", onPick: () => void ask(weakest ? `Why is ${weakest.name} my weakest topic? Use my recent answers.` : "Which topic am I weakest in, and why?", { subject: weakest?.subject }) },
     ] };
-  }, [down, talk, said, place, now, live, sid, inbox.data, drafts.data, minutes]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [down, talk, said, place, now, live, sid, inbox.data, drafts.data, minutes, sorting, check.data, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="pc-study s3-root">
@@ -152,7 +180,7 @@ export function StudyPC() {
             <i className="pc-pill" />
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[k]} /></svg>
             <span>{label}</span>
-            {k === "notes" && badge > 0 && <b aria-label={`${badge} waiting`}>{badge}</b>}
+            {k === "notes" && badge && <b aria-label={fresh ? `${fresh} pages with gaps` : `${badge} waiting`}>{badge}</b>}
           </button>
         ))}
         <div className="pc-foot">
@@ -167,7 +195,7 @@ export function StudyPC() {
           {place === "today" && (down && !now.data ? null
             : !now.data ? <p className="s3-dim">Getting tonight ready…</p>
             : <Today now={now.data} ipad={ipad} onStart={(m) => void start(m)} onResize={(m) => setMinutes(m)} />)}
-          {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} />}
+          {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} page={page} onPage={setPage} />}
           {place === "questions" && <Questions sid={sid} onLive={onLive} onPractise={(t) => void start(undefined, "topic", t)} onEnd={() => { setSid(null); setMinutes(undefined); invalidate("study"); go("today"); }} />}
           {place === "weak" && <><div className="pc-hd"><p>From your notes, your answers and your tests</p><h2>Where you're <i>weak</i></h2></div>
             <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} /></>}

@@ -1,6 +1,6 @@
 /** Notes check helpers, free of the DOM so they can be tested: where Cyph's marks sit on a page, and what he says about it. */
 import { PAGE_H } from "./ink";
-import type { CheckMissing, PageCheck } from "./types";
+import type { CheckMissing, NotesPage, PageCheck } from "./types";
 
 export const QUIET = "Quiet in class. I'll check after school.";
 
@@ -58,4 +58,80 @@ export function checkLine(c: PageCheck, device: "ipad" | "pc" | "phone"): { line
   if (c.missing.every((m) => m.slide != null)) t += k === 2 ? " Both are on your teacher's slides." : k > 2 ? " They're on your teacher's slides." : " It's on your teacher's slides.";
   if (u) t += ` Also, line ${u.n}: did you write "${u.guess}"?`;
   return { lines: [t], mood: "curious", replies: [...(u ? [`Yes, ${u.guess}`] : []), `Questions on the ${k} gap${s}`, "Explain the gaps to me"] };
+}
+
+export type ReplyAction = "confirm" | "test" | "explain" | "queue" | "pick";
+/** What one of Cyph's notes-check reply labels does, so every device maps them the same way. */
+export function replyAction(label: string): ReplyAction | null {
+  if (/^Yes, \S/.test(label)) return "confirm";
+  if (/^Questions on the \d+ gaps?$/.test(label) || label === "Test me") return "test";
+  if (label === "Explain the gaps" || label === "Explain the gaps to me") return "explain";
+  if (label === "Try again") return "queue";
+  if (label === "Pick the topic" || label === "Pick the subject") return "pick";
+  return null;
+}
+
+function edits(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** The line as he meant it: the run of words closest to Cyph's guess is swapped for the guess. start/end are where that run
+ *  sat in the original text (-1 when nothing is close enough, and then the text is kept). */
+export function fixWord(text: string, guess: string): { text: string; start: number; end: number } {
+  const g = guess.trim();
+  const words = [...text.matchAll(/\S+/g)].map((m) => ({ s: m.index ?? 0, e: (m.index ?? 0) + m[0].length }));
+  const k = g ? g.split(/\s+/).length : 0;
+  let best: { s: number; e: number; d: number } | null = null;
+  for (let i = 0; k && i + k <= words.length; i++) {
+    const s = words[i].s, e = words[i + k - 1].e;
+    const d = edits(text.slice(s, e).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ""), g.toLowerCase());
+    if (!best || d < best.d) best = { s, e, d };
+  }
+  if (!best || best.d > Math.max(2, Math.floor(g.length / 2))) return { text, start: -1, end: -1 };
+  return { text: text.slice(0, best.s) + g + text.slice(best.e), start: best.s, end: best.e };
+}
+
+// ---- the PC's page list. `today` is the local date, YYYY-MM-DD; a page's day is the first 10 characters of `updated`
+// (the server writes local time).
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayOf = (p: NotesPage) => p.updated.slice(0, 10);
+const weekday = (day: string, style: "short" | "long") => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", { weekday: style });
+};
+const gapsOf = (p: NotesPage) => (p.check?.state === "done" ? p.check.gaps : 0);
+
+/** Today's pages, then the rest of the week, each newest first. */
+export function shelf(pages: NotesPage[], today: string): { today: NotesPage[]; week: NotesPage[] } {
+  const sorted = [...pages].sort((a, b) => b.updated.localeCompare(a.updated) || a.idx - b.idx);
+  return { today: sorted.filter((p) => dayOf(p) === today), week: sorted.filter((p) => dayOf(p) !== today) };
+}
+
+/** The page My notes opens on: today's first page with gaps, else the newest. */
+export function firstPage(pages: NotesPage[], today: string): string | null {
+  const s = shelf(pages, today);
+  return (s.today.find((p) => gapsOf(p) > 0) ?? s.today[0] ?? s.week[0])?.page_id ?? null;
+}
+
+/** The rail badge: how many of today's pages have gaps. */
+export const newGaps = (pages: NotesPage[], today: string) => pages.filter((p) => dayOf(p) === today && gapsOf(p) > 0).length;
+
+/** One row of the list: the topic (or the notebook until it is checked), where it is from, and its gaps. */
+export function rowLabel(p: NotesPage, today: string): { name: string; sub: string; gaps: string } {
+  const short = p.short || p.subject || "No subject";
+  const k = gapsOf(p);
+  return { name: p.check?.topic || p.notebook, sub: dayOf(p) === today ? `${short}, page ${p.idx}` : `${short}, ${weekday(dayOf(p), "short")}`, gaps: k ? `${k} gap${k === 1 ? "" : "s"}` : "" };
+}
+
+/** The line over the headline: `{Subject}, today in school` or `{Subject}, {weekday}`. */
+export function eyebrow(p: NotesPage | null, today: string): string {
+  if (!p) return "From your iPad notebooks";
+  const s = p.subject || p.notebook;
+  return dayOf(p) === today ? `${s}, today in school` : `${s}, ${weekday(dayOf(p), "long")}`;
 }

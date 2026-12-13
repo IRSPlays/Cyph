@@ -12,7 +12,7 @@ import { errText, Icon, Sheet, useIPadPrefs, useTwice } from "../kit";
 
 /** The shared palette, as ink on cream paper. */
 const PAPER: Record<string, string> = { "#e8e4d8": "#1d2a6b", "#5dff7a": "#1f8a3a", "#d9984a": "#b8641a", "#f08a73": "#c0392b", "#5b9fb8": "#2a6f93", "#b79df0": "#6a4bb5" };
-const ink = (c: string) => PAPER[c] ?? c;
+export const ink = (c: string) => PAPER[c] ?? c;
 const coalesced = (e: React.PointerEvent): PointerEvent[] => { const g = e.nativeEvent.getCoalescedEvents?.() ?? []; return g.length ? g : [e.nativeEvent]; };
 
 export function paint(ctx: CanvasRenderingContext2D, W: number, H: number, strokes: InkStroke[], sel: Set<number>, live?: InkStroke | null, lasso?: number[][], bg?: string) {

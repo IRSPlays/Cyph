@@ -18,7 +18,7 @@
 .pc-nav.on { color: var(--s3-ne) !important; }
 .pc-nav.on .pc-pill { opacity: 1; transform: none; }
 .pc-nav:active { transform: scale(.97); }
-.pc-nav b { margin-left: auto; font-weight: 400; font-size: 11px; background: var(--s3-am); color: #2a1a05; border-radius: 99px; padding: 0 8px; position: relative; }
+.pc-nav b { margin-left: auto; font-weight: 400; font-size: 11px; background: var(--s3-am); color: #2a1a05; border-radius: 99px; padding: 0 8px; position: relative; white-space: nowrap; }
 .pc-foot { margin-top: auto; padding: 14px 12px 0; border-top: 1px solid var(--s3-ln); display: flex; flex-direction: column; gap: 10px; font-size: 12px; color: var(--s3-dim); }
 .pc-foot div { display: flex; justify-content: space-between; gap: 8px; }
 .pc-foot em, .pc-strip em { font-style: normal; color: var(--s3-tx); }

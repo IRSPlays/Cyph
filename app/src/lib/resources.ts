@@ -40,3 +40,4 @@ export const studyLibrary = () => resource("study:library", ["study"], async () 
 export const studyTopic = (id: string) => resource(`study:topic:${id}`, ["study"], () => api.studyTopic(id));
 export const studyChecks = (days = 7) => resource(`study:checks:${days}`, ["study"], () => api.studyChecks(days));
 export const studyCheck = (pid: string) => resource(`study:check:${pid}`, ["study"], () => api.studyCheck(pid));
+export const studyPageRes = (pid: string) => resource(`study:page:${pid}`, ["study"], () => api.studyPage(pid));

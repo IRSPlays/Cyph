@@ -2,6 +2,7 @@
 
  *  answers, so Study can be built and clicked through in a plain browser. */
 import { createMockSession } from "./mockSession";
+import { writeLine } from "./mockInk";
 import { mockCyph } from "./mockLesson";
 import type { BoardItem, CheckLine, InkStroke, NotesPage, PageCheck, StudyCard } from "./types";
 
@@ -24,10 +25,13 @@ export function schedule(c: { interval: number; ease: number; reps: number; laps
 }
 
 /** The mockup's ionic bonding page (devices.html screen 3), as the server's check view: 8 points, six lines read (line 4
- *  unsure), points 6 and 8 missing with their slides. Boxes are page units: the title, then a line every 84 from y 140. */
+ *  unsure), points 6 and 8 missing with their slides. Each line is written in mock ink (lib/mockInk) on every ruled line
+ *  (RULE = 68 page units) from y 136, and its box is that ink's bounds, as the model would report it. */
+const mockInk: InkStroke[] = [];
 const mockLine = (n: number, text: string, p: Partial<CheckLine> = {}): CheckLine => {
-  const y = 140 + (n - 1) * 84;
-  return { n, text, box: [130, y, n === 1 ? 560 : 840, y + 56], conf: 0.92, mark: "ok", guess: "", fix: "", point: null, ...p };
+  const w = writeLine(text, 96, 136 + (n - 1) * 68, n === 1 ? 25 : 22);
+  mockInk.push(...w.strokes);
+  return { n, text, box: w.box, conf: 0.92, mark: "ok", guess: "", fix: "", point: null, ...p };
 };
 /** The topic's eight points, in order, as the server's cached list has them (slide is where the teacher covers it). */
 const MOCK_POINTS: { i: number; point: string; slide: number | null }[] = [
@@ -59,12 +63,17 @@ export const mockupPage: PageCheck = recount({
   ],
   missing: [], solid: [], covered: 0, total: 8, cards: 2, subject: "Chemistry", short: "Chem",
 });
+/** The ink of mockupPage, stroke for stroke. */
+export const mockupInk: InkStroke[] = mockInk;
 
 /** Quiet-in-class preview switch: open the app with `?quiet` in the address (or run `localStorage.mockQuiet = "1"` and
  *  reload) and the mock reports quiet: true, so the "Quiet in class" chip shows. Remove either to turn it off. */
 const mockQuiet = (): boolean => {
   try { return /[?&]quiet\b/.test(globalThis.location?.search ?? "") || globalThis.localStorage?.getItem("mockQuiet") === "1"; } catch { return false; }
 };
+
+/** The server writes page times in local time, without a zone. */
+const localIso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 
 export function createMockStudy(changed: (what: string) => void, today: () => string) {
   const subjects = SUBJECTS.map(([name, color], i) => ({ id: `s${i}`, name, color }));
@@ -99,7 +108,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   const tests: Rec[] = [];
   const reviews: { card: string; grade: number; at: string }[] = [];
   const notebooks: Rec[] = [];
-  const pages: Record<string, { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string }> = {};
+  const pages: Record<string, { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string; updated?: string }> = {};
   const checks: Record<string, PageCheck> = {};
   let seeded = false;
   const boards: { id: string; subject_id: string | null; title: string; updated: string; items: BoardItem[] }[] = [];
@@ -404,9 +413,16 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       const nb = { id: id("b"), subject_id: chem, title: "Chem notes", updated: new Date().toISOString() };
       notebooks.push(nb);
       const pg = newPage(nb.id);
-      const ink: InkStroke[] = [{ c: "#1d2a4f", w: 3, pts: [[130, 160], [300, 150], [520, 160]] }];
-      pages[pg.id].strokes = ink;
+      pages[pg.id].strokes = mockupInk.map((st) => ({ ...st, pts: st.pts.map((q) => [...q]) }));
       runCheck(pg.id);
+      // a second page today, not checked yet, and a Physics page from earlier in the week
+      const pg2 = newPage(nb.id);
+      pages[pg2.id].strokes = ["ions are charged particles", "sodium chloride"].flatMap((t, i) => writeLine(t, 96, 136 + i * 68).strokes);
+      const ph = { id: id("b"), subject_id: "s2", title: "Kinematics", updated: new Date(Date.now() - 3 * 864e5).toISOString() };
+      notebooks.push(ph);
+      const pg3 = newPage(ph.id);
+      pages[pg3.id].strokes = ["speed is distance over time", "velocity has a direction"].flatMap((t, i) => writeLine(t, 96, 136 + i * 68).strokes);
+      pages[pg3.id].updated = localIso(new Date(ph.updated));
     }
     if (route === "/study/notebooks" && method === "GET") return { notebooks: notebooks.map(nbView) };
     if (route === "/study/notebooks" && method === "POST") { const nb = { id: id("b"), subject_id: sub(b.subject as string)?.id ?? null, title: String(b.title || "Notebook"), updated: new Date().toISOString() }; notebooks.unshift(nb); newPage(nb.id); changed("study"); return nbView(nb); }
@@ -424,7 +440,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       const rows: NotesPage[] = Object.values(pages).map((p) => {
         const nb = notebooks.find((x) => x.id === p.notebook_id)!;
         const s = sub(nb.subject_id as string | null);
-        return { page_id: p.id, notebook_id: p.notebook_id, notebook: String(nb.title), subject_id: s?.id ?? null, subject: s?.name ?? "", short: s?.name === "Chemistry" ? "Chem" : s?.name ?? "", idx: p.idx, kind: p.kind, updated: String(nb.updated), check: checks[p.id] ? summary(checks[p.id]) : null };
+        return { page_id: p.id, notebook_id: p.notebook_id, notebook: String(nb.title), subject_id: s?.id ?? null, subject: s?.name ?? "", short: s?.name === "Chemistry" ? "Chem" : s?.name ?? "", idx: p.idx, kind: p.kind, updated: p.updated ?? localIso(new Date(String(nb.updated))), check: checks[p.id] ? summary(checks[p.id]) : null };
       });
       return { quiet: mockQuiet(), pages: rows };
     }
