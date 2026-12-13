@@ -438,7 +438,7 @@ export interface SessionView {
 }
 export interface DebriefOut extends DebriefResult { id: string; turns: { who: "you" | "cyph"; text: string }[]; ask: string; receipt?: { drafts: number; flagged: string[]; marks_changed: number } }
 export interface InboxItem { id: string; title: string; kind: string; status: string; error: string; created: string; subject: string; subject_id: string; topic: string; note_id: string | null; cards: number; questions: number }
-export interface LibTopic { id: string; subject_id: string; name: string; subject: string; color: string; cards: number; questions: number; notes: number; score: number | null; label: Strength; why?: string | null }
+export interface LibTopic { id: string; subject_id: string; name: string; code?: string; subject: string; color: string; cards: number; questions: number; notes: number; score: number | null; label: Strength; why?: string | null }
 export interface LibSubject { id: string; name: string; color: string; score: number | null; label: Strength; due: number; topics: LibTopic[]; upper?: LibTopic[]; lower?: LibTopic[] }
 export interface TopicDetail extends Omit<LibTopic, "notes"> {
   slip: string; record: string; rules: string[]; errors?: Record<string, number>;

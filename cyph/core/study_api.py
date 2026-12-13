@@ -182,6 +182,7 @@ class GoalIn(BaseModel):
 
 class StepIn(BaseModel):
     grade: Optional[int] = None
+    rating: Optional[int] = None                         # v3 card grade, FSRS 1-4; without this field pydantic drops it and every card is Again
     option: Optional[int] = None
     value: Optional[str] = None
     answer: str = ""

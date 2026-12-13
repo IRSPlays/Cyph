@@ -115,6 +115,19 @@ class TestNudges(Mission):
         self.assertTrue(any(k.startswith(f"study:{(today() + timedelta(days=1)).isoformat()}") for k in keys))
 
 
+class TestFitFailure(Mission):
+    def test_a_failing_refit_is_logged_and_today_still_loads(self):
+        self.load("Chemistry")
+        self.cards(3)
+        def boom(on):
+            raise ValueError("bad review row")
+        self.store.maybe_fit = boom
+        with self.assertLogs("cyph.study", level="WARNING") as logs:
+            n = self.eng.now("desk")
+        self.assertEqual(n["state"], "ready")
+        self.assertIn("bad review row", logs.output[0])
+
+
 class TestNowRoute(Mission):
     def tearDown(self):
         if getattr(self, "devices", None):

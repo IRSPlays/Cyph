@@ -75,6 +75,12 @@ class TestRead(unittest.TestCase):
     def test_max_images(self):
         self.assertEqual(len(read_pptx(deck(pictures=5), max_images=3)["images"]), 3)
 
+    def test_pictures_past_the_cap_are_listed_as_missing(self):
+        r = read_pptx(deck(pictures=5), max_images=3)            # pictures land on slides 1-5
+        self.assertEqual(r["missing"], ["Slides 4-5: pictures past the first 3 I could not read"])
+        self.assertEqual(read_pptx(deck(pictures=4), max_images=3)["missing"], ["Slide 4: pictures past the first 3 I could not read"])
+        self.assertEqual(read_pptx(deck(pictures=3), max_images=3)["missing"], [])
+
     def test_charts_are_noted(self):
         self.assertEqual(read_pptx(deck(chart_on=3))["missing"], ["Slide 3: a chart I could not read"])
 

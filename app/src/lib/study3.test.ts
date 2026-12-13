@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { budgetLine, fmtInterval, mergeAlarms, missionCopy, phoneNowAndLater, swipe } from "./study3";
+import { budgetLine, fmtInterval, mergeAlarms, missionCopy, matchOptions, phoneNowAndLater, phoneStartKind, swipe } from "./study3";
 import type { MissionStep, Nudge, StudyNow } from "./types";
 import type { Alarm } from "./native";
 
@@ -42,6 +42,25 @@ describe("swipe", () => {
 
 describe("fmtInterval", () => {
   it("intervals", () => { expect([0, 1, 6, 21, 60, 400].map(fmtInterval)).toEqual(["<1d", "1d", "6d", "3w", "2mo", "1y"]); });
+});
+
+describe("matchOptions", () => {
+  const t = (id: string, code: string, level?: string) => ({ id, name: id.toUpperCase(), code, level });
+  it("offers syllabus topics from both levels, lower sec marked, never free-text, own or Unfiled ones", () => {
+    const sub = { upper: [t("mole", "chem.mole"), t("mine", "u.mine"), t("old", ""), t("unf", "unfiled")], lower: [t("atoms", "chem.l.atoms", "lower")] };
+    expect(matchOptions(sub, "old")).toEqual([{ id: "mole", name: "MOLE" }, { id: "atoms", name: "ATOMS (lower sec)" }]);
+    expect(matchOptions(undefined, "old")).toEqual([]);
+  });
+});
+
+describe("phoneStartKind", () => {
+  // START always runs the mission as a session, so the daily new-card cap, "Only 10 min" and "done" all hold;
+  // it never opens the raw due deck (every due card, new ones included, up to 100)
+  it("starts the mission, carries on an open one, and asks for more once it is done", () => {
+    expect(phoneStartKind("ready")).toBe("");
+    expect(phoneStartKind("open")).toBe("");
+    expect(phoneStartKind("done")).toBe("more");
+  });
 });
 
 describe("phoneNowAndLater", () => {

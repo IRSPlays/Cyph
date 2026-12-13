@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import math
 import re
 from datetime import date, datetime, timedelta
@@ -20,6 +21,8 @@ from .mastery import MARKED, topic_mastery
 from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
+# a topic drill from Weak spots: the 10 questions its button promises (fewer only if Cyph cannot write more)
+DRILL = 10
 DEVICES = {"phone": {"minutes": 8, "cards": 10, "questions": 1}, "desk": {"minutes": 15, "cards": 14, "questions": 2}}
 CARD_SECS = 22
 DEFAULT_MINUTES = {"desk": 30, "phone": 10}   # tonight's mission when he has not said how long he has
@@ -487,7 +490,7 @@ class Engine:
             cards = self.st.q("SELECT id FROM cards WHERE topic_id=? AND state='approved' ORDER BY due LIMIT 6", (topic_id,))
             out.update(cards=[c["id"] for c in cards], topic=t, kind="topic")
             steps = ([self._st(f"{len(cards)} cards", t["name"], self._cmin(len(cards)), "cards", len(cards))] if cards else []) + \
-                    ([self._st(t["name"], "questions, marked by Cyph", 6, "questions", 2)] if self._has_material(t) else [])
+                    ([self._st(t["name"], f"{DRILL} questions, marked by Cyph", DRILL * 3, "questions", DRILL)] if self._has_material(t) else [])
             return {**out, "minutes": sum(s["min"] for s in steps) or 1, "steps": steps, "headline": f"{t['name']}, and only {t['name']}. Let us go."}
         tests = [t for t in self._tests(1)]
         last = self._last_active()
@@ -599,7 +602,10 @@ class Engine:
 
     # ---- the front of Study -----------------------------------------------------------------------
     def now(self, device="desk", minutes=None) -> dict:
-        self.st.maybe_fit(today())                                   # a kv check; refits at most weekly, only past 1000 reviews
+        try:
+            self.st.maybe_fit(today())                               # a kv check; refits at most weekly, only past 1000 reviews
+        except Exception as e:                                       # a bad refit keeps the old weights; it never blanks Today
+            logging.getLogger("cyph.study").warning("FSRS refit failed, keeping the old weights: %s", e)
         day = today().isoformat()
         open_s = self.st.one("SELECT * FROM sessions WHERE state='open' AND day=? ORDER BY started DESC LIMIT 1", (day,))
         done = self.done_today()
@@ -791,7 +797,7 @@ class Engine:
         else:
             steps += [{"type": "card", "card": c} for c in p["cards"]]
             if p.get("topic"):
-                steps += self._topic_steps(p["topic"], 2 if p["kind"] == "topic" else DEVICES[device]["questions"], device)
+                steps += self._topic_steps(p["topic"], DRILL if p["kind"] == "topic" else DEVICES[device]["questions"], device)
             if p.get("paragraph"):
                 steps.append({"type": "paragraph", "question": p["paragraph"]})
             if p.get("retry"):

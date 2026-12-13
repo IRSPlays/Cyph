@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { studyLibrary, studyMatches } from "../lib/resources";
 import { useResource } from "../lib/store";
 import { toast } from "../lib/toast";
+import { matchOptions } from "../lib/study3";
 import type { TopicMatch } from "../lib/types";
 
 const OWN = "cyph.study.ownTopics";
@@ -23,7 +24,7 @@ export function TopicMatches() {
   return (
     <div className="s3-weak">
       {rows.map((m) => (
-        <Row key={m.id} m={m} options={(lib.data ?? []).find((s) => s.id === m.subject_id)?.upper ?? (lib.data ?? []).find((s) => s.id === m.subject_id)?.topics ?? []}
+        <Row key={m.id} m={m} options={matchOptions((lib.data ?? []).find((s) => s.id === m.subject_id), m.id)}
           onDone={() => void res.refresh()} onOwn={() => { keepOwn(m.id); setKept(own()); }} />
       ))}
     </div>
@@ -33,8 +34,7 @@ export function TopicMatches() {
 function Row({ m, options, onDone, onOwn }: { m: TopicMatch; options: { id: string; name: string }[]; onDone: () => void; onOwn: () => void }) {
   const [to, setTo] = useState(m.suggest?.id ?? "");
   const [busy, setBusy] = useState(false);
-  const list = options.filter((o) => o.id !== m.id);
-  if (m.suggest && !list.some((o) => o.id === m.suggest!.id)) list.unshift(m.suggest);
+  const list = options;
   const match = async () => {
     setBusy(true);
     try { await api.studyMapTopic(m.id, to); toast(`${m.name} is now part of ${list.find((o) => o.id === to)?.name ?? "that topic"}.`); onDone(); }

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { studyDrafts, studyDue, studyNow, studyToday } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
-import { missionCopy, phoneNowAndLater } from "../lib/study3";
+import { missionCopy, phoneNowAndLater, phoneStartKind } from "../lib/study3";
 import type { SessionView, StudyCard, StudyToday } from "../lib/types";
 import { CyphSays, type Reply } from "../study3/CyphSays";
 import { InboxCard } from "../study3/InboxCard";
@@ -69,11 +69,7 @@ export function Study() {
     } catch (e) { say(errText(e)); }
   };
   // START: cards that fit the phone open the card screen; anything else is a session in Questions
-  const go = () => {
-    const first = d ? phoneNowAndLater(d.steps).now[0] : undefined;
-    if (first?.kind === "cards" && d?.state !== "open") push({ k: "cards3" });
-    else void start(d?.state === "done" ? "more" : "");
-  };
+  const go = () => void start(phoneStartKind(d?.state ?? "ready"));
   const goTool = (to: "debrief" | "inbox" | "library", t?: string) => { if (to === "library") pendingTopic = t; push({ k: "tool", tool: to }); };
 
   const cyph = ((): { text: string; mood: string; replies: Reply[] } => {

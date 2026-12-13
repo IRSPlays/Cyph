@@ -36,6 +36,20 @@ export function fmtInterval(days: number): string {
 }
 
 /** On the phone, steps that need the desk are shown as "Then, tonight". */
+/** What the phone's START asks the server for: always the mission as a session (so the daily new-card cap, "Only 10 min" and
+ *  "done" all hold), or more once today's is done. It never opens the raw due deck. */
+type MatchTopic = { id: string; name: string; code?: string | null };
+/** Same rule as the server's is_syllabus: a code that is not empty, not Unfiled and not one of his own ("u."). */
+const isSyllabus = (code?: string | null) => !!code && code !== "unfiled" && !code.startsWith("u.");
+/** What an old topic can be matched onto: the subject's syllabus topics, upper then lower sec (marked), never itself. The server
+ *  refuses anything else with 422, so free-text, own and Unfiled topics are never offered. */
+export const matchOptions = (sub: { upper?: MatchTopic[]; lower?: MatchTopic[] } | undefined, selfId: string): { id: string; name: string }[] => [
+  ...(sub?.upper ?? []).filter((t) => isSyllabus(t.code) && t.id !== selfId).map((t) => ({ id: t.id, name: t.name })),
+  ...(sub?.lower ?? []).filter((t) => isSyllabus(t.code) && t.id !== selfId).map((t) => ({ id: t.id, name: `${t.name} (lower sec)` })),
+];
+
+export const phoneStartKind = (state: StudyNow["state"]): "" | "more" => (state === "done" ? "more" : "");
+
 export function phoneNowAndLater(steps: MissionStep[]): { now: MissionStep[]; later: MissionStep[] } {
   return { now: steps.filter((s) => s.device !== "desk"), later: steps.filter((s) => s.device === "desk") };
 }

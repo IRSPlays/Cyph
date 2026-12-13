@@ -25,6 +25,7 @@ def read_pptx(data: bytes, max_images: int = 8) -> dict:
         raise StudyError(BAD) from e
 
     blocks, images, missing = [], [], []
+    over: list[int] = []                                  # slides with pictures past the cap: said in the receipt, not dropped
 
     def note(n, what):
         line = f"Slide {n}: {what} I could not read"
@@ -61,6 +62,8 @@ def read_pptx(data: bytes, max_images: int = 8) -> dict:
                 if mime in IMAGE_OK:
                     if len(images) < max_images:
                         images.append({"mime": mime, "data": blob})
+                    elif n not in over:
+                        over.append(n)
                 else:
                     note(n, "a picture in a format")
                 continue
@@ -84,4 +87,7 @@ def read_pptx(data: bytes, max_images: int = 8) -> dict:
         raise
     except Exception as e:
         raise StudyError(BAD) from e
+    if over:
+        where = f"Slide {over[0]}" if len(over) == 1 else f"Slides {over[0]}-{over[-1]}"
+        missing.append(f"{where}: pictures past the first {max_images} I could not read")
     return {"text": "\n\n".join(blocks), "images": images, "missing": missing, "slides": len(slides)}

@@ -322,6 +322,17 @@ class TestSession(Base):
         self.assertEqual(v["kind"], "topic")
         self.assertIn("question", v["types"])
 
+    def test_a_topic_drill_asks_for_ten_questions_as_weak_spots_promises(self):
+        self.load("Chemistry")
+        t = self.store.topics(self.chem)[0]
+        p = self.eng.plan("desk", "topic", t["id"])
+        self.assertEqual([s["count"] for s in p["steps"] if s["kind"] == "questions"], [10])
+        asked = []
+        real = self.eng._questions_for
+        self.eng._questions_for = lambda topic, n, device, avoid=(): asked.append(n) or real(topic, n, device, avoid)
+        self.eng.start("desk", "topic", t["id"])
+        self.assertEqual(asked, [10])
+
 
 class TestFlags(Base):
     def test_bad_question_is_binned_and_changes_what_cyph_asks(self):
@@ -474,18 +485,29 @@ class TestRoutes(Base):
         self.c = TestClient(create_app(deps))
         self.h = {"Authorization": "Bearer " + self.c.post("/pair", json={"code": self.devices.new_pair_code(), "name": "t"}).json()["token"]}
 
+    def tearDown(self):
+        self.c.close()
+        self.devices.close()                             # Windows will not delete the temp folder while devices.json is open
+        super().tearDown()
+
     def test_the_whole_loop_over_http(self):
         self.assertEqual(self.c.get("/study/now").status_code, 401)
         self.assertEqual(self.c.get("/study/now", headers=self.h).json()["state"], "empty")
         self.assertEqual(self.c.post("/study/session", json={"device": "phone"}, headers=self.h).status_code, 409)
-        r = self.c.post("/study/inbox", json={"title": "ws.txt", "mime": "text/plain", "text": "worksheet"}, headers=self.h)
+        # v3: nothing files itself; a file dropped with its subject is read straight away (one without waits to be filed)
+        r = self.c.post("/study/inbox", json={"title": "ws.txt", "mime": "text/plain", "text": "worksheet", "subject": "Chemistry"}, headers=self.h)
         self.assertEqual(r.status_code, 200)
         item = self.c.get("/study/inbox", headers=self.h).json()["items"][0]
         self.assertEqual((item["subject"], item["topic"], item["cards"], item["questions"], item["status"]), ("Chemistry", "Limiting reagent", 2, 1, "ready"))
+        drafts = self.c.get("/study/drafts", headers=self.h).json()
+        self.assertEqual(drafts["count"], 2)                      # cards arrive as drafts; none is studied until he keeps it
+        for d in drafts["cards"]:
+            self.assertEqual(self.c.post(f"/study/cards/{d['id']}/triage", json={"action": "keep"}, headers=self.h).status_code, 200)
         v = self.c.post("/study/session", json={"device": "phone"}, headers=self.h).json()
         zid = v["id"]
         for _ in range(2):
-            self.assertEqual(self.c.post(f"/study/session/{zid}/answer", json={"grade": 1}, headers=self.h).json()["grade"], 2)
+            self.assertEqual(v["step"]["type"], "card")
+            self.assertEqual(self.c.post(f"/study/session/{zid}/answer", json={"rating": 3}, headers=self.h).json()["rating"], 3)
             v = self.c.post(f"/study/session/{zid}/next", headers=self.h).json()
         self.assertEqual(v["step"]["type"], "lesson")
         self.c.post(f"/study/session/{zid}/answer", json={"option": 0}, headers=self.h)
