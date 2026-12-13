@@ -633,14 +633,16 @@ class TestMaths(Base):
         t = self.eng._pick_topic()
         self.assertEqual(t["subject_id"], amath)                              # Amath has been quiet for days, so it goes first
 
-    def test_cards_are_not_scheduled_past_the_next_test(self):
+    def test_a_coming_test_does_not_move_fsrs_due(self):
+        # FSRS owns due: a test 6 days out no longer squashes the interval (the mission, not the scheduler, revises for tests)
         c = self.store.add_card(self.math, "f", "b", "approved", "Quadratic equations and functions")
-        for _ in range(3):
-            c = self.store.review(c["id"], 2)
-        self.assertGreater(c["interval"], 1)
+        c = self.store.review(c["id"], 3, today() - timedelta(days=10))
+        free = self.store.preview(c, today())["3"]
         self.store.add_test(self.math, "Prelim", (today() + timedelta(days=6)).isoformat(), [])
-        c = self.store.review(c["id"], 2)
-        self.assertLessEqual(c["due"], (today() + timedelta(days=5)).isoformat())
+        c = self.store.review(c["id"], 3)
+        self.assertGreater(c["interval"], 6)
+        self.assertEqual(c["interval"], free)
+        self.assertEqual(c["due"], (today() + timedelta(days=free)).isoformat())
 
     def test_latex_survives_json(self):
         got = parse_json(r'{"text": "$\frac{1}{2} \times \pi r^2$ and \right"}')

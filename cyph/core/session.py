@@ -409,6 +409,7 @@ class Engine:
 
     # ---- the front of Study -----------------------------------------------------------------------
     def now(self, device="desk") -> dict:
+        self.st.maybe_fit(today())                                   # a kv check; refits at most weekly, only past 1000 reviews
         day = today().isoformat()
         open_s = self.st.one("SELECT * FROM sessions WHERE state='open' AND day=? ORDER BY started DESC LIMIT 1", (day,))
         done = self.done_today()
@@ -800,7 +801,7 @@ class Engine:
 
     def _a_card(self, s, step, body, images):
         grade = 2 if _int(body.get("grade"), 0) >= 1 else 0
-        self.st.review(step["card"], grade)
+        self.st.review(step["card"], grade + 1)                        # old grade 0/2 is FSRS rating 1 Again / 3 Good
         return {"grade": grade}
 
     def _a_lesson(self, s, step, body, images):

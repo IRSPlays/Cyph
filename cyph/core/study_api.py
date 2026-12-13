@@ -9,7 +9,7 @@ from typing import Any, Optional
 from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel
 
-from .study import GRADES, StudyError
+from .study import RATINGS, StudyError
 
 
 class SubjectIn(BaseModel):
@@ -61,7 +61,8 @@ class DraftIn(BaseModel):
 
 
 class ReviewIn(BaseModel):
-    grade: int
+    rating: Optional[int] = None      # 1 Again, 2 Hard, 3 Good, 4 Easy
+    grade: Optional[int] = None       # legacy 0/1/2, read as rating grade + 1
 
 
 class CyphIn(BaseModel):
@@ -392,9 +393,15 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/cards/{cid}/review")
     def card_review(cid: str, body: ReviewIn, dev: dict = Depends(auth)):
-        if body.grade not in GRADES:
-            raise HTTPException(422, "grade must be 0, 1 or 2")
-        got = guard(lambda: svc().store.review(cid, body.grade))
+        if body.rating is not None:
+            rating = body.rating
+        elif body.grade in (0, 1, 2):
+            rating = body.grade + 1
+        else:
+            raise HTTPException(422, "rating must be 1 to 4 (or a legacy grade 0, 1 or 2)")
+        if rating not in RATINGS:
+            raise HTTPException(422, "rating must be 1 to 4")
+        got = guard(lambda: svc().store.review(cid, rating))
         changed("study")
         return got
 
@@ -406,7 +413,8 @@ def add_study_routes(app, d, auth, changed):
 
     @app.get("/study/due")
     def due(subject: Optional[str] = None, limit: int = 30, dev: dict = Depends(auth)):
-        return {"cards": svc().store.due(guard(lambda: sid(subject)), max(1, min(limit, 200)))}
+        st = svc().store
+        return {"cards": [{**c, "next": st.preview(c)} for c in st.due(guard(lambda: sid(subject)), max(1, min(limit, 200)))]}
 
     @app.get("/study/stats")
     def stats(subject: Optional[str] = None, dev: dict = Depends(auth)):

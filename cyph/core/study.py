@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from ..clock import TZ
+from . import fsrs
 
 SUBJECTS = [("Math", "#d9984a"), ("Chemistry", "#2f9d8f"), ("Physics", "#5dff7a"), ("Amath", "#f08a73"),
             ("English", "#b79df0"), ("SS", "#e0c36a"), ("Geog", "#7fb4e8")]
@@ -34,7 +35,7 @@ SEED_TOPICS = {
               "Linear law", "Differentiation and its applications", "Integration and its applications", "Kinematics", "Permutations and combinations",
               "Proofs in plane geometry", "Simultaneous equations"],
 }
-GRADES = {0: "again", 1: "hard", 2: "good"}
+RATINGS = {1: "again", 2: "hard", 3: "good", 4: "easy"}
 CARD_STATES = ("draft", "approved", "suspended")
 PRACTICE_KINDS = ("worked", "structured", "sbq", "essay", "paper")
 HINT_STEPS = ("restate", "nudge", "first_step", "solution")
@@ -58,26 +59,6 @@ def now_iso() -> str:
 
 def today() -> date:
     return datetime.now(TZ).date()
-
-
-# ---- the scheduler ---------------------------------------------------------------------------------------
-def schedule(card: dict, grade: int, on: date) -> dict:
-    """The card's next state after a grade (0 again, 1 hard, 2 got it). Pure: returns interval, ease, reps, lapses, due."""
-    if grade not in GRADES:
-        raise StudyError("grade must be 0, 1 or 2")
-    interval, ease, reps, lapses = card["interval"], card["ease"], card["reps"], card["lapses"]
-    if grade == 0:
-        reps, lapses, ease, interval = 0, lapses + 1, max(1.3, ease - 0.2), 0
-    elif grade == 1:
-        ease = max(1.3, ease - 0.15)
-        interval = 1 if reps == 0 else max(1, round(interval * 1.2))
-        reps += 1
-    else:
-        interval = 1 if reps == 0 else 3 if reps == 1 else max(1, round(interval * ease))
-        ease = min(3.0, ease + 0.05)
-        reps += 1
-    return {"interval": interval, "ease": round(ease, 3), "reps": reps, "lapses": lapses,
-            "due": (on + timedelta(days=interval)).isoformat()}
 
 
 # ---- text helpers ----------------------------------------------------------------------------------------
@@ -228,12 +209,15 @@ class StudyStore:
                                      ("attempts", "disputed", "INTEGER DEFAULT 0"), ("attempts", "detail", "TEXT DEFAULT ''"),
                                      ("topics", "why", "TEXT"), ("cards", "source_id", "TEXT"),
                                      ("questions", "keyspec", "TEXT DEFAULT ''"), ("attempts", "redo", "INTEGER DEFAULT 0"),
-                                     ("attempts", "tag", "TEXT DEFAULT ''")):
+                                     ("attempts", "tag", "TEXT DEFAULT ''"), ("cards", "stability", "REAL"),
+                                     ("cards", "difficulty", "REAL"), ("cards", "last_review", "TEXT"), ("reviews", "rating", "INTEGER")):
                 if not any(r[1] == col for r in self.db.execute(f"PRAGMA table_info({table})")):
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
             # an import cut short by a restart would read "processing" forever
             self.db.execute("UPDATE sources SET status='failed', error='interrupted, try again' WHERE status='processing'")
+            self.db.execute("UPDATE reviews SET rating=grade+1 WHERE rating IS NULL")      # old 0/1/2 grades are FSRS ratings 1/2/3
             self.db.commit()
+        self.replay_fsrs()
         self.seed()
 
     def seed(self):
@@ -506,27 +490,110 @@ class StudyStore:
             args.append(subject_id)
         return self.q(sql + " ORDER BY c.due, c.created LIMIT ?", (*args, limit))
 
-    def review(self, cid: str, grade: int, on: date | None = None):
+    # -- FSRS: the only writers of a card's due are review() and the one-time replay_fsrs()
+    def _kv(self, k):
+        r = self.one("SELECT v FROM kv WHERE k=?", (k,))
+        return r["v"] if r else None
+
+    def params(self) -> list[float]:
+        """This learner's 19 FSRS weights (kv fsrs:w once fitted), else the FSRS-5 defaults. Always a fresh list."""
+        try:
+            w = json.loads(self._kv("fsrs:w") or "null")
+            if isinstance(w, list) and len(w) == len(fsrs.W5):
+                return [float(x) for x in w]
+        except (ValueError, TypeError):
+            pass
+        return list(fsrs.W5)
+
+    def retention(self, card: dict) -> float:
+        """Desired retention for this card. Until topics carry a level (Task 3) every card aims for 0.90."""
+        return 0.90
+
+    @staticmethod
+    def _elapsed(card: dict, on: date) -> int:
+        return (on - date.fromisoformat(card["last_review"])).days if card.get("last_review") else 0
+
+    def recall(self, card: dict, on: date | None = None) -> float | None:
+        """The chance he remembers the card now; None for a card never reviewed."""
+        if card.get("stability") is None or not card.get("last_review"):
+            return None
+        return fsrs.retrievability(max(0, self._elapsed(card, on or today())), card["stability"])
+
+    def preview(self, card: dict, on: date | None = None) -> dict[str, int]:
+        """Days until the card is next due for each rating, keyed "1".."4". Writes nothing."""
+        on, w, ret = on or today(), self.params(), self.retention(card)
+        el = self._elapsed(card, on)
+        return {str(r): fsrs.interval(fsrs.step(card.get("stability"), card.get("difficulty"), el, r, w)[0], ret) for r in RATINGS}
+
+    def review(self, cid: str, rating: int, on: date | None = None):
+        try:
+            rating = int(rating)
+        except (TypeError, ValueError):
+            rating = 0
+        if rating not in RATINGS:
+            raise StudyError("rating must be 1 to 4")
         c = self.card(cid)
         if c["state"] != "approved":
             raise StudyError("only approved cards can be reviewed", 409)
-        nxt = schedule(c, int(grade), on or today())
-        ahead = [t["date"] for t in self.tests(c["subject_id"]) if t["date"] > (on or today()).isoformat()]
-        if ahead:                                        # never push a card beyond the next test of its subject: see it once more before
-            last = date.fromisoformat(min(ahead)) - timedelta(days=1)
-            due = min(date.fromisoformat(nxt["due"]), max(last, (on or today()) + timedelta(days=1)))
-            nxt["due"], nxt["interval"] = due.isoformat(), max(1, (due - (on or today())).days) if grade else 0
-        self.run("UPDATE cards SET interval=?, ease=?, reps=?, lapses=?, due=? WHERE id=?",
-                 (nxt["interval"], nxt["ease"], nxt["reps"], nxt["lapses"], nxt["due"], cid))
-        self.run("INSERT INTO reviews(card_id, grade, at, interval) VALUES(?,?,?,?)", (cid, int(grade), now_iso(), nxt["interval"]))
+        on = on or today()
+        s, d = fsrs.step(c["stability"], c["difficulty"], self._elapsed(c, on), rating, self.params())
+        ivl = fsrs.interval(s, self.retention(c))
+        lapses = c["lapses"] + (1 if rating == 1 and c["stability"] is not None else 0)
+        at = now_iso() if on == today() else datetime.combine(on, datetime.now(TZ).time(), TZ).isoformat(timespec="seconds")
+        with self.lock:
+            self.db.execute("UPDATE cards SET stability=?, difficulty=?, last_review=?, interval=?, reps=?, lapses=?, due=? WHERE id=?",
+                            (s, d, on.isoformat(), ivl, c["reps"] + 1, lapses, (on + timedelta(days=ivl)).isoformat(), cid))
+            self.db.execute("INSERT INTO reviews(card_id, grade, rating, at, interval) VALUES(?,?,?,?,?)", (cid, rating - 1, rating, at, ivl))
+            self.db.commit()
         return self.card(cid)
+
+    def _histories(self) -> dict[str, list[tuple[str, int]]]:
+        out: dict[str, list[tuple[str, int]]] = {}
+        for r in self.q("SELECT card_id, at, rating FROM reviews WHERE rating BETWEEN 1 AND 4 AND at IS NOT NULL ORDER BY card_id, id"):
+            out.setdefault(r["card_id"], []).append((r["at"], r["rating"]))
+        return out
+
+    def replay_fsrs(self) -> int:
+        """Once per database (kv fsrs:v1): rebuild every reviewed card's FSRS state from its review history.
+        Adds state only: no row or column is removed, and ease stays as it was."""
+        if self._kv("fsrs:v1"):
+            return 0
+        w, n = self.params(), 0
+        with self.lock:
+            for cid, hist in self._histories().items():
+                card = self.one("SELECT * FROM cards WHERE id=?", (cid,))
+                st = fsrs.replay(hist, w) if card else None
+                if not st:
+                    continue
+                ivl = fsrs.interval(st["stability"], self.retention(card))
+                due = (date.fromisoformat(st["last_review"]) + timedelta(days=ivl)).isoformat()
+                self.db.execute("UPDATE cards SET stability=?, difficulty=?, last_review=?, reps=?, lapses=?, interval=?, due=? WHERE id=?",
+                                (st["stability"], st["difficulty"], st["last_review"], st["reps"], st["lapses"], ivl, due, cid))
+                n += 1
+            self.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("fsrs:v1", now_iso()))
+            self.db.commit()
+        return n
+
+    def maybe_fit(self, on: date) -> bool:
+        """Refit the weights to his own reviews: at most once every 7 days, and only with 1000 reviews or more."""
+        last = self._kv("fsrs:fit_at")
+        if last and (on - date.fromisoformat(last)).days < 7:
+            return False
+        if self.one("SELECT COUNT(*) n FROM reviews WHERE rating BETWEEN 1 AND 4")["n"] < fsrs.MIN_FIT_REVIEWS:
+            return False
+        w = [float(x) for x in fsrs.fit(list(self._histories().values()), self.params())]
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("fsrs:w", json.dumps(w)))
+            self.db.execute("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("fsrs:fit_at", on.isoformat()))
+            self.db.commit()
+        return True
 
     def stats(self, subject_id=None, on: date | None = None):
         on = on or today()
         w, a = (" AND subject_id=?", (subject_id,)) if subject_id else ("", ())
         cnt = lambda state: self.one(f"SELECT COUNT(*) n FROM cards WHERE state=?{w}", (state, *a))["n"]  # noqa: E731
         since = (on - timedelta(days=30)).isoformat()
-        rv = self.q("SELECT r.grade, r.at FROM reviews r JOIN cards c ON c.id=r.card_id WHERE r.at>=?" + w.replace("subject_id", "c.subject_id"), (since, *a))
+        rv = self.q("SELECT r.grade, r.rating, r.at FROM reviews r JOIN cards c ON c.id=r.card_id WHERE r.at>=?" + w.replace("subject_id", "c.subject_id"), (since, *a))
         done_today = sum(1 for r in rv if r["at"][:10] == on.isoformat())
         days = {r["at"][:10] for r in rv}
         streak, d = 0, on
@@ -536,7 +603,7 @@ class StudyStore:
             d -= timedelta(days=1)
         return {"approved": cnt("approved"), "drafts": cnt("draft"), "suspended": cnt("suspended"),
                 "due": len(self.due(subject_id, 10000, on)), "reviewed_today": done_today, "streak": streak,
-                "retention": round(sum(1 for r in rv if r["grade"] >= 1) / len(rv), 3) if rv else None,
+                "retention": round(sum(1 for r in rv if (r["rating"] or r["grade"] + 1) >= 2) / len(rv), 3) if rv else None,
                 "reviews_30d": len(rv)}
 
     # -- attempts

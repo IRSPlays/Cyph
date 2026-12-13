@@ -12,7 +12,7 @@ from cyph.core.app import Deps, create_app
 from cyph.core.devices import DeviceStore
 from cyph.core.limiter import Limiter
 from cyph.core.planner import Planner
-from cyph.core.study import StudyError, StudyService, StudyStore, chunk_text, parse_json, schedule
+from cyph.core.study import StudyError, StudyService, StudyStore, chunk_text, parse_json
 from cyph.core.toolbox import ToolBox
 from cyph.memory import MemoryStore
 
@@ -69,34 +69,6 @@ class Base(unittest.TestCase):
         self.tmp.cleanup()
 
 
-class TestScheduler(unittest.TestCase):
-    def card(self, **k):
-        return {"interval": 0, "ease": 2.5, "reps": 0, "lapses": 0, **k}
-
-    def test_new_card_ladder(self):
-        on = date(2026, 11, 7)
-        a = schedule(self.card(), 2, on)
-        self.assertEqual((a["interval"], a["reps"], a["due"]), (1, 1, "2026-11-08"))
-        b = schedule({**self.card(), **a}, 2, on)
-        self.assertEqual(b["interval"], 3)
-        c = schedule({**self.card(), **b}, 2, on)
-        self.assertEqual(c["interval"], round(3 * b["ease"]))
-
-    def test_again_resets_and_counts_a_lapse(self):
-        got = schedule(self.card(interval=20, reps=5, ease=2.0), 0, date(2026, 11, 7))
-        self.assertEqual((got["interval"], got["reps"], got["lapses"], got["due"]), (0, 0, 1, "2026-11-07"))
-        self.assertAlmostEqual(got["ease"], 1.8)
-
-    def test_hard_grows_slowly_and_ease_floor(self):
-        got = schedule(self.card(interval=10, reps=3, ease=1.3), 1, date(2026, 11, 7))
-        self.assertEqual(got["interval"], 12)
-        self.assertEqual(got["ease"], 1.3)
-
-    def test_bad_grade(self):
-        with self.assertRaises(StudyError):
-            schedule(self.card(), 5, date(2026, 11, 7))
-
-
 class TestHelpers(unittest.TestCase):
     def test_chunking(self):
         text = "\n\n".join(["para %d " % i + "word " * 60 for i in range(6)])
@@ -129,11 +101,11 @@ class TestStore(Base):
         self.assertEqual(c["state"], "draft")
         self.assertEqual(self.store.due(), [])
         with self.assertRaises(StudyError):
-            self.store.review(c["id"], 2)
+            self.store.review(c["id"], 3)
         self.store.edit_card(c["id"], {"state": "approved", "front": "Q2"})
         self.assertEqual([x["front"] for x in self.store.due()], ["Q2"])
-        done = self.store.review(c["id"], 2)
-        self.assertEqual(done["interval"], 1)
+        done = self.store.review(c["id"], 3)                     # FSRS Good on a new card: S=3.173, 3 days at 0.90
+        self.assertEqual(done["interval"], 3)
         self.assertEqual(self.store.due(), [])
         self.assertEqual(len(self.store.due(on=date.today() + timedelta(days=3))), 1)
         st = self.store.stats()
@@ -292,7 +264,7 @@ class TestService(Base):
         self.svc.import_source("Chemistry", "Moles", "text/plain", None, "moles")
         card = self.svc.draft_cards("Chemistry", None, "text about moles")[0]
         self.store.edit_card(card["id"], {"state": "approved"})
-        self.store.review(card["id"], 2)
+        self.store.review(card["id"], 3)
         nb = self.store.add_notebook(self.chem, "n")
         self.store.remove_subject(self.chem)
         for t in ("cards", "reviews", "notes", "chunks", "sources", "files"):
@@ -379,7 +351,7 @@ class TestApi(Base):
         self.assertEqual(c.post(f"/study/cards/{cid}/approve", headers=h).json()["state"], "approved")
         self.assertEqual(len(c.get("/study/due", headers=h).json()["cards"]), 1)
         self.assertEqual(c.post(f"/study/cards/{cid}/review", headers=h, json={"grade": 7}).status_code, 422)
-        self.assertEqual(c.post(f"/study/cards/{cid}/review", headers=h, json={"grade": 2}).json()["interval"], 1)
+        self.assertEqual(c.post(f"/study/cards/{cid}/review", headers=h, json={"grade": 2}).json()["interval"], 3)   # legacy grade 2 = Good
         self.assertEqual(c.get("/study/stats", headers=h).json()["reviewed_today"], 1)
         self.assertEqual(c.delete(f"/study/cards/{drafts[1]['id']}", headers=h).status_code, 200)
         self.assertIn({"type": "changed", "what": "study"}, self.published)
