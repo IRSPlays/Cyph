@@ -192,8 +192,12 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   return { strokes, cv, tool, pick, color, setColor, width, setWidth, ruler, setRuler, sel, delSel, doUndo, doRedo, clear, canUndo: undo.current.length > 0, canRedo: redo.current.length > 0, handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up } };
 }
 
-type Ink = ReturnType<typeof useInk>;
-function Tools({ k, full = true, extra }: { k: Ink; full?: boolean; extra?: React.ReactNode }) {
+export type Ink = ReturnType<typeof useInk>;
+/** The pens, the colours and undo for one page. `pill` is the full-screen notebook's vertical white palette
+ *  (docs/mockups/study3/devices.html): pen nibs, then navy/red/orange/blue, then the eraser and the lasso; its look is in
+ *  notebook.css. The bar is the dark strip under every other page. */
+export function Tools({ k, full = true, extra, layout = "bar" }: { k: Ink; full?: boolean; extra?: React.ReactNode; layout?: "bar" | "pill" }) {
+  if (layout === "pill") return <Pill k={k} />;
   const tools = full ? TOOL_ICON : TOOL_ICON.filter(([t]) => t === "pen" || t === "hl" || t === "erase");
   return (
     <div className="ip-tools" role="toolbar" aria-label="pen tools">
@@ -207,6 +211,27 @@ function Tools({ k, full = true, extra }: { k: Ink; full?: boolean; extra?: Reac
       <button aria-label="redo" disabled={!k.canRedo} onClick={k.doRedo}><Icon k="redo" size={18} /></button>
       {k.sel.size > 0 && <button className="on" style={{ background: "var(--co)" }} onClick={k.delSel}>Delete {k.sel.size}</button>}
       {extra}
+    </div>
+  );
+}
+
+// the pill's nibs (tool, pen width, name) and its four colours (navy, red, orange, blue as ink on paper)
+const NIBS: [Tool, number, string][] = [["pen", 3, "Pen"], ["pen", 6, "Marker"], ["hl", 3, "Highlighter"]];
+const PILL = [COLORS[0], COLORS[3], COLORS[2], COLORS[4]];
+function Pill({ k }: { k: Ink }) {
+  return (
+    <div className="nb-pal" role="toolbar" aria-label="pens" aria-orientation="vertical">
+      {NIBS.map(([t, w, name]) => {
+        const on = k.tool === t && (t !== "pen" || k.width === w);
+        return <button key={name} className={"nb-nib" + (t === "hl" ? " hl" : "") + (on ? " on" : "")} aria-label={name} aria-pressed={on} title={name}
+          style={{ "--c": ink(k.color) } as React.CSSProperties} onClick={() => { k.pick(t); k.setWidth(w); }} />;
+      })}
+      {PILL.map((c) => <button key={c} className={"nb-col" + (k.color === c ? " on" : "")} aria-label={"colour " + ink(c)} aria-pressed={k.color === c} style={{ "--c": ink(c) } as React.CSSProperties} onClick={() => k.setColor(c)} />)}
+      <button className={"nb-tl" + (k.tool === "erase" ? " on" : "")} aria-label="Eraser" title="Eraser" aria-pressed={k.tool === "erase"} onClick={() => k.pick("erase")}><Icon k="erase" size={18} /></button>
+      <button className={"nb-tl" + (k.tool === "lasso" ? " on" : "")} aria-label="Lasso" title="Lasso" aria-pressed={k.tool === "lasso"} onClick={() => k.pick("lasso")}><Icon k="lasso" size={18} /></button>
+      <button className="nb-tl" aria-label="undo" disabled={!k.canUndo} onClick={k.doUndo}><Icon k="undo" size={17} /></button>
+      <button className="nb-tl" aria-label="redo" disabled={!k.canRedo} onClick={k.doRedo}><Icon k="redo" size={17} /></button>
+      {k.sel.size > 0 && <button className="nb-del" onClick={k.delSel}>Delete {k.sel.size}</button>}
     </div>
   );
 }
@@ -239,7 +264,7 @@ export const InkPad = forwardRef<PadHandle, { disabled?: boolean; onInk?: (has: 
 });
 
 /* ------------------------------------------------------------------------------------------- notebooks */
-function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSaved: () => void; onDelete?: () => void; n: number }) {
+export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSaved: () => void; onDelete?: () => void; n: number }) {
   const waiting = useMemo(() => pendingPage(page.id), [page.id]);
   const [bg, setBg] = useState(waiting?.background ?? page.background);
   const [saved, setSaved] = useState<"saved" | "saving" | "waiting">(waiting ? "waiting" : "saved");

@@ -1,6 +1,6 @@
 /** Notes check helpers, free of the DOM so they can be tested: where Cyph's marks sit on a page, and what he says about it. */
 import { MARGIN_X, PAGE_H, PAGE_W } from "./ink";
-import type { CheckMissing, NotesPage, PageCheck } from "./types";
+import type { CheckMissing, CheckSummary, NotesPage, PageCheck } from "./types";
 
 export const QUIET = "Quiet in class. I'll check after school.";
 
@@ -60,6 +60,16 @@ export function checkLine(c: PageCheck, device: "ipad" | "pc" | "phone"): { line
   if (u) t += ` Also, line ${u.n}: did you write "${u.guess}"?`;
   return { lines: [t], mood: "curious", replies: [...(u ? [`Yes, ${u.guess}`] : []), `Questions on the ${k} gap${s}`, "Explain the gaps to me"],
     hot: c.missing.map((m) => m.point), bold: u ? [u.guess] : [] };
+}
+
+/** What the iPad notebook shows over a page: "reading" while its check is queued or running, "marks" once it is done (in
+ *  class too: a page already checked keeps its marks), "quiet" in class for a page not checked yet (only the quiet chip),
+ *  and "plain" otherwise. */
+export function nbMode(check: Pick<CheckSummary, "state"> | null, quiet: boolean): "quiet" | "marks" | "plain" | "reading" {
+  const s = check?.state;
+  if (s === "queued" || s === "reading") return "reading";
+  if (s === "done") return "marks";
+  return quiet ? "quiet" : "plain";
 }
 
 export type ReplyAction = "confirm" | "test" | "explain" | "queue" | "pick";

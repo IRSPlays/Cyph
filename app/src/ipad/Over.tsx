@@ -21,12 +21,31 @@ import { closeCyph, errText, Icon, Rich, useOver } from "./kit";
 const QUICK = ["Plan tomorrow with me", "How's my week looking?", "What do you notice about me lately?", "Quiz me on physics"];
 const MOOD_KEYS = ["happy", "excited", "think", "sleepy", "confused", "sad", "angry", "love"];
 
-/** What the Study page has Cyph say: one line and 2 or 3 replies, shown under the chat while Study is open. */
-export interface StudyLine { text: string; mood: string; replies: { label: string; onPick: () => void }[] }
+/** What the Study page has Cyph say: one line and 2 or 3 replies, shown under the chat while Study is open. The notebook
+ *  can say more than one bubble (`lines`, with `bold`/`hot` parts stressed) and a status under his name (`status`). */
+export interface StudyLine {
+  text: string; mood: string; replies: { label: string; onPick: () => void }[];
+  lines?: string[]; bold?: string[]; hot?: string[]; status?: string;
+}
+// two slots: the Study page's line, and the full-screen notebook's, which wins while the notebook is open
+const slots: Record<"page" | "notebook", StudyLine | null> = { page: null, notebook: null };
 let studyLine: StudyLine | null = null;
 const studySubs = new Set<() => void>();
-export function setOverStudy(l: StudyLine | null) { studyLine = l; studySubs.forEach((f) => f()); }
+export function setOverStudy(l: StudyLine | null, slot: "page" | "notebook" = "page") {
+  slots[slot] = l;
+  studyLine = slots.notebook ?? slots.page;
+  studySubs.forEach((f) => f());
+}
 export const useOverStudy = () => useSyncExternalStore((f) => { studySubs.add(f); return () => void studySubs.delete(f); }, () => studyLine);
+
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The text with the `hot` parts in coral and the `bold` ones in cream (the text itself is unchanged). */
+function stressed(text: string, hot: string[] = [], bold: string[] = []): React.ReactNode {
+  const all = [...hot, ...bold].filter(Boolean);
+  if (!all.length) return text;
+  const parts = text.split(new RegExp(`(${all.sort((a, b) => b.length - a.length).map(esc).join("|")})`, "g"));
+  return parts.map((p, i) => (i % 2 === 0 ? p : bold.includes(p) ? <b key={i} className="ip-sb">{p}</b> : <em key={i} className="ip-sh">{p}</em>));
+}
 
 export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyLine | null; onPin?: (on: boolean) => void }) {
   const ov = useOver();
@@ -90,7 +109,7 @@ export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyL
         <div className="ip-oface"><CyphCanvas fill={0.9} max={8} onEngine={setEngine} /></div>
         <div style={{ minWidth: 0 }}>
           <h3>Cyph</h3>
-          <small>{brain.label} · {state}</small>
+          <small>{study?.status ? `${state === "here" ? "rest" : state}, ${study.status}` : `${brain.label} · ${state}`}</small>
         </div>
         <span className="ip-sp" />
         <button className="ip-round" aria-label={napping ? "wake him" : "quiet for an hour"} title={napping ? "Wake him" : "Quiet for an hour"}
@@ -164,8 +183,10 @@ export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyL
         {thinking && <div className="ip-msg c ip-think"><i /><i /><i /></div>}
         {study?.text && (
           <div className="ip-ostudy" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, maxWidth: "100%" }}>
-            <div className="ip-msg c"><Rich text={study.text} inline /></div>
-            {study.replies.length > 0 && <div className="ip-row2" style={{ gap: 6 }}>{study.replies.map((r) => <button key={r.label} className="ip-chip sm" onClick={r.onPick}>{r.label}</button>)}</div>}
+            {study.lines?.length
+              ? study.lines.map((t, i) => <div key={i} className="ip-msg c">{stressed(t, study.hot, study.bold)}</div>)
+              : <div className="ip-msg c"><Rich text={study.text} inline /></div>}
+            {study.replies.length > 0 && <div className="ip-row2" style={{ gap: 6 }}>{study.replies.map((r, i) => <button key={r.label} className={"ip-chip sm" + (study.lines && i === 0 ? " on" : "")} onClick={r.onPick}>{r.label}</button>)}</div>}
           </div>
         )}
       </div>

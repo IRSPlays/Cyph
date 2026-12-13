@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { QUIET, checkLine, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
+import { QUIET, checkLine, nbMode, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
 import { MARGIN_X, PAGE_H, PAGE_W } from "./ink";
 import { createMockStudy, mockupPage, recount } from "./mockStudy";
-import type { CheckLine, NotesPage, PageCheck } from "./types";
+import type { CheckLine, CheckSummary, NotesPage, PageCheck } from "./types";
 
 const line = (n: number, y0: number, y1: number, p: Partial<CheckLine> = {}): CheckLine =>
   ({ n, text: "x", box: [100, y0, 600, y1], conf: 0.9, mark: "ok", guess: "", fix: "", point: null, ...p });
@@ -254,5 +254,27 @@ describe("the mock files a notebook under a subject", () => {
     await expect(h("PATCH", `/study/notebooks/${nb.id}`, q, { subject: "Latin" })).rejects.toMatchObject({ status: 404 });
     await h("PATCH", `/study/notebooks/${nb.id}`, q, { subject: "Chemistry" });
     expect(((await h("POST", `/study/pages/${pid}/check`, q, {})) as PageCheck).state).toBe("done");
+  });
+});
+
+describe("nbMode", () => {
+  const sum = (state: CheckSummary["state"]): CheckSummary => ({ state, topic: "Ionic bonding", covered: 5, total: 8, gaps: 2, unsure: 1, changed: false });
+  it("shows the marks of a checked page, in class too", () => {
+    expect(nbMode(sum("done"), false)).toBe("marks");
+    expect(nbMode(sum("done"), true)).toBe("marks");
+  });
+  it("is quiet in class for a page not checked yet", () => {
+    expect(nbMode(null, true)).toBe("quiet");
+    for (const s of ["unchecked", "failed", "empty", "needs_subject", "needs_topic"] as const) expect(nbMode(sum(s), true)).toBe("quiet");
+  });
+  it("says it is reading while a check is queued or running, in class or not", () => {
+    for (const q of [false, true]) {
+      expect(nbMode(sum("queued"), q)).toBe("reading");
+      expect(nbMode(sum("reading"), q)).toBe("reading");
+    }
+  });
+  it("is plain after school when there are no marks to show", () => {
+    expect(nbMode(null, false)).toBe("plain");
+    for (const s of ["unchecked", "failed", "empty", "needs_subject", "needs_topic"] as const) expect(nbMode(sum(s), false)).toBe("plain");
   });
 });

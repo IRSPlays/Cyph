@@ -3,11 +3,12 @@
    the Pencil still opens the notebook. Everything is the same server, data and session as the PC and the phone. */
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { studyDrafts, studyNow, studyToday } from "../../lib/resources";
+import { localDay, rowLabel, shelf } from "../../lib/notesCheck";
+import { studyChecks, studyDrafts, studyNow, studyToday } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
 import { budgetLine, missionCopy } from "../../lib/study3";
 import { toast } from "../../lib/toast";
-import type { SessionView } from "../../lib/types";
+import type { NotesPage, SessionView } from "../../lib/types";
 import { CyphSays } from "../../study3/CyphSays";
 import { InboxCard } from "../../study3/InboxCard";
 import { MissionPath } from "../../study3/MissionPath";
@@ -15,13 +16,14 @@ import { TopicMatches } from "../../study3/TopicMatches";
 import { Triage } from "../../study3/Triage";
 import { Unfiled } from "../../study3/Unfiled";
 import { WeakSpots } from "../../study3/WeakSpots";
-import { errText, Sheet, useIPadPrefs, usePortrait } from "../kit";
+import { errText, openNotebook, Sheet, useIPadPrefs, usePortrait } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
 import { Board, Notebooks } from "./Ink";
 import { AskCyph } from "./Lesson";
 import { Cards, Inbox, Library, Notes, Practice, Side, Tutor } from "./Parts";
 import { Debrief, DEVICE, Runner } from "./Session";
 import "katex/dist/katex.min.css";
+import "./notebook.css";
 
 type Place = "today" | "notes" | "questions" | "weak" | "boards";
 type ToolT = "debrief" | "inbox" | "library" | "pages" | "cards" | "ask" | "tutor" | "practice" | "notebook";
@@ -45,8 +47,13 @@ function firstView(): View {
     const t = asView(sessionStorage.getItem("ip.study.tab"));
     sessionStorage.removeItem("ip.study.tab");
     if (t) return t;
-    return asView(localStorage.getItem("cyph.ipad.studytab")) ?? "today";
+    const v = asView(localStorage.getItem("cyph.ipad.studytab")) ?? "today";
+    return v === "notebook" ? "notes" : v;              // the notebook is full screen now, not a place to come back to
   } catch { return "today"; }
+}
+/** A session another screen started for Study to show (the notebook's "Test me"), taken once. */
+function takeSession(): string | null {
+  try { const s = sessionStorage.getItem("ip.study.sess"); sessionStorage.removeItem("ip.study.sess"); return s; } catch { return null; }
 }
 
 export function Study() {
@@ -57,7 +64,9 @@ export function Study() {
   const prefs = useIPadPrefs();
   const port = usePortrait();
   const pinned = prefs.studyPin && !port;
-  const [view, setViewRaw] = useState<View>(firstView);
+  const first = useRef<View | null>(null);
+  if (first.current == null) first.current = firstView();
+  const [view, setViewRaw] = useState<View>(first.current === "notebook" ? "notes" : first.current);
   const [tools, setTools] = useState(() => TOOLS.some(([k]) => k === view));
   const [subj, setSubj] = useState<string | undefined>(undefined);
   const [sess, setSess] = useState<SessionView | null>(null);
@@ -66,11 +75,19 @@ export function Study() {
   const [adding, setAdding] = useState(false);
   const [sorting, setSorting] = useState(false);
   const setView = (v: View) => { setSorting(false); setViewRaw(v); try { localStorage.setItem("cyph.ipad.studytab", v); } catch { /* private mode */ } };
-  useEffect(() => {                                      // the Pencil was put down on another page
-    const k = () => { const t = asView(sessionStorage.getItem("ip.study.tab")); if (t) { sessionStorage.removeItem("ip.study.tab"); setView(t); } };
+  useEffect(() => {                                      // another screen asked for a place (the notebook's Boards or Test me)
+    const openSess = (id: string | null) => { if (id) void api.studySession(id).then((v) => { setSess(v); setView("questions"); }).catch((e) => toast(errText(e))); };
+    const k = () => {
+      const t = asView(sessionStorage.getItem("ip.study.tab"));
+      if (t) { sessionStorage.removeItem("ip.study.tab"); if (t === "notebook") openNotebook(); else setView(t); }
+      openSess(takeSession());
+    };
+    if (first.current === "notebook") openNotebook();
+    openSess(takeSession());
     addEventListener("focus", k);
-    return () => removeEventListener("focus", k);
-  }, []);
+    addEventListener("ip-study", k);
+    return () => { removeEventListener("focus", k); removeEventListener("ip-study", k); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {                                      // portrait: the strip scrolls, so keep the open place in view
     document.querySelector(".ip-stabs .on")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
   }, [view]);
@@ -144,6 +161,7 @@ export function Study() {
       case "notes": return sorting
         ? <Triage onDone={() => { setSorting(false); void drafts.refresh(); }} />
         : <div className="ip-col" style={{ gap: 14 }}>
+            <NotebookPages />
             <InboxCard showCyph={false} />
             {nDrafts > 0 && <button className="ip-chip go" style={{ alignSelf: "flex-start" }} onClick={() => setSorting(true)}>Sort the {nDrafts} draft card{nDrafts === 1 ? "" : "s"}</button>}
             <h3 className="ip-lbl">Needs a topic</h3><Unfiled />
@@ -180,7 +198,7 @@ export function Study() {
       </div>
       {tools && (
         <div className="ip-subs" aria-label="More tools">
-          {TOOLS.map(([k, n]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{n}{k === "cards" && today.data?.stats.due ? ` · ${today.data.stats.due}` : ""}</button>)}
+          {TOOLS.map(([k, n]) => <button key={k} className={view === k ? "on" : ""} onClick={() => (k === "notebook" ? openNotebook({ subject: subj }) : setView(k))}>{n}{k === "cards" && today.data?.stats.due ? ` · ${today.data.stats.due}` : ""}</button>)}
         </div>
       )}
       {SUBJECTED.includes(view) && (
@@ -195,6 +213,31 @@ export function Study() {
       <div className="ip-sbody" key={view + (sorting ? ":s" : "")}>{body}</div>
       {adding && <AddSubject onClose={() => setAdding(false)} onMade={(id) => { setAdding(false); void today.refresh(); setSubj(id); }} />}
     </div>
+  );
+}
+
+/** My notes: this week's notebook pages, today's first, each with its gaps; a page opens in the full-screen notebook. */
+function NotebookPages() {
+  const checks = useResource(studyChecks());
+  const today = localDay();
+  const { today: todays, week } = shelf(checks.data?.pages ?? [], today);
+  const row = (p: NotesPage) => {
+    const r = rowLabel(p, today);
+    return (
+      <button key={p.page_id} className="ip-nbrow" onClick={() => openNotebook({ notebookId: p.notebook_id, pageId: p.page_id })}>
+        <i aria-hidden="true" /><span>{r.name}<small>{r.sub}</small></span>{r.gaps && <u>{r.gaps}</u>}
+      </button>
+    );
+  };
+  return (
+    <section className="ip-card ip-nbpages" aria-label="Your notebook pages">
+      <div className="ip-row2"><h3 className="ip-lbl">{todays.length ? "Today, from your notebook" : "Your notebook pages"}</h3><span className="ip-sp" /><button className="ip-chip sm" onClick={() => openNotebook()}>Open notebook</button></div>
+      {checks.error && !checks.data && <div className="ip-err">Could not load your pages. <button className="ip-chip sm" onClick={() => void checks.refresh()}>Try again</button></div>}
+      {todays.map(row)}
+      {week.length > 0 && <h4 className="ip-small">This week</h4>}
+      {week.map(row)}
+      {checks.data && !todays.length && !week.length && <p className="ip-small">Pages you write this week show up here, checked by Cyph after school.</p>}
+    </section>
   );
 }
 

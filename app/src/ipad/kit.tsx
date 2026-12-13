@@ -153,6 +153,20 @@ export const useOver = () => useSyncExternalStore((l) => (osubs.add(l), () => vo
 export const openCyph = (draft = "") => { over = { open: true, draft }; osubs.forEach((s) => s()); };
 export const closeCyph = () => { over = { open: false, draft: "" }; osubs.forEach((s) => s()); };
 
+/* ---------- the full-screen notebook, openable from anywhere (the Pencil, Study's My notes, the Notebook tool) */
+export interface NotebookAt { notebookId?: string; pageId?: string; subject?: string }
+let nbAt: NotebookAt | null = null;
+const nsubs = new Set<() => void>();
+export const useNotebookAt = () => useSyncExternalStore((l) => (nsubs.add(l), () => void nsubs.delete(l)), () => nbAt);
+export const openNotebook = (at: NotebookAt = {}) => { nbAt = { ...at }; nsubs.forEach((s) => s()); };
+export const closeNotebook = () => { nbAt = null; nsubs.forEach((s) => s()); };
+/** Ask Study to show a place (and, for "questions", a session just started). Study reads it when it mounts, or at once if
+ *  it is already open. The caller switches to the Study page. */
+export function studyHandoff(tab: string, session?: string) {
+  try { sessionStorage.setItem("ip.study.tab", tab); if (session) sessionStorage.setItem("ip.study.sess", session); } catch { /* private mode */ }
+  dispatchEvent(new Event("ip-study"));
+}
+
 /** Portrait: taller than wide. The side bar becomes a tab bar and Cyph cannot be pinned. */
 export function usePortrait() {
   const q = () => innerHeight > innerWidth * 1.05;

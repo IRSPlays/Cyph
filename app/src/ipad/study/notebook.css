@@ -1,0 +1,106 @@
+/* The full-screen iPad notebook, light paper (docs/mockups/study3/devices.html .nb, screens 2 and 3). It sits above the
+   side bar; Cyph's panel (z 30), sheets and toasts stay above it. */
+.nbf{position:fixed;inset:0;z-index:28;background:#fbfbf9;color:#1d2a6b;--sw:min(640px,calc(100vw - 300px));--sl:70px;
+  font:14px/1.5 "DM Mono",ui-monospace,monospace;animation:nbf-in .35s cubic-bezier(.2,.8,.25,1)}
+@keyframes nbf-in{from{opacity:0;transform:scale(.985)}}
+
+/* top bar: ‹ Study, the subject, a grey line, and the Notebook | Boards toggle in the middle */
+.nbf-bar{position:absolute;left:0;right:0;top:0;height:calc(56px + var(--st,0px));padding:calc(16px + var(--st,0px)) 18px 0;display:flex;align-items:center;gap:14px;z-index:3;background:linear-gradient(#fbfbf9 80%,rgba(251,251,249,0))}
+.nbf-back{color:#1f8a3a;font:14px "DM Mono",monospace;padding:6px 4px;border-radius:8px}
+.nbf-nm{font:600 15px -apple-system,"Segoe UI",system-ui,sans-serif;color:#1c1c1e;white-space:nowrap}
+.nbf-nm small{font-weight:400;font-size:13px;color:#8e8e93;margin-left:6px}
+.nbf-seg{position:absolute;left:50%;top:calc(18px + var(--st,0px));transform:translateX(-50%);display:flex;gap:4px;padding:3px;border-radius:12px;background:#efefef}
+.nbf-seg button{padding:5px 12px;border-radius:9px;font:12px "DM Mono",monospace;color:#555}
+.nbf-seg button.on{background:#fff;color:#1c1c1e;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.nbf button:focus-visible{outline:2px solid #1f8a3a;outline-offset:2px}
+
+/* the sheet: white, ruled every RULE page units in #e6e2d4, the red margin line at MARGIN_X */
+.nbf .nbf-scroll{position:absolute;inset:0;overflow:auto;padding:calc(70px + var(--st,0px)) 0 0 var(--sl);-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;scrollbar-width:none}
+.nbf .nbf-scroll::-webkit-scrollbar{display:none}
+.nbf-pagebox{position:relative;width:var(--sw);container-type:inline-size}
+.nbf-loading{aspect-ratio:1000/1414;background:#fff;box-shadow:0 0 0 1px #ececec;display:grid;place-items:center}
+.nbf .ip-sheetpg{margin:0;max-width:none;border-radius:0;background-color:#fff;box-shadow:0 0 0 1px #ececec,0 10px 30px rgba(0,0,0,.06)}
+/* Cyph's marks sit between the paper and the ink, so what he writes into a red box shows on top of it; only the
+   "did you mean" chip rises above the ink, to be tapped */
+.nbf .ip-sheetpg canvas{position:relative;z-index:2}
+.nbf .s3-marks{z-index:auto}
+.nbf .s3-marks>*{z-index:1}
+.nbf .s3-marks .s3-mean{z-index:3}
+.nbf .ip-sheetpg.lined{background-image:linear-gradient(to bottom,transparent calc(100% - 1px),#e6e2d4 0);background-size:100% var(--rule)}
+.nbf .ip-sheetpg.grid{background-image:linear-gradient(to bottom,transparent calc(100% - 1px),#e6e2d4 0),linear-gradient(to right,transparent calc(100% - 1px),#e6e2d4 0);background-size:var(--col) var(--rule)}
+.nbf .ip-sheetpg.dots{background-image:radial-gradient(circle at 50% 50%,#e6e2d4 0 1.5px,transparent 1.8px);background-size:var(--col) var(--rule)}
+.nbf .ip-sheetpg.lined::before{content:"";position:absolute;left:var(--margin);top:0;bottom:0;width:1.5px;background:#eab3aa}
+.nbf .ip-sheetpg .ip-pgn{display:none}
+.nbf-save{position:absolute;right:24px;top:calc(22px + var(--st,0px));z-index:3;font-size:11px;color:#8e8e93}
+
+/* page thumbnails in a column right of the sheet; they make way when Cyph floats in */
+.nbf-thumbs{position:absolute;left:calc(var(--sl) + var(--sw) + 30px);top:calc(90px + var(--st,0px));bottom:20px;display:flex;flex-direction:column;gap:12px;overflow:auto;padding:3px;z-index:2;scrollbar-width:none;transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.25,1)}
+.nbf-thumbs::-webkit-scrollbar{display:none}
+.nbf-thumbs button{flex:none;width:86px;height:110px;border-radius:6px;background:#fff;box-shadow:0 0 0 1px #e6e6e6;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font:11px "DM Mono",monospace;color:#8e8e93;transition:box-shadow .2s}
+.nbf-thumbs button.on{box-shadow:0 0 0 2.5px #1f8a3a}
+.nbf-thumbs button.add{align-items:center;padding:0;font-size:26px;color:#b3b3b8;background:transparent;box-shadow:0 0 0 1.5px #dcdcdf inset;border-radius:6px}
+.nbf-thumbs.away,.nbf-pal.away{opacity:0;pointer-events:none;transform:translateX(30px)}
+
+/* the vertical white pen palette on the right edge: nibs, colours, then eraser, lasso, undo, redo */
+.nbf-pal{position:absolute;right:26px;top:50%;transform:translateY(-50%);z-index:3;transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.25,1)}
+.nbf-pal.away{transform:translate(30px,-50%)}
+.nb-pal{width:60px;padding:14px 0;border-radius:30px;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.14);display:flex;flex-direction:column;align-items:center;gap:5px}
+.nb-nib{position:relative;width:60px;height:14px;display:grid;place-items:center}
+.nb-nib::before{content:"";width:44px;height:10px;border-radius:3px 6px 6px 3px;background:#ededf0;transition:transform .25s cubic-bezier(.2,1.25,.35,1)}
+.nb-nib::after{content:"";position:absolute;left:4px;top:5px;width:5px;height:4px;border-radius:2px;background:var(--c);transition:transform .25s cubic-bezier(.2,1.25,.35,1)}
+.nb-nib:nth-child(2)::before{height:13px}
+.nb-nib:nth-child(2)::after{top:4px;height:6px}
+.nb-nib.hl::before{background:#fbd9d4}
+.nb-nib.hl::after{opacity:.45}
+.nb-nib.on::before,.nb-nib.on::after{transform:translateX(-5px)}
+.nb-nib.on::before{background:#dedee3}
+.nb-col{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;margin-top:2px}
+.nb-col::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--c)}
+.nb-col.on::before{box-shadow:0 0 0 2px #fff,0 0 0 4px #1c1c1e}
+.nb-nib+.nb-col{margin-top:8px}
+.nb-tl{width:40px;height:34px;border-radius:12px;display:grid;place-items:center;color:#6b6b70}
+.nb-col+.nb-tl{margin-top:6px}
+.nb-tl.on{background:#e8f3eb;color:#1f8a3a}
+.nb-tl:disabled{opacity:.3}
+.nb-del{font-size:11px;padding:6px 8px;border-radius:10px;background:#fde8e4;color:#a8402c}
+
+/* the green handle on the far right edge pulls Cyph in */
+.nbf-handle{position:absolute;right:0;top:50%;width:22px;height:90px;margin-top:-45px;z-index:31;display:grid;place-items:center end;padding-right:5px}
+.nbf-handle i{width:6px;height:70px;border-radius:9px;background:rgba(31,138,58,.35);transition:background .2s,width .2s}
+.nbf-handle:active i{width:9px;background:rgba(31,138,58,.6)}
+
+/* the dark chip: Cyph's resting face and one line */
+.nbf-quiet{position:absolute;right:92px;bottom:calc(18px + var(--sbm,0px));z-index:4;display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:99px;background:#10150e;color:#b9c6ab;font-size:12px;box-shadow:0 8px 20px rgba(0,0,0,.25);animation:nbf-chip .5s cubic-bezier(.2,1.25,.35,1) backwards .2s}
+.nbf-qface{width:30px;height:32px;display:grid;place-items:center;overflow:hidden}
+.nbf-qface canvas{width:30px !important;height:32px !important;object-fit:contain}
+@keyframes nbf-chip{from{opacity:0;transform:translateY(10px)}}
+
+/* picking the topic or the subject, on the paper */
+.nbf-pick{position:absolute;left:var(--sl);bottom:calc(18px + var(--sbm,0px));width:var(--sw);box-sizing:border-box;z-index:4;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:#fff;border:1px solid #f0d9b5;box-shadow:0 10px 30px rgba(0,0,0,.12);font-size:12.5px;color:#3a3a3c}
+.nbf-pick p{flex:1 1 100%}
+.nbf-pick select{flex:1;font:13px "DM Mono",monospace;color:#1c1c1e;background:#f6f6f4;border:1px solid #dcdcdf;border-radius:10px;padding:8px 10px}
+.nbf-btn{padding:8px 16px;border-radius:12px;font:12.5px "DM Mono",monospace;border:1px solid #dcdcdf;color:#1c1c1e;background:#fff}
+.nbf-btn.go{background:#1f8a3a;border-color:#1f8a3a;color:#fff}
+.nbf-btn:disabled{opacity:.4}
+.nbf-empty{position:absolute;inset:0;display:grid;place-items:center}
+.nbf-make{width:380px;display:flex;flex-direction:column;gap:12px;padding:24px;border-radius:20px;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.08);color:#3a3a3c}
+.nbf-make h3{font:600 18px -apple-system,"Segoe UI",system-ui,sans-serif;color:#1c1c1e}
+.nbf-make p{font-size:12.5px;color:#8e8e93}
+.nbf-make input{font:14px "DM Mono",monospace;padding:10px 12px;border-radius:12px;border:1px solid #dcdcdf;background:#f6f6f4;color:#1c1c1e}
+
+/* Cyph's real panel, floating over the notebook (screen 3) */
+.ip.nbopen .ip-over{top:calc(30px + var(--st))}
+.ip-ostudy .ip-sb{font-weight:600;font-style:normal;color:var(--cr)}
+.ip-ostudy .ip-sh{font-style:normal;color:var(--co)}
+
+@media (prefers-reduced-motion:reduce){.nbf,.nbf-quiet{animation:none}.nbf-thumbs,.nbf-pal,.nb-nib::before,.nb-nib::after{transition:none}}
+
+/* Study → My notes: the week's notebook pages (dark, like the rest of Study) */
+.ip-nbpages{display:flex;flex-direction:column;gap:6px}
+.ip-nbpages h4{margin-top:6px}
+.ip-nbrow{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:14px;text-align:left;color:var(--tx);transition:background .2s}
+.ip-nbrow:active{background:rgba(93,255,122,.07)}
+.ip-nbrow i{width:30px;height:38px;border-radius:5px;flex:none;background:#fff repeating-linear-gradient(transparent 0 5px,#e6e2d4 5px 6px)}
+.ip-nbrow span{flex:1;min-width:0;font-size:13.5px}
+.ip-nbrow small{display:block;font-size:11.5px;color:var(--dim)}
+.ip-nbrow u{text-decoration:none;font-size:11px;padding:2px 9px;border-radius:99px;border:1px solid rgba(240,138,115,.5);color:var(--co);white-space:nowrap}

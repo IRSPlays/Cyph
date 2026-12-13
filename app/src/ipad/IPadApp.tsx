@@ -14,7 +14,7 @@ import { toast, useToast } from "../lib/toast";
 import type { ApiError } from "../lib/types";
 import { useVoice } from "../lib/voiceStore";
 import { CyphCanvas } from "../ui/CyphCanvas";
-import { Icon, openCyph, setIPadPrefs, transition, useIPadPrefs, useOver, usePortrait } from "./kit";
+import { closeNotebook, Icon, openCyph, openNotebook, setIPadPrefs, studyHandoff, transition, useIPadPrefs, useNotebookAt, useOver, usePortrait } from "./kit";
 import { Over, useOverStudy } from "./Over";
 import { Home } from "./Home";
 import "./ipad.css";
@@ -24,6 +24,7 @@ const Study = lazy(() => import("./study/Study").then((m) => ({ default: m.Study
 const Memory = lazy(() => import("./Memory").then((m) => ({ default: m.Memory })));
 const Arm = lazy(() => import("./Arm").then((m) => ({ default: m.Arm })));
 const Settings = lazy(() => import("./Settings").then((m) => ({ default: m.Settings })));
+const NotebookFull = lazy(() => import("./study/NotebookFull").then((m) => ({ default: m.NotebookFull })));
 
 const NAV: [PageKey, string, string][] = [["home", "Home", "home"], ["calendar", "Plan", "calendar"], ["study", "Study", "study"], ["memory", "Memory", "memory"], ["arm", "Arm", "arm"], ["settings", "Settings", "settings"]];
 
@@ -35,9 +36,10 @@ export function IPadApp() {
   const port = usePortrait();
   const prefs = useIPadPrefs();
   const ov = useOver();
-  const pinned = (page === "study" ? prefs.studyPin : prefs.pin) && !port;
+  const nb = useNotebookAt();                          // the full-screen notebook, open above everything
+  const pinned = !nb && (page === "study" ? prefs.studyPin : prefs.pin) && !port;
   const studyLine = useOverStudy();
-  const overProps = page === "study" ? { study: studyLine, onPin: (on: boolean) => setIPadPrefs({ studyPin: on }) } : {};
+  const overProps = nb ? { study: studyLine } : page === "study" ? { study: studyLine, onPin: (on: boolean) => setIPadPrefs({ studyPin: on }) } : {};
   const sync = useSync();
   const brain = useBrain();
   const arm = useArm();
@@ -57,13 +59,12 @@ export function IPadApp() {
     transition(() => flushSync(() => setPage(k)));
     go(k);
   };
-  // the Pencil touching any page (not Study) opens the notebook
+  // the Pencil touching any page (not Study) opens the notebook, full screen, on the newest notebook's last page
   useEffect(() => {
-    if (!prefs.pencilStudy || page === "study") return;
+    if (!prefs.pencilStudy || page === "study" || nb) return;
     const f = (e: PointerEvent) => {
       if (e.pointerType !== "pen" || (e.target as Element)?.closest?.("input,textarea,button,select,.ip-over")) return;
-      sessionStorage.setItem("ip.study.tab", "notebook");
-      nav("study");
+      openNotebook();
     };
     addEventListener("pointerdown", f);
     return () => removeEventListener("pointerdown", f);
@@ -89,7 +90,7 @@ export function IPadApp() {
   const P = { home: Home, calendar: Plan, study: Study, memory: Memory, arm: Arm, settings: Settings }[page] ?? Home;
 
   return (
-    <div className={"ip" + (port ? " port" : "") + (pinned ? " pin" : "") + (prefs.calm ? " calm" : "")}>
+    <div className={"ip" + (port ? " port" : "") + (pinned ? " pin" : "") + (prefs.calm ? " calm" : "") + (nb ? " nbopen" : "")}>
       {!port && (
         <aside className="ip-side">
           <h1>Cyph <small>iPad</small></h1>
@@ -112,9 +113,15 @@ export function IPadApp() {
         {pinned && <Over pinned {...overProps} />}
       </main>
       {port && <nav className="ip-tabs">{navBtns()}</nav>}
+      {nb && (
+        <Suspense fallback={null}>
+          <NotebookFull key={`${nb.notebookId ?? ""}/${nb.pageId ?? ""}/${nb.subject ?? ""}`} {...nb} onClose={closeNotebook}
+            onBoards={() => { closeNotebook(); studyHandoff("boards"); nav("study"); }} />
+        </Suspense>
+      )}
       {!pinned && <Over pinned={false} {...overProps} />}
-      {!pinned && !ov.open && <div className="ip-handle" role="button" aria-label="Pull Cyph in" onClick={() => openCyph()} />}
-      {!pinned && !ov.open && page !== "study" && (
+      {!pinned && !ov.open && !nb && <div className="ip-handle" role="button" aria-label="Pull Cyph in" onClick={() => openCyph()} />}
+      {!pinned && !ov.open && !nb && page !== "study" && (
         <button className="ip-fab" aria-label="Open Cyph" onClick={() => openCyph()}>
           <CyphCanvas fill={0.85} max={6} live={false} />
           {unread && <i className="ip-unread" />}
