@@ -1,7 +1,7 @@
 import "./study3.css";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { ringBox } from "../lib/mistakes";
+import { fixClosesField, ringBox } from "../lib/mistakes";
 import type { Dissect } from "../lib/types";
 import { Rich } from "../ui/Rich";
 
@@ -22,7 +22,7 @@ export function Dissection({ d, image, fixLine, onChange, onFixDone }: {
   useEffect(() => setFix(d.his), [d.mistake, d.his]);
 
   const run = async (f: () => Promise<void>) => { setBusy(true); setErr(""); try { await f(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
-  const sendFix = () => run(async () => { const r = await api.studyFixLine(d.mistake, fix.trim()); onChange(r.dissect, r.say); onFixDone(); });
+  const sendFix = () => run(async () => { const r = await api.studyFixLine(d.mistake, fix.trim()); onChange(r.dissect, r.say); if (fixClosesField(r)) onFixDone(); });
   const confirm = (ok: boolean, text = "") => run(async () => { const r = await api.studyConfirmLine(d.mistake, ok, text); setReading(null); onChange(r.dissect, r.say); });
 
   const ring = image ? ringBox(d, d.line) : null;
@@ -37,7 +37,7 @@ export function Dissection({ d, image, fixLine, onChange, onFixDone }: {
         <div className="s3-dpic">
           <img src={image} alt="Your working" />
           <i className={"s3-dring" + (fixed ? " s3-dok" : "")} style={{ top: `${ring.top}%`, left: `${ring.left}%`, height: `${ring.height}%`, width: `${ring.width}%` }} />
-          {!fixed && <span className="s3-dright" style={{ top: `${ring.top + ring.height}%`, left: `${ring.left}%` }}><Rich inline text={d.right} /></span>}
+          {!fixed && d.right && <span className="s3-dright" style={{ top: `${ring.top + ring.height}%`, left: `${ring.left}%` }}><Rich inline text={d.right} /></span>}
           {fixLine && !fixed && <div className="s3-drow s3-dpicfix"><span className="s3-dn">{d.line}</span>{fixField}</div>}
         </div>
       ) : (
@@ -48,9 +48,9 @@ export function Dissection({ d, image, fixLine, onChange, onFixDone }: {
               <li key={l.n} className={bad ? (fixed ? "s3-dfixed" : "s3-dbad") : ""}>
                 <span className="s3-dn">{l.n}</span>
                 {bad && fixLine && !fixed ? fixField : (
-                  <span className="s3-dtext"><Rich inline text={bad && fixed ? d.right : l.text} /></span>
+                  <span className="s3-dtext"><Rich inline text={bad && fixed ? (l.fix || d.right || l.text) : l.text} /></span>
                 )}
-                {bad && !fixed && !fixLine && <span className="s3-dright"><Rich inline text={d.right} /></span>}
+                {bad && !fixed && !fixLine && d.right && <span className="s3-dright"><Rich inline text={d.right} /></span>}
                 <b className="s3-dmark" aria-label={bad ? (fixed ? "fixed" : "wrong") : l.ok ? "right" : ""}>{bad ? (fixed ? "✓" : "✗") : l.ok ? "✓" : ""}</b>
               </li>
             );

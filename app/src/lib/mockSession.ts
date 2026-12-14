@@ -129,6 +129,7 @@ export function createMockSession(c: Ctx) {
     const q = qs.find((x) => x.id === st.question)!;
     const v = qview(q, s.device) as SessionStep["q"] & Rec;
     if (st.type === "paragraph") { v.mode = "paragraph"; v.checklist = q.scheme.map((p) => p.point); }
+    if (st.drill) v.origin = "drill";                // as the server's drill questions are
     return { ...base, q: v as SessionStep["q"], retry: false, hints: st.hints ?? [] };
   };
   const stepTopic = (st: Sess["steps"][number]) => st.type === "card" ? c.cards.find((x) => x.id === st.card)?.topic_id ?? null : st.type === "lesson" ? (st.topic as string) : qs.find((x) => x.id === st.question)?.topic_id ?? null;
@@ -230,8 +231,9 @@ export function createMockSession(c: Ctx) {
         if (!b.pattern) return fail(400, "which mistake pattern?");
         const dq = qs.filter((q) => q.state === "active").slice(0, 3);
         if (dq.length < 3) return fail(502, "I couldn't write a fix-it drill right now. Try again in a bit.");
+        if (device === "phone") return fail(409, "None of that drill fits the phone. Try it on the PC or iPad.");   // the mock's drill is written working
         sessions.filter((s) => s.state === "open").forEach((s) => (s.state = "ended"));
-        const s: Sess = { id: c.id("z"), day: c.today(), kind: "drill", device, steps: dq.map((q) => ({ type: "question", question: q.id })), pos: 0, state: "open", started: Date.now(), headline: "Three quick ones on sign slips. Small and sharp.", before: {} };
+        const s: Sess = { id: c.id("z"), day: c.today(), kind: "drill", device, steps: dq.map((q) => ({ type: "question", question: q.id, drill: String(b.pattern) })), pos: 0, state: "open", started: Date.now(), headline: "Three quick ones on sign slips. Small and sharp.", before: {} };
         sessions.push(s); c.changed("study");
         return view(s);
       }
@@ -286,7 +288,8 @@ export function createMockSession(c: Ctx) {
         } else {
           if (!String(b.answer ?? "").trim() && !((b.images as unknown[]) ?? []).length) return fail(422, "write an answer first");
           r = markFull(q, String(b.answer ?? "") || "0.30");
-          if ((r.score ?? 0) < (r.max ?? 0)) r.dissect = mockDissect(String(b.answer ?? ""), r.score ?? 0);   // a wrong full answer: dissected
+          const pic = !String(b.answer ?? "").trim() && ((b.images as unknown[]) ?? []).length > 0;
+          if ((r.score ?? 0) < (r.max ?? 0) && !r.unsure) r.dissect = mockDissect(String(b.answer ?? ""), r.score ?? 0, pic);   // a wrong, sure full answer
         }
         r.attempt = record(q, r, st.hints?.length ?? 0);
       }

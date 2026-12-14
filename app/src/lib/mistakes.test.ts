@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterDispute, dissectKey, dissectReplies, fixLabel, patternLine, replyLabel, ringBox, spark } from "./mistakes";
+import { afterDispute, dissectKey, dissectReplies, fixLabel, patternLine, replyLabel, ringBox, spark, fixClosesField } from "./mistakes";
 import type { Dissect, MistakePattern } from "./types";
 
 const d = (p: Partial<Dissect> = {}): Dissect => ({
@@ -66,5 +66,12 @@ describe("a dispute he wins", () => {
   it("keeps it when the mark stands or is still short", () => {
     expect(afterDispute(res, { changed: false, score: 1, max: 2, points: [], headline: "Same." }).dissect).toEqual(res.dissect);
     expect(afterDispute(res, { changed: true, score: 1.5, max: 2, points: [], headline: "A bit more." }).dissect).toEqual(res.dissect);
+  });
+});
+
+describe("the fix field after a verdict (review M13)", () => {
+  it("stays open after Not yet, and closes once the line is fixed", () => {
+    expect(fixClosesField({ ok: false })).toBe(false);
+    expect(fixClosesField({ ok: true })).toBe(true);
   });
 });

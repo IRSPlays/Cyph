@@ -3,15 +3,15 @@
 import type { Lesson } from "./lesson";
 import type { Dissect, MistakePattern } from "./types";
 
-export function mockDissect(answer: string, score: number): Dissect {
-  const lines = answer.split("\n").filter((l) => l.trim());
+export function mockDissect(answer: string, score: number, picture = false): Dissect {
+  const lines = picture ? ["x^2-5x+6=0", "(x+2)(x+3)=0"] : answer.split("\n").filter((l) => l.trim());     // a picture: the lines as read
   const n = Math.min(2, Math.max(1, lines.length));
   const why = "-5x needs -2 and -3, not +2 and +3.";
   return {
     mistake: "m-mock", line: n, his: lines[n - 1] ?? "(x+2)(x+3) = 0", right: "(x-2)(x-3) = 0", why, etype: "sign", label: "Sign slip", skill: "factorising",
     lines: (lines.length ? lines : ["x^2 - 5x + 6 = 0", "(x+2)(x+3) = 0"]).map((text, i) => ({ n: i + 1, text, ok: i + 1 < n ? true : i + 1 === n ? false : null, box: null })),
-    checked: "sympy", confirm: null, state: "confirmed", pattern: { id: "p-sign", name: "Sign slip", week: 3, subjects: ["Math", "Physics"] },
-    say: `${score > 0 ? `So close! All right except **line ${n}**: ${why}` : `Here's where it went wrong: **line ${n}**. ${why}`} That's the sign slip again, 3rd time this week.`,
+    checked: "sympy", confirm: picture ? { text: lines[n - 1], conf: 0.7 } : null, state: picture ? "open" : "confirmed", pattern: { id: "p-sign", name: "Sign slip", week: 3, subjects: ["Math", "Physics"] },
+    say: `${score > 0 ? `So close! All right except **line ${n}**: ${why}` : `Here's where it went wrong: **line ${n}**. ${why}`} That's the sign slip again, 3rd time this week. Fix it and you get x = 2 or x = 3.`,
   };
 }
 

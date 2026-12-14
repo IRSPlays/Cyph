@@ -1,3 +1,4 @@
+import { mockDissect } from "./mockMistakes";
 import { describe, expect, it } from "vitest";
 import { createMockStudy } from "./mockStudy";
 
@@ -95,5 +96,24 @@ describe("mock v3 routes", () => {
     await api("POST", `/study/topics/${m[0].id}/map`, { to: m[0].suggest.id });
     expect((await api("GET", "/study/syllabus/matches")).matches).toHaveLength(0);
     expect((await api("GET", "/study/nudges")).nudges.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the mock dissects like the server (review M8)", () => {
+  it("asks to confirm a picture answer, ends the line with the answer, and fixes with his own line", async () => {
+    const d = mockDissect("", 0, true);
+    expect(d.state).toBe("open"); expect(d.confirm?.text).toBe(d.his);
+    expect(mockDissect("a\nb", 0).say).toContain("Fix it and you get x = 2 or x = 3.");
+    const h = make();
+    const r = await h("POST", "/study/mistakes/m-mock/fix", { text: "(x-2)(x-3) = 0" });
+    expect(r.dissect.lines[1].fix).toBe("(x-2)(x-3) = 0");
+    const c = await h("POST", "/study/mistakes/m-mock/confirm", { ok: false, text: "(x+2)(x+3)=0" });
+    expect(c.dissect?.state).toBe("confirmed");
+  });
+  it("tags drill steps with their pattern and refuses a drill the phone cannot fit", async () => {
+    const h = make();
+    const s = await h("POST", "/study/session", { kind: "drill", pattern: "p-sign", device: "desk" });
+    expect(s.step.q.origin).toBe("drill");
+    await expect(h("POST", "/study/session", { kind: "drill", pattern: "p-sign", device: "phone" })).rejects.toMatchObject({ status: 409 });
   });
 });

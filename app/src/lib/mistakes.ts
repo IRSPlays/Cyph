@@ -42,6 +42,9 @@ export const patternLine = (p: MistakePattern) =>
 
 /** His result after a dispute. Full marks means the server deleted the mistake it had found, so the dissection goes too:
  *  leaving it would offer Fix and Explain on a mistake that no longer exists (both 404). */
+/** "Fix line N": the field closes only when the line is fixed, so after "Not yet" he can try again straight away. */
+export const fixClosesField = (r: { ok: boolean }): boolean => r.ok;
+
 export function afterDispute(res: StepResult, r: DisputeOut): StepResult {
   const won = r.score >= r.max;
   return { ...res, points: r.points.length ? r.points : res.points, score: r.score, max: r.max, headline: r.headline, ...(won ? { dissect: null } : {}) };

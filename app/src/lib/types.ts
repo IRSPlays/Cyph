@@ -420,7 +420,7 @@ export interface StepResult {
   dissect?: Dissect | null;
 }
 // ---- study: question dissection and the mistake notebook (server: dissect.py view, mistakes.py patterns)
-export interface DissectLine { n: number; text: string; ok: boolean | null; box: [number, number, number, number] | null }
+export interface DissectLine { n: number; text: string; ok: boolean | null; box: [number, number, number, number] | null; fix?: string }
 export interface Dissect {
   mistake: string; line: number; lines: DissectLine[]; his: string; right: string; why: string; etype: string; label: string; skill: string;
   checked: "sympy" | "units" | "sigfigs" | "balance" | "model" | string;
