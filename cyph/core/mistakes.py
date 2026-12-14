@@ -229,7 +229,7 @@ class Mistakes:
         try:
             got = parse_json(self.engine.ai.generate(sysfor(subject), prompt))
         except Exception as e:                            # the model or its JSON failed: no lesson, nothing cached
-            log.warning("mistake lesson failed: %s", e)
+            log.warning("mistake lesson failed: %s", type(e).__name__)
             got = None
         if not isinstance(got, dict) or not clean_lesson(got) or "check" not in (clean_lesson(got) or {}):
             raise StudyError("I couldn't build that lesson, try again", 502)

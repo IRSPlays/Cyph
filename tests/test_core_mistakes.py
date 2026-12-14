@@ -193,6 +193,14 @@ class TestLessons(DissectBase):
         with self.assertRaises(StudyError) as e: self.eng.mistakes.lesson(self.mid)
         self.assertEqual(e.exception.code, 502)
 
+    def test_a_failed_lesson_logs_the_type_only(self):
+        def boom(*a, **k): raise ValueError("his step (x+2)(x+3) and the prompt text")
+        self.ai.generate = boom
+        with self.assertLogs("cyph.core.mistakes", "WARNING") as logs, self.assertRaises(StudyError):
+            self.eng.mistakes.lesson(self.mid)
+        self.assertIn("ValueError", "\n".join(logs.output))
+        self.assertNotIn("(x+2)", "\n".join(logs.output))
+
     def test_a_made_up_source_is_not_cited(self):
         self.ai.mlesson = {**LESSON, "source": "Chapter 9 of a book"}
         self.assertEqual(self.eng.mistakes.lesson(self.mid)["source"], "")
