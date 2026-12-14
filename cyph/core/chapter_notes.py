@@ -11,7 +11,7 @@ from .study import CARD_RULES, StudyError, now_iso, sysfor
 
 log = logging.getLogger(__name__)
 
-MAX_MATERIAL = 40000
+MAX_MATERIAL = 100000
 PROMPT = ("Write ONE revision note for the chapter \"{topic}\" from all of the imported material below (lectures, "
           "worksheets, slides). Merge what repeats, keep every fact, definition, example and diagram description, invent "
           "nothing, and order it the way the chapter is taught, with markdown headings. " + CARD_RULES +
@@ -24,11 +24,18 @@ class ChapterNotes:
         self.st.run("CREATE TABLE IF NOT EXISTS chapter_notes(topic_id TEXT PRIMARY KEY, subject_id TEXT, body TEXT, "
                     "edited INTEGER DEFAULT 0, sources TEXT DEFAULT '[]', updated TEXT)")
         self._busy: set[str] = set()
+        self._failed: dict[str, str] = {}      # chapters whose last write failed: not retried until he asks
         self._lock = threading.Lock()
 
     def _imports(self, tid: str) -> list[dict]:
-        return [dict(r) for r in self.st.q("SELECT id, title, body, subject_id FROM notes WHERE topic_id=? AND kind='import' "
-                                            "AND source_id<>'' ORDER BY created", (tid,))]
+        """His imports for the chapter, one per file (a retried import makes a new note for the same file)."""
+        out, seen = [], set()
+        for r in self.st.q("SELECT id, source_id, title, body, subject_id FROM notes WHERE topic_id=? AND kind='import' "
+                           "AND source_id<>'' ORDER BY created", (tid,)):
+            if r["source_id"] not in seen:
+                seen.add(r["source_id"])
+                out.append(dict(r))
+        return out
 
     def list(self, subject_id: str | None = None) -> list[dict]:
         rows = self.st.q("SELECT t.id topic_id, t.name topic, s.id subject_id, s.name subject, s.color, COUNT(n.id) sources, "
@@ -40,25 +47,39 @@ class ChapterNotes:
                          (subject_id,) if subject_id else ())
         return [{**dict(r), "edited": bool(r["edited"]), "ready": r["updated"] is not None} for r in rows]
 
-    def get(self, tid: str) -> dict:
-        topic = self.st.one("SELECT id, name, subject_id FROM topics WHERE id=?", (tid,))
-        if not topic:
+    def get(self, tid: str, retry: bool = False) -> dict:
+        topic = self.st.one("SELECT id, name, subject_id, code FROM topics WHERE id=?", (tid,))
+        if not topic or (topic["code"] or "") == "unfiled":
             raise StudyError("no such chapter", 404)
         imports = self._imports(tid)
-        row = self.st.one("SELECT * FROM chapter_notes WHERE topic_id=?", (tid,))
-        have = json.loads(row["sources"]) if row else []
-        new = [n for n in imports if n["id"] not in have]
-        if row and row["edited"] and new:                       # his text stays; the new imports go at the end
-            body = row["body"] + "".join(f"\n\n## New from {n['title']}\n\n{n['body']}" for n in new)
-            self._save(tid, topic["subject_id"], body, True, have + [n["id"] for n in new])
-        elif imports and (not row or new):
+        with self._lock:                                # two devices opening it at once append once
+            row = self.st.one("SELECT * FROM chapter_notes WHERE topic_id=?", (tid,))
+            have = json.loads(row["sources"]) if row else []
+            new = [n for n in imports if n["source_id"] not in have]
+            if row and row["edited"] and new:           # his text stays; the new imports go at the end
+                body = row["body"] + "".join(f"\n\n## New from {n['title']}\n\n{n['body']}" for n in new)
+                self._save(tid, topic["subject_id"], body, True, have + [n["source_id"] for n in new])
+                new = []
+        failed = self._failed.get(tid)
+        if imports and (not row or new) and (retry or not failed):
+            self._failed.pop(tid, None)
             if self.svc.background:
                 self._start(tid, topic["name"], imports)
             else:
-                self._write(tid, topic["name"], imports)
+                try:
+                    self._write(tid, topic["name"], imports)
+                except Exception:
+                    pass                                # recorded in _failed; shown as "failed"
         row = self.st.one("SELECT * FROM chapter_notes WHERE topic_id=?", (tid,))
-        writing = tid in self._busy
-        return {"topic_id": tid, "topic": topic["name"], "state": "writing" if writing or not row else "ready",
+        if tid in self._busy:
+            state = "writing"
+        elif tid in self._failed and not row:
+            state = "failed"
+        elif not imports and not row:
+            state = "empty"
+        else:
+            state = "ready" if row else "writing"
+        return {"topic_id": tid, "topic": topic["name"], "state": state, "error": self._failed.get(tid, ""),
                 "body": row["body"] if row else "", "edited": bool(row and row["edited"]),
                 "sources": [n["title"] for n in imports], "updated": row["updated"] if row else None}
 
@@ -70,27 +91,33 @@ class ChapterNotes:
         threading.Thread(target=self._write, args=(tid, name, imports), daemon=True, name="chapter-note").start()
 
     def _write(self, tid, name, imports):
+        self._busy.add(tid)
         try:
-            text, used = "", []
+            text, used, left = "", [], []
             for n in imports:
                 part = f"### {n['title']}\n{n['body']}\n\n"
                 if used and len(text) + len(part) > MAX_MATERIAL:
-                    break
+                    left.append(n["title"])
+                    continue
                 text += part[:MAX_MATERIAL]
-                used.append(n["id"])
+                used.append(n)
             subj = self.st.one("SELECT name FROM subjects WHERE id=?", (imports[0]["subject_id"],))
             body = str(self.svc.ai.generate(sysfor(subj["name"] if subj else ""), PROMPT.replace("{topic}", name) + text) or "").strip()
             if not body:
                 raise StudyError("the model wrote nothing")
-            row = self.st.one("SELECT edited FROM chapter_notes WHERE topic_id=?", (tid,))
-            if row and row["edited"]:
-                return                                          # he edited it while it was being written: his wins
-            self._save(tid, imports[0]["subject_id"], body, False, [n["id"] for n in imports])
+            if left:                                    # never silently: he can open those imports himself
+                body += "\n\n_Not included (too long to fit in one note): " + ", ".join(left) + "._"
+            with self._lock:
+                row = self.st.one("SELECT edited FROM chapter_notes WHERE topic_id=?", (tid,))
+                if row and row["edited"]:
+                    return                              # he edited it while it was being written: his wins
+                self._save(tid, imports[0]["subject_id"], body, False, [n["source_id"] for n in imports])
             self.svc.changed("study")
         except Exception as e:
+            self._failed[tid] = ("Today's free AI requests are used up." if "429" in str(e) or getattr(e, "code", 0) == 429
+                                 else "Cyph could not write this chapter just now.")
             log.warning("chapter note failed: %s", type(e).__name__)
-            if not self.svc.background:
-                raise
+            raise
         finally:
             self._busy.discard(tid)
 
@@ -103,6 +130,6 @@ class ChapterNotes:
         if not topic:
             raise StudyError("no such chapter", 404)
         row = self.st.one("SELECT sources FROM chapter_notes WHERE topic_id=?", (tid,))
-        have = json.loads(row["sources"]) if row else [n["id"] for n in self._imports(tid)]
+        have = json.loads(row["sources"]) if row else [n["source_id"] for n in self._imports(tid)]
         self._save(tid, topic["subject_id"], str(body)[:200000], True, have)
         return self.get(tid)

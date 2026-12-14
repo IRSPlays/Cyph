@@ -31,7 +31,10 @@ export function ChapterList({ chapters, onOpen }: { chapters: Chapter[]; onOpen:
   );
 }
 
-export function ChapterView({ note, onSave, onAsk, onBack }: { note: ChapterNote; onSave: (body: string) => Promise<void>; onAsk: () => void; onBack: () => void }) {
+/** Ask the server again only while Cyph is writing; a failed or empty chapter waits for him. */
+export const keepPolling = (state: ChapterNote["state"]) => state === "writing";
+
+export function ChapterView({ note, onSave, onAsk, onBack, onRetry }: { note: ChapterNote; onSave: (body: string) => Promise<void>; onAsk: () => void; onBack: () => void; onRetry?: () => void }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(note.body);
   const [busy, setBusy] = useState(false);
@@ -48,6 +51,10 @@ export function ChapterView({ note, onSave, onAsk, onBack }: { note: ChapterNote
       <p className="ip-small">Written from {note.sources.join(", ")}{note.edited ? " · edited by you; new imports are added at the end" : ""}</p>
       {note.state === "writing"
         ? <div className="ip-row2"><span className="ip-spin" /><p className="ip-small">Cyph is writing this chapter from your imports. It takes about a minute.</p></div>
+        : note.state === "failed"
+          ? <div className="ip-err">{note.error || "Cyph could not write this chapter just now."} {onRetry && <button className="ip-chip sm" onClick={onRetry}>Try again</button>}</div>
+        : note.state === "empty"
+          ? <p className="ip-small">Nothing imported for this chapter yet. Import a PDF or slides and file it here.</p>
         : editing
           ? <textarea className="ip-in ip-chedit" value={text} onChange={(e) => setText(e.target.value)} aria-label={`Edit ${note.topic}`} />
           : <div className="ip-rd"><Rich text={note.body} /></div>}
@@ -59,17 +66,18 @@ export function CyphNotes({ subject, onAsk }: { subject?: string; onAsk?: (topic
   const list = useResource(studyChapters(subject));
   const [open, setOpen] = useState<string | null>(null);
   const [note, setNote] = useState<ChapterNote | null>(null);
+  const [retryAt, setRetryAt] = useState(0);              // bumped by "Try again": the next load asks Cyph to write it again
   useEffect(() => {
     if (!open) { setNote(null); return; }
     let live = true;
     let t: ReturnType<typeof setTimeout> | undefined;
-    const load = () => api.studyChapter(open).then((n) => { if (!live) return; setNote(n); if (n.state === "writing") t = setTimeout(load, 3000); })
+    const load = (retry = false) => api.studyChapter(open, retry).then((n) => { if (!live) return; setNote(n); if (keepPolling(n.state)) t = setTimeout(() => load(), 3000); })
       .catch((e) => { if (live) { toast(errText(e)); setOpen(null); } });
-    void load();
+    void load(retryAt > 0);
     return () => { live = false; if (t) clearTimeout(t); };
-  }, [open]);
+  }, [open, retryAt]);
   if (open) return note ? (
-    <ChapterView note={note} onBack={() => setOpen(null)} onAsk={() => onAsk?.(note.topic)}
+    <ChapterView note={note} onBack={() => { setOpen(null); setRetryAt(0); }} onAsk={() => onAsk?.(note.topic)} onRetry={() => setRetryAt(Date.now())}
       onSave={async (body) => { try { setNote(await api.studyChapterEdit(note.topic_id, body)); toast("Saved."); invalidate("study"); } catch (e) { toast(errText(e)); throw e; } }} />
   ) : <span className="ip-spin" />;
   if (!list.ready) return <span className="ip-spin" />;

@@ -987,8 +987,8 @@ def add_study_routes(app, d, auth, changed):
         return {"chapters": guard(lambda: svc().chapters.list(subject))}
 
     @app.get("/study/chapters/{tid}")
-    def chapter(tid: str, dev: dict = Depends(auth)):
-        return guard(lambda: svc().chapters.get(tid))
+    def chapter(tid: str, retry: bool = False, dev: dict = Depends(auth)):
+        return guard(lambda: svc().chapters.get(tid, retry))
 
     @app.put("/study/chapters/{tid}")
     def chapter_edit(tid: str, body: ChapterIn, dev: dict = Depends(auth)):

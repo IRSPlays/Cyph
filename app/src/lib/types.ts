@@ -508,4 +508,4 @@ export interface CardMerge { id: string; at: string; kept: { id: string; front: 
 /** A chapter in Cyph's notes: a topic with imports, and whether Cyph has written its note yet. */
 export interface Chapter { topic_id: string; topic: string; subject_id: string; subject: string; color: string; sources: number; edited: boolean; ready: boolean; updated: string | null }
 /** One chapter of Cyph's notes. "writing" while the model writes it; poll until "ready". */
-export interface ChapterNote { topic_id: string; topic: string; state: "writing" | "ready"; body: string; edited: boolean; sources: string[]; updated: string | null }
+export interface ChapterNote { topic_id: string; topic: string; state: "writing" | "ready" | "failed" | "empty"; error?: string; body: string; edited: boolean; sources: string[]; updated: string | null }

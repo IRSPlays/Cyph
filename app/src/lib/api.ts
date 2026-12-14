@@ -95,7 +95,7 @@ export const api = {
   studyRenameTopic: (id: string, name: string) => ipc.api<unknown>("PATCH", `/study/topics/${id}`, { name }),
   studyMergeTopic: (id: string, into: string) => ipc.api<unknown>("PATCH", `/study/topics/${id}`, { merge_into: into }),
   studyChapters: (subject?: string) => ipc.api<{ chapters: Chapter[] }>("GET", `/study/chapters${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`),
-  studyChapter: (id: string) => ipc.api<ChapterNote>("GET", `/study/chapters/${encodeURIComponent(id)}`),
+  studyChapter: (id: string, retry = false) => ipc.api<ChapterNote>("GET", `/study/chapters/${encodeURIComponent(id)}${retry ? "?retry=true" : ""}`),
   studyChapterEdit: (id: string, body: string) => ipc.api<ChapterNote>("PUT", `/study/chapters/${encodeURIComponent(id)}`, { body }),
   studyMerges: () => ipc.api<{ merges: CardMerge[] }>("GET", "/study/merges"),
   studyMergeUndo: (id: string) => ipc.api<{ ok: boolean }>("POST", `/study/merges/${id}/undo`),

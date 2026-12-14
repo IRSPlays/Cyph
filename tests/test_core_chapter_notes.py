@@ -92,5 +92,63 @@ def test_the_app_lists_reads_and_saves_chapters(tmp_path):
         assert c.put(f"/study/chapters/{tid}", json={"body": "Edited."}, headers=h).json()["edited"] is True
         assert c.get(f"/study/chapters/{tid}", headers=h).json()["body"] == "Edited."
         assert c.get("/study/chapters/nope", headers=h).status_code == 404
+        asked, real = [], svc.chapters.get
+        svc.chapters.get = lambda t, retry=False: asked.append(retry) or real(t, retry)
+        c.get(f"/study/chapters/{tid}?retry=true", headers=h)
+        assert asked == [True]                                     # "Try again" reaches the writer
     finally:
         devices.close()
+
+
+def test_a_failed_write_says_so_and_does_not_ask_again_until_he_retries(tmp_path):
+    st, chem, svc, ai, = setup(tmp_path)[:4]
+    def boom(system, prompt, parts=()):
+        ai.prompts.append(prompt)
+        raise RuntimeError("429")
+    ai.generate = boom
+    tid = topic_id(st)
+    try:
+        svc.chapters.get(tid)
+    except Exception:
+        pass
+    got = svc.chapters.get(tid)
+    assert got["state"] == "failed" and len(ai.prompts) == 1          # no new call on every poll
+    ai.generate = lambda system, prompt, parts=(): "# Rate of reactions\n\nok"
+    assert svc.chapters.get(tid, retry=True)["state"] == "ready"
+
+
+def test_a_chapter_with_no_imports_is_empty_not_writing(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    tid = st.topic(chem["id"], "Redox")
+    assert svc.chapters.get(tid)["state"] == "empty" and ai.prompts == []
+
+
+def test_reimporting_the_same_file_is_not_added_twice_to_an_edited_chapter(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    tid = topic_id(st)
+    svc.chapters.get(tid)
+    svc.chapters.edit(tid, "Mine.")
+    st.add_note(chem["id"], "Lecture 2", "Kc expression.", "import", "s3", "Rate of reactions")
+    svc.chapters.get(tid)
+    old = st.one("SELECT id FROM notes WHERE source_id='s3'")["id"]
+    st.remove_note(old)                                               # a retry of the import: same file, new note
+    st.add_note(chem["id"], "Lecture 2", "Kc expression.", "import", "s3", "Rate of reactions")
+    assert svc.chapters.get(tid)["body"].count("## New from Lecture 2") == 1
+
+
+def test_unfiled_is_not_a_chapter(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    unf = st.unfiled_topic(chem["id"])
+    try:
+        svc.chapters.get(unf)
+        raise AssertionError("Unfiled opened as a chapter")
+    except Exception as e:
+        assert getattr(e, "code", None) == 404
+
+
+def test_material_too_long_to_include_is_named(tmp_path, monkeypatch):
+    import cyph.core.chapter_notes as cn
+    monkeypatch.setattr(cn, "MAX_MATERIAL", 80)
+    st, chem, svc, ai = setup(tmp_path)
+    got = svc.chapters.get(topic_id(st))
+    assert "Worksheet" in got["body"].split("\n")[-1] and "too long" in got["body"]
