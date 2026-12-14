@@ -62,6 +62,7 @@ function General() {
       <div className="ip-grp"><h4>iPad</h4><div className="ip-card">
         <div className="ip-row"><div>Pencil opens the notebook<small>Touch any page with the Apple Pencil to start writing</small></div><Toggle on={ip.pencilStudy} label="pencil opens notebook" onClick={() => setIPadPrefs({ pencilStudy: !ip.pencilStudy })} /></div>
         <div className="ip-row"><div>Palm rejection<small>Once you use the Pencil, fingers scroll the page instead of drawing</small></div><Toggle on={ip.palm} label="palm rejection" onClick={() => setIPadPrefs({ palm: !ip.palm })} /></div>
+        <div className="ip-row"><div>Pencil diagnostics<small>Shows a small log of any stroke Safari cuts short, to find what goes wrong</small></div><Toggle on={ip.pendebug} label="pencil diagnostics" onClick={() => setIPadPrefs({ pendebug: !ip.pendebug })} /></div>
         <div className="ip-row"><div>Keep Cyph pinned in landscape<small>He sits beside every page instead of sliding over it</small></div><Toggle on={ip.pin} label="pin Cyph" onClick={() => setIPadPrefs({ pin: !ip.pin })} /></div>
         <div className="ip-row"><div>Reduce motion<small>Almost no animation</small></div><Toggle on={ip.calm} label="reduce motion" onClick={() => setIPadPrefs({ calm: !ip.calm })} /></div>
       </div></div>

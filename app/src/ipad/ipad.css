@@ -600,3 +600,8 @@
 .ip-weak-t b{display:block;font-weight:500;font-size:13px}
 .ip-weak-t small{display:block;margin-top:2px}
 .ip-weak:focus-visible{outline:2px solid var(--ne);outline-offset:2px;border-radius:8px}
+
+/* Pencil diagnostics: above everything, never in the way of a touch */
+.ip-pendbg{position:fixed;left:calc(12px + var(--sl,0px));bottom:calc(12px + var(--sbm,0px));z-index:80;max-width:min(460px,70vw);padding:10px 12px;border-radius:12px;background:rgba(10,12,8,.82);color:#d8e6c8;font:11px/1.45 "DM Mono",ui-monospace,monospace;pointer-events:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.ip-pendbg b{display:block;color:var(--ne);font-weight:500;margin-bottom:4px}
+.ip-pendbg i{font-style:normal;color:var(--dim)}

@@ -28,6 +28,7 @@ import { ZoomPill } from "./BoardParts";
 import { InkCard } from "./InkCard";
 import { DEVICE } from "./Session";
 import { usePinchZoom } from "./usePinchZoom";
+import { useStylusGuard } from "./useStylusGuard";
 
 const PAPER = { "--rule": `${(RULE / PAGE_H) * 100}%`, "--margin": `${(MARGIN_X / PAGE_W) * 100}%`, "--col": `${(RULE / PAGE_W) * 100}%` } as React.CSSProperties;
 const NOT_NOW = (label = "Not now") => ({ label, onPick: () => closeCyph() });
@@ -301,6 +302,7 @@ function Sheet({ page, n, onSaved, check, hidePal, flush, zoom, onZoom }: {
   const pg = usePage({ page, onSaved, n });
   const scroll = useRef<HTMLDivElement>(null);
   usePinchZoom(scroll, zoom, onZoom);
+  useStylusGuard(scroll);
   const [making, setMaking] = useState(false);
   const [inkCard, setInkCard] = useState<{ card: StudyCard; read: string; conf: number } | null>(null);
   useEffect(() => { if (flush) flush.current = pg.flush; });

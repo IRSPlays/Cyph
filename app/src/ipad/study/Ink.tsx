@@ -9,8 +9,9 @@ import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { BoardItem, InkStroke, StudyBoard, StudyPage } from "../../lib/types";
 import { errText, Icon, Sheet, useIPadPrefs, useTwice } from "../kit";
-import { getPencilOnly, isEraserEnd, shouldIgnoreTouch } from "../../lib/pencil";
+import { getPencilOnly, isEraserEnd, logPen, markPencil, sawPencil, shouldIgnoreTouch } from "../../lib/pencil";
 import { PageBg } from "../../study3/PageCanvas";
+import { useStylusGuard } from "./useStylusGuard";
 
 /** The shared palette, as ink on cream paper. */
 const PAPER: Record<string, string> = { "#e8e4d8": "#1d2a6b", "#5dff7a": "#1f8a3a", "#d9984a": "#b8641a", "#f08a73": "#c0392b", "#5b9fb8": "#2a6f93", "#b79df0": "#6a4bb5" };
@@ -79,7 +80,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   const lasso = useRef<number[][]>([]);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const moveBase = useRef<InkStroke[] | null>(null);
-  const sawPen = useRef(false);
+  const sawPen = useRef(sawPencil());                 // palm rejection from the first touch once this iPad has seen a Pencil
   const penId = useRef<number | null>(null);
   const penType = useRef("");
   const lastPenUp = useRef(0);
@@ -134,14 +135,18 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     if (e.pointerType === "touch" && pinching()) { dropTouch(); return; }     // a second finger: the page zooms instead
     rectRef.current = cv.current?.getBoundingClientRect() ?? null;
     const pencilOnly = getPencilOnly();
-    if (e.pointerType === "pen") sawPen.current = true;
+    if (e.pointerType === "pen") { sawPen.current = true; markPencil(); }
     else if (shouldIgnoreTouch(lastPenUp.current, performance.now(), e.pointerType, pencilOnly || (sawPen.current && prefs.palm))) {
       // palm rejection / no-lift guard: a finger scrolls instead of drawing
       const sc = scroller();
       if (sc && penId.current == null) { pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; (e.target as Element).setPointerCapture(e.pointerId); }
       return;
     }
-    if (penId.current != null) return;
+    if (penId.current != null) {
+      if (e.pointerType !== "pen" || penType.current === "pen") return;
+      dropTouch();                                         // a palm got there first: the Pencil takes over, the palm's mark goes
+      logPen({ kind: "drop", type: "touch", note: "the Pencil took over from a palm or finger" });
+    }
     (e.target as Element).setPointerCapture(e.pointerId);
     penId.current = e.pointerId;
     penType.current = e.pointerType;
@@ -205,6 +210,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   };
   const up = (e: React.PointerEvent) => {
     if (e.pointerType === "pen") lastPenUp.current = performance.now();
+    if (e.type === "pointercancel") logPen({ kind: "cancel", type: e.pointerType, note: e.pointerId === penId.current ? "notebook: stroke cut short by Safari (kept what was drawn)" : "notebook: other pointer" });
     if (pan.current) { if (e.pointerId === pan.current.id) pan.current = null; return; }
     if (e.pointerId !== penId.current) return;
     penId.current = null;
@@ -237,7 +243,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   const clear = () => { if (latest.current.length) change([]); setLoop(null); };
   const pick = (t: Tool) => { setTool(t); setSel(new Set()); setLoop(null); lasso.current = []; redraw(); };
   const clearLoop = () => setLoop(null);
-  return { strokes, cv, tool, pick, color, setColor, width, setWidth, ruler, setRuler, sel, loop, clearLoop, delSel, doUndo, doRedo, clear, canUndo: undo.current.length > 0, canRedo: redo.current.length > 0, handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, onTouchStart: (e: React.TouchEvent) => { if (e.touches.length <= 1) e.preventDefault(); }, onContextMenu: (e: React.MouseEvent) => e.preventDefault() } };
+  return { strokes, cv, tool, pick, color, setColor, width, setWidth, ruler, setRuler, sel, loop, clearLoop, delSel, doUndo, doRedo, clear, canUndo: undo.current.length > 0, canRedo: redo.current.length > 0, handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, onContextMenu: (e: React.MouseEvent) => e.preventDefault() } };
 }
 
 export type Ink = ReturnType<typeof useInk>;
@@ -290,6 +296,8 @@ const PW = 1000, PH = 1300;
 /** Write the answer with the Pencil; the picture goes to Cyph with the answer. Nothing is stored. */
 export const InkPad = forwardRef<PadHandle, { disabled?: boolean; onInk?: (has: boolean) => void; banner?: React.ReactNode; bg?: "lined" | "grid" }>(function InkPad({ disabled, onInk, banner, bg = "lined" }, ref) {
   const k = useInk({ W: PW, H: PH, initial: [], disabled, onChange: (s) => onInk?.(s.length > 0) });
+  const paper = useRef<HTMLDivElement>(null);
+  useStylusGuard(paper);
   useImperativeHandle(ref, () => ({
     empty: () => k.strokes.length === 0,
     jpeg: () => {
@@ -303,7 +311,7 @@ export const InkPad = forwardRef<PadHandle, { disabled?: boolean; onInk?: (has: 
   return (
     <div className="ip-paperwrap">
       {banner && <div className="ip-qbanner">{banner}</div>}
-      <div className="ip-paper">
+      <div className="ip-paper" ref={paper}>
         <div className={"ip-sheetpg " + bg}><canvas ref={k.cv} width={PW} height={PH} style={{ aspectRatio: `${PW}/${PH}` }} {...k.handlers} aria-label="answer pad" /></div>
       </div>
       {!disabled && <Tools k={k} full={false} extra={<button aria-label="clear" onClick={k.clear}><Icon k="trash" size={17} /></button>} />}

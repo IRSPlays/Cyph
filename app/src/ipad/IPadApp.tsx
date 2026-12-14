@@ -17,6 +17,7 @@ import { useVoice } from "../lib/voiceStore";
 import { CyphCanvas } from "../ui/CyphCanvas";
 import { closeNotebook, Icon, openCyph, openNotebook, setIPadPrefs, studyHandoff, transition, useIPadPrefs, useNotebookAt, useOver, usePortrait, useStudyFocus } from "./kit";
 import { Over, useOverStudy } from "./Over";
+import { PenDebug } from "./PenDebug";
 import { Home } from "./Home";
 import "./ipad.css";
 
@@ -138,6 +139,7 @@ export function IPadApp() {
           {unread && <i className="ip-unread" />}
         </button>
       )}
+      {prefs.pendebug && <PenDebug />}
       <div className={"ip-toast" + (toastText ? " on" : "")} role="status">{toastText || lastToast}</div>
     </div>
   );

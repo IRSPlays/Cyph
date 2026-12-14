@@ -136,9 +136,11 @@ export interface IPadPrefs {
   palm: boolean;
   /** the left bar folded to icons (landscape) */
   rail: boolean;
+  /** show the Pencil diagnostics log in the corner */
+  pendebug: boolean;
 }
 const KEY = "cyph.ipad";
-const DEF: IPadPrefs = { pin: false, studyPin: true, pencilStudy: true, calm: false, palm: true, rail: false };
+const DEF: IPadPrefs = { pin: false, studyPin: true, pencilStudy: true, calm: false, palm: true, rail: false, pendebug: false };
 let prefs: IPadPrefs = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEF; } })();
 const subs = new Set<() => void>();
 export const useIPadPrefs = () => useSyncExternalStore((l) => (subs.add(l), () => void subs.delete(l)), () => prefs);

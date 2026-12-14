@@ -118,3 +118,45 @@ export async function flushBoardQueue(boardId: string, send: (it: BoardItem) => 
   }
   return sent;
 }
+
+/* ---------- keeping the Pencil's stroke when a palm lands (Safari) ----------
+   iPadOS hands a stroke to its own gestures (Scribble, scrolling, text selection) unless the touch events are cancelled,
+   then fires pointercancel and the stroke is cut. React's touch listeners are passive, so preventDefault there does
+   nothing: the guard is a native { passive: false } listener (useStylusGuard) built on these rules. */
+
+/** Cancel these touches so Safari does nothing with them: whenever the Pencil is on the glass, palm included. */
+export function blockTouches(touches: ArrayLike<{ touchType?: string }>): boolean {
+  return Array.from(touches).some((t) => t.touchType === "stylus");
+}
+
+/** A second touch landing (a pinch, or a palm's second contact) drops the stroke in progress only if a finger drew it. */
+export function touchEndsStroke(activeType: string | null): boolean {
+  return activeType === "touch";
+}
+
+/** Two contacts only start zooming once their spread changes by more than `slop` px: a resting palm never zooms. */
+export function pinchBegan(start: FingerPair, cur: FingerPair, slop = 24): boolean {
+  const d = (p: FingerPair) => Math.hypot(p.x2 - p.x1, p.y2 - p.y1);
+  return Math.abs(d(cur) - d(start)) > slop;
+}
+
+/** Pencil diagnostics (Settings → Pencil diagnostics): the last 40 cancels and dropped strokes, to see what Safari did. */
+export interface PenEvent { t: number; kind: string; type: string; note?: string }
+const penLogBuf: PenEvent[] = [];
+const penSubs = new Set<() => void>();
+export function logPen(e: Omit<PenEvent, "t">): void {
+  penLogBuf.push({ t: Date.now(), ...e });
+  if (penLogBuf.length > 40) penLogBuf.splice(0, penLogBuf.length - 40);
+  penSubs.forEach((s) => s());
+}
+export const penEvents = (): PenEvent[] => penLogBuf.slice();
+export const onPenLog = (l: () => void) => (penSubs.add(l), () => void penSubs.delete(l));
+
+/** Once a Pencil has touched this iPad, palm rejection is on from the first touch of every page (kept across visits). */
+const SAW_KEY = "cyph_saw_pencil";
+export function sawPencil(): boolean {
+  try { return localStorage.getItem(SAW_KEY) === "1"; } catch { return false; }
+}
+export function markPencil(): void {
+  try { if (!sawPencil()) localStorage.setItem(SAW_KEY, "1"); } catch { /* private mode: this visit only */ }
+}

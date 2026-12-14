@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { COLORS, simplify } from "../../lib/ink";
-import { isEraserEnd, pinchTransform, shouldIgnoreTouch, type Cam, type FingerPair } from "../../lib/pencil";
+import { isEraserEnd, logPen, markPencil, pinchBegan, sawPencil, pinchTransform, shouldIgnoreTouch, touchEndsStroke, type Cam, type FingerPair } from "../../lib/pencil";
+import { useStylusGuard } from "./useStylusGuard";
 import { pageImage } from "../../lib/resources";
 import { useResource } from "../../lib/store";
 import type { BoardItem } from "../../lib/types";
@@ -47,10 +48,13 @@ export function BoardCanvas({
   const dragItem = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const prevPair = useRef<FingerPair | null>(null);
+  const pinchFrom = useRef<FingerPair | null>(null);           // where two contacts landed; they zoom only once they spread
+  const activeType = useRef<string | null>(null);              // what drew the stroke in progress: a palm never drops the Pencil's
+  useStylusGuard(wrapRef);
   const camRef = useRef(cam);
   camRef.current = cam;
   const prefs = useIPadPrefs();
-  const sawPen = useRef(false);
+  const sawPen = useRef(sawPencil());
   const erasing = useRef<string | null>(null);     // the sweep's undo key while the eraser is down
   const dragKey = useRef("");
 
@@ -155,15 +159,19 @@ export function BoardCanvas({
 
   const down = (e: React.PointerEvent) => {
     rectRef.current = wrapRef.current?.getBoundingClientRect() ?? null;
-    if (e.pointerType === "pen") sawPen.current = true;
+    if (e.pointerType === "pen") { sawPen.current = true; markPencil(); }
     if (e.pointerType === "touch") {
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.current.size >= 2) {
+        if (penId.current != null && !touchEndsStroke(activeType.current)) return;   // a palm while the Pencil writes: ignored
+        if (penId.current != null) logPen({ kind: "drop", type: "touch", note: "second finger: finger stroke dropped" });
         liveStroke.current = null;
         erasing.current = null;
         dragItem.current = null;
         penId.current = null;
-        prevPair.current = pairOf();
+        activeType.current = null;
+        pinchFrom.current = pairOf();
+        prevPair.current = null;
         return;
       }
       const palm = pencilOnly || (sawPen.current && prefs.palm);
@@ -172,14 +180,19 @@ export function BoardCanvas({
         if (palm && penId.current == null) {
           (e.currentTarget as Element).setPointerCapture(e.pointerId);
           penId.current = e.pointerId;
+          activeType.current = "touch";
           dragItem.current = { id: "__pan__", startX: e.clientX, startY: e.clientY, origX: camRef.current.x, origY: camRef.current.y };
         }
         return;
       }
     }
-    if (penId.current != null) return;
+    if (penId.current != null) {
+      if (e.pointerType !== "pen" || activeType.current === "pen") return;
+      liveStroke.current = null; erasing.current = null; dragItem.current = null;     // the Pencil beats a finger's pan or stroke
+    }
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     penId.current = e.pointerId;
+    activeType.current = e.pointerType;
     const [wx, wy] = toWorld(e.clientX, e.clientY);
 
     if ((tool === "sticky" || tool === "shape" || tool === "text") && !isEraserEnd(e)) {
@@ -210,9 +223,10 @@ export function BoardCanvas({
   const move = (e: React.PointerEvent) => {
     if (e.pointerType === "touch" && touches.current.has(e.pointerId)) {
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (touches.current.size >= 2 && prevPair.current) {
+      if (touches.current.size >= 2 && pinchFrom.current) {
         const cur = pairOf();
-        if (cur) {
+        if (cur && !prevPair.current && pinchBegan(pinchFrom.current, cur)) prevPair.current = cur;   // a resting palm never zooms
+        else if (cur && prevPair.current) {
           onCam(pinchTransform(prevPair.current, cur, camRef.current));
           prevPair.current = cur;
         }
@@ -253,10 +267,12 @@ export function BoardCanvas({
     if (e.pointerType === "pen") lastPenUp.current = performance.now();
     if (e.pointerType === "touch") {
       touches.current.delete(e.pointerId);
-      if (touches.current.size < 2) prevPair.current = null;
+      if (touches.current.size < 2) { prevPair.current = null; pinchFrom.current = null; }
     }
+    if (e.type === "pointercancel") logPen({ kind: "cancel", type: e.pointerType, note: e.pointerId === penId.current ? "board: stroke cut short by Safari" : "board: other pointer" });
     if (e.pointerId !== penId.current) return;
     penId.current = null;
+    activeType.current = null;
     if (erasing.current) { erasing.current = null; return; }
     if (dragItem.current) {
       dragItem.current = null;
@@ -292,7 +308,6 @@ export function BoardCanvas({
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
-      onTouchStart={(e) => { if (e.touches.length <= 1) e.preventDefault(); }}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="bdf-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>
