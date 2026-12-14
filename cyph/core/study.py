@@ -1602,9 +1602,16 @@ class StudyService:
                 st.remove_note(old["id"])
             st.drop_made(sid)
             note = st.add_note(src["subject_id"], title, str(got["clean_notes"]), "import", sid, got.get("topic"), embs)
+            made = 0
             for c in (got.get("cards") or [])[:AI_CARD_CEILING]:      # drafts: each one waits for his swipe (keep, edit or bin)
                 if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("back") or "").strip():
                     st.add_card(src["subject_id"], c["front"], c["back"], "draft", got.get("topic"), note["id"], source_id=sid)
+                    made += 1
+            if not made:                                 # notes but no cards (a long deck): ask once more, from the notes
+                try:
+                    self.draft_cards(note_id=note["id"], source_id=sid)
+                except StudyError:
+                    log.info("import drafted no cards")
             from .session import save_questions
             save_questions(st, src, got.get("questions") or [], got.get("topic"), meta, data)
             if src.get("topic_id"):                      # his topic wins over whatever the model said
@@ -1672,7 +1679,7 @@ class StudyService:
         return done
 
     # -- cards
-    def draft_cards(self, subject_ref=None, note_id=None, text="", n: int | None = None, topic=None):
+    def draft_cards(self, subject_ref=None, note_id=None, text="", n: int | None = None, topic=None, source_id=None):
         n = AI_CARD_CEILING if n is None else max(1, min(int(n), AI_CARD_CEILING))
         if note_id:
             note = self.store.note(note_id)
@@ -1690,7 +1697,8 @@ class StudyService:
         out = []
         for c in got[:n]:
             if isinstance(c, dict) and str(c.get("front", "")).strip() and str(c.get("back", "")).strip():
-                out.append(self.store.add_card(subject_id, c["front"], c["back"], "draft", topic, note_id))
+                out.append(self.store.add_card(subject_id, c["front"], c["back"], "draft", topic, note_id,
+                                               **({"source_id": source_id} if source_id else {})))
         if not out:
             raise StudyError("I could not make cards from that")
         self.changed("study")

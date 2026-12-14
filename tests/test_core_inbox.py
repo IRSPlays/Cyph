@@ -1,5 +1,6 @@
 """The inbox files nothing by itself: he picks the subject (and maybe a topic) for every file; one file at a time; a receipt."""
 import base64
+import json
 import unittest
 
 from fastapi.testclient import TestClient
@@ -132,6 +133,40 @@ class TestFlakyReply(Base):
         self.ai.generate = bad
         s = self.svc.import_source("Chemistry", "a.txt", "text/plain", text="x")
         self.assertEqual((self.store.source(s["id"])["status"], self.store.source(s["id"])["error"], len(n)), ("failed", "I could not read that material", 2))
+
+
+class TestNoCards(Base):
+    """The real model read a 12 kB Periodic Table deck into good notes and no cards (2026-12-14). Then ask for cards once."""
+    def setUp(self):
+        super().setUp()
+        real, self.calls = self.ai.generate, []
+        def gen(system, prompt, parts=()):
+            if "Turn the attached study material" in prompt:
+                got = json.loads(real(system, prompt, parts)); got["cards"] = []
+                return json.dumps(got)
+            if "Write flashcards from this material" in prompt:
+                self.calls.append(prompt)
+                return json.dumps(self.cards)
+            return real(system, prompt, parts)
+        self.ai.generate = gen
+
+    def test_an_import_with_no_cards_drafts_them_from_its_notes(self):
+        self.cards = [{"front": "Group 1 name?", "back": "Alkali metals"}, {"front": "Group 17 name?", "back": "Halogens"}]
+        tid = self.store.topic(self.chem, "Redox", create=True)
+        s = self.svc.import_source(None, "a.txt", "text/plain", text="limiting reagent worksheet")
+        self.svc.file_source(s["id"], "Chemistry", tid)
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn("limiting reagent is used up first", self.calls[0])        # from the notes Cyph wrote
+        rows = self.store.q("SELECT state, topic_id, source_id FROM cards WHERE source_id=?", (s["id"],))
+        self.assertEqual({(r["state"], r["topic_id"]) for r in rows}, {("draft", tid)})
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(self.svc.inbox_view()["current"]["receipt"]["drafts"], 2)
+
+    def test_a_failed_card_call_still_leaves_the_notes(self):
+        self.cards = "not json"
+        s = self.svc.import_source("Chemistry", "a.txt", "text/plain", text="limiting reagent worksheet")
+        self.assertEqual(self.store.source(s["id"])["status"], "ready")
+        self.assertEqual(self.store.q("SELECT id FROM cards WHERE source_id=?", (s["id"],)), [])
 
 
 class TestFileAll(Base):
