@@ -408,7 +408,13 @@ export interface Goal { done: number; target: number; met: boolean }
 export interface Streak { days: number; frozen: string[]; today_met: boolean }
 export interface DraftCard extends StudyCard { source_title: string }
 export interface DueCard extends StudyCard { next: Record<"1" | "2" | "3" | "4", number> }
-export interface InboxReceipt { summary: string; drafts: number; questions: number; topic: string; missing: string[]; notebook?: { id: string; title: string; pages: number; skipped: number } | null }
+export type ImportMode = "notes" | "flow" | "exam" | "board";
+export interface InboxReceipt {
+  summary: string; drafts: number; questions: number; topic: string; missing: string[];
+  notebook?: { id: string; title: string; pages: number; skipped: number } | null;
+  exam?: { score: number | null; max: number | null; mistakes: number; weak_topics: string[] } | null;
+  board?: { id: string; title: string; pages: number; skipped?: number } | null;
+}
 export interface InboxFile { id: string; title: string; kind: string; status: "waiting" | "processing" | "ready" | "failed"; error: string; subject: string; subject_id: string | null; topic_id: string | null; receipt?: InboxReceipt }
 export interface InboxCurrent { current: InboxFile | null; queued: number; done_today: number }
 export interface UnfiledGroup { subject_id: string; name: string; count: number }

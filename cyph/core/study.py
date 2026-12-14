@@ -1551,18 +1551,24 @@ class StudyService:
             self.changed("study")
         return self.store.source(src["id"])
 
-    def file_source(self, sid: str, subject_ref: str, topic_id: str | None = None, flow: bool = False) -> dict:
+    def file_source(self, sid: str, subject_ref: str, topic_id: str | None = None, flow: bool = False, mode: str | None = None) -> dict:
         """He files a waiting upload: subject (and maybe topic) set, then it is read. The second device to try gets 409."""
         src = self.store.source(sid)
         subj = self._his_choice(subject_ref, topic_id)
-        if flow:
-            meta = self.store.one("SELECT mime FROM files WHERE id=?", (src["file_id"],))
-            if not meta or meta["mime"] != "application/pdf":
-                raise StudyError("Only a PDF can go in as notebook pages.")
+        chosen = mode or ("flow" if flow else "notes")
+        if chosen not in ("notes", "flow", "exam", "board"):
+            raise StudyError("bad import mode")
+        meta = self.store.one("SELECT mime FROM files WHERE id=?", (src["file_id"],))
+        mime = meta["mime"] if meta else ""
+        if chosen in ("flow", "board") and mime != "application/pdf":
+            raise StudyError("Only a PDF can go in as notebook pages." if chosen == "flow" else "Only a PDF can go in as a Freeform board.")
+        if chosen == "exam" and not (mime == "application/pdf" or mime.startswith("image/")):
+            raise StudyError("Only a PDF or photo can be imported as a graded exam paper.")
         with self.store.lock:
             cur = self.store.db.execute(
                 "UPDATE sources SET subject_id=?, topic_id=?, status='processing', error=''"
-                + (", kind='flow'" if flow else "") + " WHERE id=? AND status='waiting'",
+                + (f", kind='{chosen}'" if chosen in ("flow", "exam", "board") else "")
+                + " WHERE id=? AND status='waiting'",
                 (subj["id"], topic_id or "", sid))
             self.store.db.commit()
             if cur.rowcount != 1:
@@ -1608,10 +1614,24 @@ class StudyService:
                            "skipped": max(0, int(fl.get("total", 0)) - len(fl["images"]))}
             except (ValueError, TypeError, KeyError):
                 nb_info = None
+        exam_info = None
+        if s.get("kind") == "exam" and out.get("exam"):
+            try:
+                exam_info = json.loads(out["exam"])
+            except (ValueError, TypeError):
+                exam_info = None
+        board_info = None
+        if s.get("kind") == "board" and out.get("board"):
+            try:
+                bd = json.loads(out["board"])
+                board_info = {"id": bd["board_id"], "title": bd.get("title") or s["title"], "pages": bd["pages"],
+                              "skipped": int(bd.get("skipped") or 0)}
+            except (ValueError, TypeError, KeyError):
+                board_info = None
         return {"summary": out.get("summary", ""), "drafts": st.one("SELECT COUNT(*) n FROM cards WHERE source_id=? AND state='draft'", (s["id"],))["n"],
                 "questions": st.one("SELECT COUNT(*) n FROM questions WHERE source_id=? AND state='active'", (s["id"],))["n"],
                 "topic": (note or {}).get("name") or "", "missing": missing if isinstance(missing, list) else [],
-                "notebook": nb_info}
+                "notebook": nb_info, "exam": exam_info, "board": board_info}
 
     def inbox_view(self) -> dict:
         """The one file he is looking at, the same on every device: the oldest one being read or read (not yet finished),
@@ -1674,6 +1694,12 @@ class StudyService:
             if not src["subject_id"]:                   # file_source makes this unreachable; never guess one
                 raise StudyError("pick a subject first")
             meta, data = st.get_file(src["file_id"])
+            if src.get("kind") == "exam":
+                from .exam_import import ExamImport
+                return ExamImport(self).process(src, meta, data)
+            if src.get("kind") == "board":
+                from .flow_import import import_freeform_board
+                return import_freeform_board(self, src, data)
             if src.get("kind") == "flow":
                 from .flow_import import MAX_READ_PAGES, for_model
                 fl = self.flow.pages_for(sid)

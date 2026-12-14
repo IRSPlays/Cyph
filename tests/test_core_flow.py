@@ -244,3 +244,19 @@ class TestFlow(Base):
         phys = self.store.subject("Physics")["id"]
         self.store.move_source(s["id"], phys)
         self.assertEqual(self.store.notebook(self.svc._receipt(self.store.source(s["id"]))["notebook"]["id"])["subject_id"], phys)
+
+    def test_freeform_board_import_never_touches_notes_or_chunks(self):
+        src = self.svc.import_source(None, "freeform-chem.pdf", "application/pdf", pdf_of(3))
+        filed = self.svc.file_source(src["id"], self.chem, mode="board")
+        self.assertEqual(filed["status"], "ready")
+        self.assertEqual(filed["kind"], "board")
+        self.assertEqual(self.store.notes(self.chem), [])
+        self.assertEqual(self.store.q("SELECT * FROM chunks"), [])
+        boards = self.store.boards(self.chem)
+        self.assertEqual(len(boards), 1)
+        bd = self.store.board(boards[0]["id"])
+        self.assertEqual(len(bd["items"]), 3)
+        self.assertTrue(all(it["kind"] == "pdf_page" for it in bd["items"]))
+        rec = self.svc._receipt(filed)
+        self.assertEqual(rec["board"]["id"], bd["id"])
+        self.assertEqual(rec["board"]["pages"], 3)

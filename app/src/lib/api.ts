@@ -4,6 +4,7 @@ import { ipc } from "./ipc";
 import type { CyphReply, Lesson } from "./lesson";
 import type {
   BrainStatus,
+  ImportMode,
   NotesPages,
   Dissect,
   MistakePattern,
@@ -161,7 +162,8 @@ export const api = {
   studyApproveAll: (subject?: string, source_id?: string) => ipc.api<{ approved: number }>("POST", "/study/cards/approve-all", { ...(subject ? { subject } : {}), ...(source_id ? { source_id } : {}) }),
   inboxCurrent: () => ipc.api<InboxCurrent>("GET", "/study/inbox/current"),
   inboxUpload: (title: string, mime: string, data: string) => ipc.api<StudySource>("POST", "/study/inbox", { title, mime, data }),
-  sourceFile: (id: string, subject: string, topic?: string, flow = false) => ipc.api<StudySource>("POST", `/study/sources/${id}/file`, { subject, topic, flow }),
+  sourceFile: (id: string, subject: string, topic?: string, flow = false, mode?: ImportMode) =>
+    ipc.api<StudySource>("POST", `/study/sources/${id}/file`, { subject, topic, flow, ...(mode ? { mode } : {}) }),
   inboxFileAll: (subject: string, topic?: string) => ipc.api<InboxCurrent & { filed: number }>("POST", "/study/inbox/file-all", { subject, topic }),
   inboxDoneAll: () => ipc.api<InboxCurrent>("POST", "/study/inbox/done-all"),
   sourceDone: (id: string) => ipc.api<{ ok: boolean }>("POST", `/study/sources/${id}/done`),

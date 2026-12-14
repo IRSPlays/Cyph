@@ -197,6 +197,7 @@ class FileIn(BaseModel):
     subject: str
     topic: Optional[str] = None
     flow: bool = False
+    mode: Optional[str] = None
 
 
 class InkCardIn(BaseModel):
@@ -853,7 +854,7 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/sources/{rid}/file")
     def source_file(rid: str, body: FileIn, dev: dict = Depends(auth)):
-        got = guard(lambda: svc().file_source(rid, body.subject, body.topic, flow=body.flow))
+        got = guard(lambda: svc().file_source(rid, body.subject, body.topic, flow=body.flow, mode=body.mode))
         changed("study")
         return got
 

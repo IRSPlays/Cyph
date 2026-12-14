@@ -197,3 +197,35 @@ class FlowImport:
                "total": rendered["total"], "failed": rendered["failed"]}
         self.st.set_output(sid, "flow", json.dumps(res))
         return res
+
+
+def import_freeform_board(svc, src: dict, data: bytes) -> dict:
+    """Render a Freeform PDF export into an infinite Board with pdf_page items; never touches notes or chunks."""
+    st = svc.store
+    sid = src["id"]
+    rendered = pdf_pages(data, MAX_FLOW_PAGES)
+    bd = st.add_board(src["subject_id"], src["title"])
+    gap = 40
+    for i, jpg in enumerate(rendered["pages"]):
+        fid = st.put_file(f"{src['title']}-b{i + 1}.jpg", "image/jpeg", jpg)
+        st.put_item(bd["id"], {
+            "kind": "pdf_page",
+            "x": 0,
+            "y": i * (RENDER_H + gap),
+            "w": RENDER_W,
+            "h": RENDER_H,
+            "data": {"file_id": fid, "page": i + 1, "mime": "image/jpeg"},
+        })
+    miss: list[str] = []
+    skipped = max(0, rendered["total"] - len(rendered["pages"]) - len(rendered["failed"]))
+    if skipped:
+        miss.append(f"{skipped} pages after page {MAX_FLOW_PAGES} were left out.")
+    for fp in rendered["failed"]:
+        miss.append(f"Page {fp} couldn't be drawn.")
+    info = {"board_id": bd["id"], "title": bd["title"], "pages": len(rendered["pages"]), "skipped": skipped}
+    st.set_output(sid, "board", json.dumps(info))
+    st.set_output(sid, "summary", f"Imported {len(rendered['pages'])} page{'s' if len(rendered['pages']) != 1 else ''} onto a Freeform board.")
+    st.set_output(sid, "missing", json.dumps(miss))
+    st.run("UPDATE sources SET status='ready', error='' WHERE id=?", (sid,))
+    svc.changed("study")
+    return st.source(sid)

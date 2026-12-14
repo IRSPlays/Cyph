@@ -5,7 +5,7 @@ import { inboxCurrent, studyLibrary } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
 import { flowLine, undoLine } from "../lib/study3";
 import { toast } from "../lib/toast";
-import type { InboxFile, LibSubject } from "../lib/types";
+import type { ImportMode, InboxFile, LibSubject } from "../lib/types";
 import { CyphSays } from "./CyphSays";
 import { Triage } from "./Triage";
 
@@ -42,7 +42,7 @@ export async function uploadAll(files: File[]): Promise<void> {
 
 /** The inbox, one file at a time: drop files, then for each pick the subject (and maybe the topic), let Cyph read it,
  *  sort the cards he drafted, and move on. */
-export function InboxCard({ showCyph = true, onOpenNotebook }: { showCyph?: boolean; onOpenNotebook?: (nbId: string) => void }) {
+export function InboxCard({ showCyph = true, onOpenNotebook, onOpenBoard }: { showCyph?: boolean; onOpenNotebook?: (nbId: string) => void; onOpenBoard?: (boardId: string) => void }) {
   const res = useResource(inboxCurrent());
   const lib = useResource(studyLibrary());
   const [sorting, setSorting] = useState<string | null>(null);
@@ -65,7 +65,7 @@ export function InboxCard({ showCyph = true, onOpenNotebook }: { showCyph?: bool
   const more = q && q.queued > 0 ? <p className="s3-dim s3-more">{q.queued} more waiting</p> : null;
   let body;
   if (!cur) body = <Drop busy={busy} onFiles={(fs) => run(() => uploadAll(fs))} doneToday={q?.done_today ?? 0} />;
-  else if (cur.status === "waiting") body = <Waiting key={cur.id} f={cur} more={q?.queued ?? 0} subjects={lib.data ?? []} busy={busy} onFile={(s, t, flow) => run(() => api.sourceFile(cur.id, s, t, flow))}
+  else if (cur.status === "waiting") body = <Waiting key={cur.id} f={cur} more={q?.queued ?? 0} subjects={lib.data ?? []} busy={busy} onFile={(s, t, mode) => run(() => api.sourceFile(cur.id, s, t, mode === "flow", mode))}
     onFileAll={(s, t) => run(async () => { const r = await api.inboxFileAll(s, t); toast(`Reading ${r.filed} file${r.filed === 1 ? "" : "s"} as ${lib.data?.find((x) => x.id === s)?.name ?? s}.`); })} onUndo={() => run(async () => { const r = await api.sourceDelete(cur.id); toast(undoLine(r.kept_notebook)); })} />;
   else if (cur.status === "processing") body = (
     <div className="s3-card s3-inbox">
@@ -81,7 +81,7 @@ export function InboxCard({ showCyph = true, onOpenNotebook }: { showCyph?: bool
     </div>
   );
   else body = <Receipt f={cur} more={q?.queued ?? 0} busy={busy} onSort={() => setSorting(cur.subject_id ?? "")}
-    onOpenNotebook={onOpenNotebook}
+    onOpenNotebook={onOpenNotebook} onOpenBoard={onOpenBoard}
     onAcceptAll={() => run(async () => { const r = await api.studyApproveAll(cur.subject_id ?? undefined, cur.id); invalidate("study"); toast(`Accepted ${r.approved} card${r.approved === 1 ? "" : "s"}.`); })}
     onDone={() => run(() => api.sourceDone(cur.id))} onDoneAll={() => run(() => api.inboxDoneAll())} />;
   return <div className="s3-inboxwrap">{body}{more}</div>;
@@ -105,13 +105,20 @@ function Drop({ busy, onFiles, doneToday }: { busy: boolean; onFiles: (f: File[]
   );
 }
 
-function Waiting({ f, more, subjects, busy, onFile, onFileAll, onUndo }: { f: InboxFile; more: number; subjects: LibSubject[]; busy: boolean; onFile: (subject: string, topic?: string, flow?: boolean) => void; onFileAll: (subject: string, topic?: string) => void; onUndo: () => void }) {
+function Waiting({ f, more, subjects, busy, onFile, onFileAll, onUndo }: { f: InboxFile; more: number; subjects: LibSubject[]; busy: boolean; onFile: (subject: string, topic?: string, mode?: ImportMode) => void; onFileAll: (subject: string, topic?: string) => void; onUndo: () => void }) {
   const [sid, setSid] = useState<string>("");
   const [tid, setTid] = useState<string>("");
-  const [flow, setFlow] = useState(false);
+  const [mode, setMode] = useState<ImportMode>("notes");
   const isPdf = f.kind === "pdf" || f.title.toLowerCase().endsWith(".pdf");
+  const isPhoto = f.kind === "photo";
+  const modes: [ImportMode, string, string][] = isPdf
+    ? [["notes", "Notes / Slides", "Clean notes + cards"], ["flow", "Flow notebook", "Inkable pages"], ["exam", "Graded exam", "Weak spots only"], ["board", "Freeform board", "Infinite iPad canvas"]]
+    : isPhoto
+      ? [["notes", "Notes / Photo", "Clean notes + cards"], ["exam", "Graded exam", "Weak spots only"]]
+      : [];
   const s = subjects.find((x) => x.id === sid);
   const topics = s ? [...(s.upper ?? s.topics), ...(s.lower ?? [])] : [];
+  const cta = mode === "flow" ? "Import pages" : mode === "board" ? "Open in Freeform" : mode === "exam" ? "Analyse exam" : "Read it";
   return (
     <div className="s3-card s3-inbox">
       <p className="s3-dim">Next file</p>
@@ -130,39 +137,51 @@ function Waiting({ f, more, subjects, busy, onFile, onFileAll, onUndo }: { f: In
           </select>
         </label>
       )}
-      {isPdf && (
-        <label className="s3-check">
-          <input type="checkbox" checked={flow} onChange={(e) => setFlow(e.target.checked)} />
-          <span>Flow notes (import pages into a notebook)</span>
-        </label>
+      {modes.length > 0 && (
+        <div className="s3-modes" role="radiogroup" aria-label="Import lane">
+          {modes.map(([m, label, sub]) => (
+            <button key={m} type="button" role="radio" aria-checked={mode === m} className={"s3-mode" + (mode === m ? " s3-on" : "")} onClick={() => setMode(m)}>
+              <b>{label}</b>
+              <small>{sub}</small>
+            </button>
+          ))}
+        </div>
       )}
       <div className="s3-row">
-        <button className="s3-go" disabled={!sid || busy} onClick={() => onFile(sid, tid || undefined, flow)}>{flow ? "Import pages" : "Read it"}</button>
-        {more > 0 && !flow && <button className="s3-btn" disabled={!sid || busy} onClick={() => onFileAll(sid, tid || undefined)}>Read all {more + 1}{s ? ` as ${s.name}` : ""}</button>}
+        <button className="s3-go" disabled={!sid || busy} onClick={() => onFile(sid, tid || undefined, mode)}>{cta}</button>
+        {more > 0 && mode === "notes" && <button className="s3-btn" disabled={!sid || busy} onClick={() => onFileAll(sid, tid || undefined)}>Read all {more + 1}{s ? ` as ${s.name}` : ""}</button>}
         {!sid && <span className="s3-dim">Pick a subject first</span>}
       </div>
     </div>
   );
 }
 
-function Receipt({ f, more, busy, onSort, onOpenNotebook, onAcceptAll, onDone, onDoneAll }: { f: InboxFile; more: number; busy: boolean; onSort: () => void; onOpenNotebook?: (nbId: string) => void; onAcceptAll: () => void; onDone: () => void; onDoneAll: () => void }) {
+function Receipt({ f, more, busy, onSort, onOpenNotebook, onOpenBoard, onAcceptAll, onDone, onDoneAll }: { f: InboxFile; more: number; busy: boolean; onSort: () => void; onOpenNotebook?: (nbId: string) => void; onOpenBoard?: (boardId: string) => void; onAcceptAll: () => void; onDone: () => void; onDoneAll: () => void }) {
   const r = f.receipt ?? { summary: "", drafts: 0, questions: 0, topic: "", missing: [] };
   const line = r.notebook
     ? [r.topic || f.subject, flowLine(r.notebook.pages)].filter(Boolean).join(" · ")
-    : [r.topic || f.subject, `${r.drafts} draft card${r.drafts === 1 ? "" : "s"}`, `${r.questions} question${r.questions === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+    : r.board
+      ? [f.subject, `${r.board.pages} page${r.board.pages === 1 ? "" : "s"} on board`].filter(Boolean).join(" · ")
+      : r.exam
+        ? [f.subject, r.exam.score != null && r.exam.max != null ? `${r.exam.score}/${r.exam.max}` : "", `${r.exam.mistakes} weak spot${r.exam.mistakes === 1 ? "" : "s"} logged`, r.questions ? `${r.questions} question${r.questions === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")
+        : [r.topic || f.subject, `${r.drafts} draft card${r.drafts === 1 ? "" : "s"}`, `${r.questions} question${r.questions === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   return (
     <div className="s3-card s3-inbox">
-      <p className="s3-dim">{f.title} · read</p>
+      <p className="s3-dim">{f.title} · {r.exam ? "exam analysed" : r.board ? "board ready" : "read"}</p>
       <p className="s3-h3">{line}</p>
       {r.summary && <p className="s3-why">{r.summary}</p>}
+      {r.exam && r.exam.weak_topics.length > 0 && (
+        <div className="s3-chips">{r.exam.weak_topics.map((t) => <span key={t} className="s3-chip s3-on">{t}</span>)}</div>
+      )}
       {r.missing.length > 0 && (
         <div className="s3-missing"><p className="s3-dim">Not in your notes yet</p><ul>{r.missing.map((m) => <li key={m}>{m}</li>)}</ul></div>
       )}
       <div className="s3-row">
         {r.notebook && onOpenNotebook && <button className="s3-go" disabled={busy} onClick={() => onOpenNotebook(r.notebook!.id)}>Open notebook</button>}
+        {r.board && onOpenBoard && <button className="s3-go" disabled={busy} onClick={() => onOpenBoard(r.board!.id)}>Open board</button>}
         {r.drafts > 0 && <button className="s3-go" disabled={busy} onClick={onAcceptAll}>Accept all {r.drafts} card{r.drafts === 1 ? "" : "s"}</button>}
         {r.drafts > 0 && <button className="s3-btn" disabled={busy} onClick={onSort}>Sort cards</button>}
-        <button className={"s3-btn" + (r.drafts || r.notebook ? "" : " s3-main")} disabled={busy} onClick={onDone}>Done, next file</button>
+        <button className={"s3-btn" + (r.drafts || r.notebook || r.board ? "" : " s3-main")} disabled={busy} onClick={onDone}>Done, next file</button>
         {more > 0 && <button className="s3-btn" disabled={busy} onClick={onDoneAll} title="Their draft cards wait in Drafts">Done with every read file</button>}
       </div>
     </div>

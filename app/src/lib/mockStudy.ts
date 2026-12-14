@@ -504,14 +504,21 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       if (!s) return fail(404, "no such source");
       const sj = sub(String(b.subject));
       if (!sj) return fail(404, "no such subject");
+      const mode = String(b.mode || (b.flow ? "flow" : "notes"));
       s.subject_id = sj.id;
-      s.flow = !!b.flow;
+      s.flow = mode === "flow";
       s.status = "ready";
-      if (b.flow) {
+      if (mode === "flow") {
         const nb = { id: id("b"), subject_id: sj.id, title: String(s.title || "Flow notes"), updated: new Date().toISOString() };
         notebooks.unshift(nb);
         newPage(nb.id, "blank");
         s.receipt = { summary: "Flow pages ready to ink.", drafts: 0, questions: 0, topic: "", missing: [], notebook: { id: nb.id, pages: 1 } };
+      } else if (mode === "board") {
+        const bd = { id: id("d"), subject_id: sj.id, title: String(s.title || "Freeform board"), updated: new Date().toISOString(), items: [] as BoardItem[] };
+        boards.unshift(bd);
+        s.receipt = { summary: "Imported 1 page onto a Freeform board.", drafts: 0, questions: 0, topic: "", missing: [], board: { id: bd.id, title: bd.title, pages: 1, skipped: 0 } };
+      } else if (mode === "exam") {
+        s.receipt = { summary: "Logged 2 weak spots from your graded paper.", drafts: 1, questions: 2, topic: "", missing: [], exam: { score: 28, max: 40, mistakes: 2, weak_topics: ["Mole concept"] } };
       }
       changed("study");
       return s;
