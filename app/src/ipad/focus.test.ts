@@ -27,3 +27,24 @@ describe("Cyph pinned beside the page", () => {
     expect(cyphPinned({ ...base, portrait: true })).toBe(false);
   });
 });
+
+describe("answering a question hides everything else", () => {
+  it("unpins Cyph while he answers, so the question has the whole screen", async () => {
+    const { cyphPinned } = await import("../lib/shelf");
+    expect(cyphPinned({ notebook: false, board: false, portrait: false, pin: true, focus: true })).toBe(false);
+  });
+  it("is on only while a session is open on the Questions tab", async () => {
+    const { questionFocus } = await import("./study/places");
+    expect(questionFocus("questions", "open")).toBe(true);
+    expect(questionFocus("questions", "done")).toBe(false);          // the results screen keeps the tabs
+    expect(questionFocus("questions", undefined)).toBe(false);
+    expect(questionFocus("today", "open")).toBe(false);
+  });
+});
+
+describe("the Study tabs", () => {
+  it("go Today, Questions, Weak spots, My notes, Cyph's notes, Notebooks, Boards", async () => {
+    const { PLACES } = await import("./study/places");
+    expect(PLACES.map(([, n]) => n)).toEqual(["Today", "Questions", "Weak spots", "My notes", "Cyph's notes", "Notebooks", "Boards"]);
+  });
+});

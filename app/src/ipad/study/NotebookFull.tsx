@@ -20,6 +20,7 @@ import type { PageCheck, StudyCard, StudyNotebook, StudyPage } from "../../lib/t
 import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
 import { CheckMarks } from "../../study3/CheckMarks";
 import { CyphCanvas } from "../../ui/CyphCanvas";
+import { CyphButton } from "./CyphButton";
 import { askHandoff, closeCyph, errText, openCyph, openNotebook, studyHandoff, useOver } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
 import { BlurtResult, BlurtStart, explainPrompt } from "./Blurt";
@@ -158,17 +159,16 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
     return () => clearInterval(t);
   }, [mode, cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cyph floats in by himself once per page and state after school, when there is something to say; never in class
+  // Cyph starts closed, small in the top-right corner. He never opens by himself on a page: when he has something
+  // to say, a dot shows on him. Only a blurt he pressed Done on opens him, to say it could not be marked.
   useEffect(() => { closeCyph(); return () => closeCyph(); }, []);
   const opened = useRef("");
+  const cyphWaits = !!cur && !!c && !blurt && !quiet && (mode === "marks" || c.state === "needs_topic" || c.state === "needs_subject" || c.state === "failed");
   useEffect(() => {
-    if (!cur || !c) return;
-    // a blurt he pressed Done on: he only floats in to say it could not be marked (the result sheet says the rest), in class too
-    const want = blurt ? c.state === "failed" || c.state === "empty"
-      : !quiet && (mode === "marks" || c.state === "needs_topic" || c.state === "needs_subject" || c.state === "failed");
+    if (!cur || !c || !blurt) return;
     const key = `${cur.id}:${c.state}`;
-    if (want && opened.current !== key) { opened.current = key; openCyph(); }
-  }, [quiet, cur?.id, c?.state, mode, blurt]); // eslint-disable-line react-hooks/exhaustive-deps
+    if ((c.state === "failed" || c.state === "empty") && opened.current !== key) { opened.current = key; openCyph(); }
+  }, [cur?.id, c?.state, blurt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addPage = async () => {
     if (!nb) return;
@@ -283,7 +283,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
       )}
       {marked
         ? <button className="nbf-handle" aria-label={resOpen ? "Push the sheet away" : "Pull in what you left out"} onClick={() => setResOpen(!resOpen)}><i /></button>
-        : <button className="nbf-handle" aria-label={ov.open ? "Push Cyph away" : "Pull Cyph in"} onClick={() => (ov.open ? closeCyph() : openCyph())}><i /></button>}
+        : <CyphButton open={ov.open} waiting={cyphWaits} onToggle={openCyph} />}
       {mode === "quiet" && !blurt && !ov.open && <Chip mood="rest" text={QUIET} />}
       {reading && !ov.open && <Chip mood="think" text="Reading your page…" />}
       {again && c && (

@@ -55,3 +55,14 @@
 .ip-mergerow{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:start;padding-top:10px;border-top:1px solid var(--ln)}
 .ip-mergerow small{display:block;font:11px "DM Mono",monospace;color:var(--dim);margin-bottom:4px}
 .ip-mergerow .ip-chip{min-height:40px}
+
+/* Cyph's notes: chapters by subject, and one chapter to read or edit */
+.ip-chlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:8px}
+.ip-chrow{display:flex;align-items:center;gap:12px;text-align:left;padding:14px 16px;border-radius:16px;background:var(--pn);border:1px solid var(--ln);color:var(--tx);min-height:64px}
+.ip-chrow i{width:8px;align-self:stretch;border-radius:9px;background:var(--c,var(--ne));flex:none}
+.ip-chrow span{display:flex;flex-direction:column;gap:3px;font-size:15px}
+.ip-chrow small{font-size:12px;color:var(--dim)}
+.ip-chrow:active{transform:scale(.98)}
+.ip-chapter{display:flex;flex-direction:column;gap:12px;max-width:860px}
+.ip-chapter .ip-rd{font-size:16px;line-height:1.65}
+.ip-chedit{min-height:60vh;font:14px/1.6 "DM Mono",ui-monospace,monospace}

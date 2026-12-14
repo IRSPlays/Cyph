@@ -57,6 +57,6 @@ export function railCollapsed(s: { rail: boolean; focus: boolean; peek: boolean 
 }
 
 /** Cyph's panel docks beside the page only in landscape, with pinning on, and never under a full-screen notebook or board. */
-export function cyphPinned(o: { notebook: boolean; board: boolean; portrait: boolean; pin: boolean }): boolean {
-  return o.pin && !o.notebook && !o.board && !o.portrait;
+export function cyphPinned(o: { notebook: boolean; board: boolean; portrait: boolean; pin: boolean; focus?: boolean }): boolean {
+  return o.pin && !o.notebook && !o.board && !o.portrait && !o.focus;
 }

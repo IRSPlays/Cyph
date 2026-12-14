@@ -31,16 +31,17 @@
 .ip-fold-arrow{transition:transform .45s var(--spring);transform-origin:14px 12px}
 .ip.rail .ip-fold-arrow{transform:scaleX(-1)}
 .ip-nav>span:not(.ip-pill):not(.ip-badge){white-space:nowrap;max-width:170px;overflow:hidden;transition:opacity .25s,max-width .45s var(--out)}
-.ip.rail .ip-side{width:76px;padding-left:calc(10px + var(--sl));padding-right:10px}
-.ip.rail .ip-side h1{padding:6px 0 18px;justify-content:center}
+.ip.rail .ip-side{width:76px;padding-left:calc(12px + var(--sl));padding-right:12px;align-items:center}
+.ip.rail .ip-side h1{padding:6px 0 18px;justify-content:center;gap:0;width:52px}
 .ip.rail .ip-brand{opacity:0;width:0;overflow:hidden}
 .ip.rail .ip-fold{margin:0}
-.ip.rail .ip-nav{gap:0;justify-content:center;padding:12px 0}
+.ip.rail .ip-nav{gap:0;justify-content:center;padding:0;width:52px;height:48px;flex:none}
 .ip.rail .ip-nav>span:not(.ip-pill):not(.ip-badge){opacity:0;max-width:0}
 .ip.rail .ip-nav .ip-badge{position:absolute;top:5px;right:9px;font-size:0;width:9px;height:9px;padding:0}
 .ip.rail .ip-stat{grid-template-columns:1fr;justify-items:center;padding:14px 0 0;font-size:0}
 .ip.rail .ip-stat em{display:none}
-.ip.rail .ip-estop{font-size:10px;letter-spacing:.02em;padding:12px 0}
+.ip.rail .ip-estop{font-size:10px;letter-spacing:.02em;padding:12px 0;width:52px}
+.ip.rail .ip-stat{width:52px}
 .ip-nav{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;font-size:15px;color:#b9c6ab;position:relative;transition:color .2s,transform .2s var(--spring);text-align:left;width:100%}
 .ip-nav svg{width:20px;height:20px;flex:none;position:relative}
 .ip-nav>span{position:relative}

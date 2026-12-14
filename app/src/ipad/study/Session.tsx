@@ -82,9 +82,9 @@ export function NowPane({ start, resume, go }: { start: (kind?: string, topic?: 
 }
 
 /* ------------------------------------------------------------------------------------------------ the runner */
-export function Runner({ view, onView, onExit, onMore, onPractise, go }: { view: SessionView; onView: (v: SessionView) => void; onExit: () => void; onMore: () => void; onPractise?: (topicId: string) => void; go: Go }) {
+export function Runner({ view, onView, onExit, onPause, onMore, onPractise, go }: { view: SessionView; onView: (v: SessionView) => void; onExit: () => void; onPause?: () => void; onMore: () => void; onPractise?: (topicId: string) => void; go: Go }) {
   const [busy, setBusy] = useState(false);
-  const [cy, setCy] = useState(true);
+  const [cy, setCy] = useState(false);              // Ask Cyph starts closed: he opens it when he wants to ask
   const act = async (f: () => Promise<SessionView>) => { if (busy) return; setBusy(true); try { onView(await f()); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
   if (view.state !== "open") return <Done view={view} onExit={onExit} onMore={onMore} go={go} />;
   const st = view.step;
@@ -99,6 +99,7 @@ export function Runner({ view, onView, onExit, onMore, onPractise, go }: { view:
         <div className="ip-prog" aria-label={`step ${view.pos + 1} of ${view.total}`}>{view.types.map((_, i) => <i key={i} className={i < view.pos ? "d" : i === view.pos ? "n" : ""} />)}</div>
         <span className="ip-small">step {view.pos + 1} of {view.total}</span>
         <button className={"ip-chip sm" + (cy ? " on" : "")} onClick={() => setCy(!cy)}>{cy ? "Hide Cyph" : "Ask Cyph"}</button>
+        {onPause && <button className="ip-chip sm" onClick={onPause}>Leave for now</button>}
         <button className="ip-chip sm co" onClick={() => void act(() => api.studyEnd(view.id))}>End</button>
       </div>
       {st && split

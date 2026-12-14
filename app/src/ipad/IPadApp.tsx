@@ -40,10 +40,10 @@ export function IPadApp() {
   const ov = useOver();
   const nb = useNotebookAt();                          // the full-screen notebook, open above everything
   const board = useFullBoard();                        // a full-screen board, the same: its panel is on the right
-  const pinned = cyphPinned({ notebook: !!nb, board, portrait: port, pin: page === "study" ? prefs.studyPin : prefs.pin });
-  const studyLine = useOverStudy();
-  // the left bar folds to icons while he answers questions (a tap opens it again), or whenever he folds it himself
+  // while he answers a question everything else goes: the sidebar, the tabs, Cyph's pinned panel
   const focus = useStudyFocus() && page === "study";
+  const pinned = cyphPinned({ notebook: !!nb, board, portrait: port, pin: page === "study" ? prefs.studyPin : prefs.pin, focus });
+  const studyLine = useOverStudy();
   const [peek, setPeek] = useState(false);
   useEffect(() => { if (!focus) setPeek(false); }, [focus]);
   const rail = !port && railCollapsed({ rail: prefs.rail, focus, peek });
@@ -100,7 +100,7 @@ export function IPadApp() {
 
   return (
     <div className={"ip" + (port ? " port" : "") + (pinned ? " pin" : "") + (prefs.calm ? " calm" : "") + (nb ? " nbopen" : "") + (rail ? " rail" : "")}>
-      {!port && (
+      {!port && !focus && (
         <aside className="ip-side">
           <h1><span className="ip-brand">Cyph <small>iPad</small></span>
             <button className="ip-fold" aria-label={rail ? "Show the sidebar" : "Hide the sidebar"} aria-expanded={!rail} onClick={fold}>
@@ -125,7 +125,7 @@ export function IPadApp() {
         </div>
         {pinned && <Over pinned {...overProps} />}
       </main>
-      {port && <nav className="ip-tabs">{navBtns()}</nav>}
+      {port && !focus && <nav className="ip-tabs">{navBtns()}</nav>}
       {nb && (
         <Suspense fallback={null}>
           <NotebookFull key={`${nb.notebookId ?? ""}/${nb.pageId ?? ""}/${nb.subject ?? ""}`} {...nb} onClose={closeNotebook}
@@ -133,7 +133,7 @@ export function IPadApp() {
         </Suspense>
       )}
       {!pinned && <Over pinned={false} {...overProps} />}
-      {!pinned && !ov.open && !nb && <div className="ip-handle" role="button" aria-label="Pull Cyph in" onClick={() => openCyph()} />}
+      {!pinned && !ov.open && !nb && !focus && <div className="ip-handle" role="button" aria-label="Pull Cyph in" onClick={() => openCyph()} />}
       {!pinned && !ov.open && !nb && page !== "study" && (
         <button className="ip-fab" aria-label="Open Cyph" onClick={() => openCyph()}>
           <CyphCanvas fill={0.85} max={6} live={false} />

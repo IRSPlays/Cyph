@@ -31,20 +31,20 @@ import { Cards, Inbox, Library, Notes, Practice, Side, Tutor } from "./Parts";
 import { Debrief, DEVICE, Runner } from "./Session";
 import "katex/dist/katex.min.css";
 import "./notebook.css";
+import { CyphNotes } from "./CyphNotes";
+import { type Place, PLACES, questionFocus } from "./places";
 
-type Place = "today" | "notes" | "notebooks" | "questions" | "weak" | "boards";
 type ToolT = "debrief" | "inbox" | "library" | "pages" | "cards" | "ask" | "tutor" | "practice" | "notebook";
 type View = Place | ToolT;
-const PLACES: [Place, string][] = [["today", "Today"], ["notes", "My notes"], ["notebooks", "Notebooks"], ["questions", "Questions"], ["weak", "Weak spots"], ["boards", "Boards"]];
 const ORDER: string[] = PLACES.map(([k]) => k);
 const TOOLS: [ToolT, string][] = [["debrief", "Debrief"], ["inbox", "Inbox"], ["library", "Library"], ["pages", "Notes"], ["cards", "Cards"], ["ask", "Ask Cyph"], ["tutor", "Tutor"], ["practice", "Practice"], ["notebook", "Notebook"]];
 const TITLE: Record<View, [string, string]> = {
-  today: ["", ""], notes: ["Your", "notes"], notebooks: ["Your", "notebooks"], questions: ["Your", "questions"], weak: ["Where you're", "weak"], boards: ["Your", "boards"],
+  today: ["", ""], notes: ["Your", "notes"], cyphnotes: ["Cyph's", "notes"], notebooks: ["Your", "notebooks"], questions: ["Your", "questions"], weak: ["Where you're", "weak"], boards: ["Your", "boards"],
   debrief: ["Okay,", "spill"], inbox: ["Filed", "today"], library: ["What Cyph", "knows"], pages: ["Your", "pages"], cards: ["Your", "cards"],
   ask: ["Ask", "Cyph"], tutor: ["Step by", "step"], practice: ["Exam", "practice"], notebook: ["Your", "notebook"],
 };
 const VIEWS = [...PLACES, ...TOOLS].map(([k]) => k as string);
-const SUBJECTED: View[] = ["notebooks", "boards", "pages", "cards", "ask", "tutor", "practice", "notebook"];
+const SUBJECTED: View[] = ["cyphnotes", "notebooks", "boards", "pages", "cards", "ask", "tutor", "practice", "notebook"];
 const DOWN = "I can't reach Cyph's server right now. Check that it's switched on, then press Retry.";
 // what the tabs were called before the four places: the nearest place now
 const OLD: Record<string, View> = { now: "today", notes: "pages", board: "boards" };
@@ -125,7 +125,8 @@ export function Study() {
   useEffect(() => {                                      // portrait: the strip scrolls, so keep the open place in view
     document.querySelector(".ip-stabs .on")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
   }, [view]);
-  useEffect(() => { setStudyFocus(view === "questions" && !!sess); }, [view, sess]);   // the left bar folds while answering
+  const focus = questionFocus(view, sess?.state);
+  useEffect(() => { setStudyFocus(focus); }, [focus]);   // answering: the question gets the whole screen
   useEffect(() => () => setStudyFocus(false), []);
   // the page slides in from the side you moved towards (a tool just fades)
   const was = useRef(view);
@@ -174,7 +175,7 @@ export function Study() {
       return { text: "Take a photo of your page or drop a file. I'll check it against the syllabus.", mood: "curious", replies: [] };
     }
     if (view === "questions") return sess
-      ? { text: "One at a time. Write it like the exam wants it, then I'll mark it point by point.", mood: "think", replies: [] }
+      ? { text: "", mood: "think", replies: [] }                 // he is answering: nothing beside the question
       : { text: "Start today's questions, or pick a topic from Weak spots.", mood: "curious", replies: [{ label: "Start", onPick: () => void start() }, { label: "Weak spots", onPick: () => setView("weak") }] };
     if (view === "weak") {
       const w = d.weak[0];
@@ -229,9 +230,10 @@ export function Study() {
             <TopicMatches />
           </div>;
       case "questions": return sess
-        ? <Runner view={sess} onView={setSess} onExit={leave} onMore={() => void start("more")} onPractise={(t) => void start("topic", t)} go={go} />
+        ? <Runner view={sess} onView={setSess} onExit={leave} onPause={() => setView("today")} onMore={() => void start("more")} onPractise={(t) => void start("topic", t)} go={go} />
         : <div className="ip-card" style={{ maxWidth: 520 }}><p className="ip-small" style={{ marginBottom: 12 }}>Today's questions, solved by hand or typed, marked by Cyph point by point.</p><button className="ip-chip go" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button></div>;
       case "weak": return <><WeakSpots onPractise={(t) => void start("topic", t)} onBlurt={(t) => setBlurt({ topic: t })} flagged={(d?.flags ?? []).map((f) => f.topic_id)} roots={d?.roots ?? []} /><Mistakes onDrill={(p) => void start("drill", undefined, p)} onPractise={(t) => void start("topic", t)} lessonClass="ip-sheet center ip-mlesson" /></>;
+      case "cyphnotes": return <CyphNotes subject={subj} onAsk={(t) => { setViewRaw("ask"); setAskSeed(`Explain ${t} from my chapter notes`); }} />;
       case "notebooks": return <Shelf kind="notebook" subject={subj} subjects={subjects} onOpen={(id) => openNotebook({ notebookId: id })} />;
       case "boards": return boardId
         ? <BoardFull key={boardId} boardId={boardId} subject={subj} onClose={() => setBoardId(undefined)} onNotebook={() => openNotebook({ subject: subj })} />
@@ -250,6 +252,7 @@ export function Study() {
 
   return (
     <div className="ip-page fill ip-study">
+      {!focus && <>
       <div className="ip-hd" style={{ marginBottom: 16 }}>
         <div key={view} className="ip-shead"><p>{head.p}</p><h2>{head.h}</h2></div>
         <span className="ip-sp" />
@@ -274,6 +277,7 @@ export function Study() {
         </div>
       )}
       {!pinned && line.text && <div style={{ marginBottom: 14 }}><CyphSays layout="panel" mood={line.mood} text={line.text} replies={line.replies} /></div>}
+      </>}
       {down && <div className="s3-fail" style={{ marginBottom: 14 }}>Cyph's server could not be reached. <button className="s3-btn" onClick={retry}>Retry</button></div>}
       <div className={"ip-sbody in-" + dir.current} key={view + (sorting ? ":s" : "")}>{body}</div>
       {blurt && <BlurtStart subject={subj} topic={blurt.topic} onClose={() => setBlurt(null)} onGo={(p, b, m) => { setBlurt(null); openNotebook({ notebookId: b, pageId: p, timer: m }); }} />}

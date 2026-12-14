@@ -334,6 +334,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       return { ok: true };
     }
     if (route === "/study/merges" && method === "GET") return { merges: [] };
+    if (route === "/study/chapters" && method === "GET") return { chapters: [] };
     if (route === "/study/merges/run" && method === "POST") return { merged: 0, asked: 0 };
     if (/^\/study\/merges\/[^/]+\/undo$/.test(route) && method === "POST") return { ok: true };
     if (route === "/study/cards" && method === "GET") return { cards: cards.filter((c) => (!sid || c.subject_id === sid) && (!qs.get("state") || c.state === qs.get("state"))).map((c) => ({ ...c, topic: topicName(c.topic_id) })) };

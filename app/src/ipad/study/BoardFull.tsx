@@ -3,6 +3,7 @@
    Cyph in. Asking Cyph about the board goes through his panel, like the notebook. */
 import "./notebook.css";
 import "./board.css";
+import { CyphButton } from "./CyphButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { EMPTY, record, redo, undo, type Op } from "../../lib/boardHistory";
@@ -241,7 +242,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
               onTool={pickTool} onColor={setColor} onUndo={doUndo} onRedo={doRedo} onDelete={() => sel && del(sel)} />
           </div>
           <ZoomPill zoom={cam.scale} onReset={() => setCam(HOME)} />
-          <button className="nbf-handle" aria-label={ov.open ? "Push Cyph away" : "Pull Cyph in"} onClick={() => (ov.open ? closeCyph() : openCyph())}><i /></button>
+          <CyphButton open={ov.open} onToggle={openCyph} />
         </>
       )}
 
