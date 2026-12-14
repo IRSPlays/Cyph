@@ -295,6 +295,22 @@ class TestRun(CheckBase):
         v = self.svc.checks.run(pid)
         self.assertEqual((v["cards"], self.store.stats()["drafts"]), (0, 0))
 
+    def test_a_second_blurt_of_the_same_topic_makes_no_new_drafts(self):
+        tid = self._ionic()
+        nb = self.store.add_notebook(self.chem, "Blurts")
+        for _ in range(2):
+            pid = self.store.add_page(nb["id"], "blank", kind="blurt", topic_id=tid); self.store.save_page(pid, INK)
+            self.svc.checks.run(pid)
+        self.assertEqual(self.store.stats()["drafts"], 2)       # points 6 and 8, once for the topic
+
+    def test_a_later_page_does_not_draft_what_an_earlier_page_covered(self):
+        pid = self._page(); self.svc.checks.run(pid)             # points 1-5 solid; 6 and 8 drafted
+        nb = self.store.one("SELECT notebook_id FROM pages WHERE id=?", (pid,))["notebook_id"]
+        p2 = self.store.add_page(nb, "lined"); self.store.save_page(p2, MORE_INK)
+        self.ai.read_reply = {"lines": [_line("brittle: like ions repel", 100, 6), _line("giant lattice", 140, 7), _line("soluble in water", 180, 8)]}
+        self.svc.checks.run(p2)
+        self.assertEqual(self.store.stats()["drafts"], 2)
+
     def test_a_gap_draft_he_edited_is_not_made_again(self):
         pid = self._page(); self.svc.checks.run(pid)
         for c in self.store.drafts():
@@ -466,6 +482,16 @@ class TestQueue(CheckBase):
             got = self.svc.checks.pages()
         self.assertEqual(got["pages"][0]["check"]["state"], "queued")
         self.assertEqual(self.ai.read_prompts, [])
+
+    def test_a_blurt_is_never_auto_checked_while_he_is_still_recalling(self):
+        tid = self._ionic()
+        nb = self.store.add_notebook(self.chem, "Blurts")
+        pid = self.store.add_page(nb["id"], "blank", kind="blurt", topic_id=tid); self.store.save_page(pid, INK)
+        self._age(pid, 600)                             # a long pause to think
+        with patch.object(NotesCheck, "in_class", return_value=False):
+            self.assertIsNone(self.svc.checks.pages()["pages"][0]["check"])
+        self.assertEqual(self.ai.read_prompts, [])
+        self.assertEqual(self.svc.checks.queue(pid)["state"], "done")   # Done still checks it
 
     def test_a_page_he_just_wrote_is_not_auto_checked_but_asking_checks_it(self):
         pid = self._page()                              # saved just now

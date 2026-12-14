@@ -166,6 +166,8 @@ class NotesCheck:
                     break
                 if r["updated"] < recent or not self._idle(r["updated"], now):
                     continue
+                if r["kind"] == "blurt" and v["state"] == "unchecked":
+                    continue                            # a blurt is marked when he says Done, never while he is recalling
                 stuck = False
                 if v["state"] in ("queued", "reading"):
                     c = store.one("SELECT updated FROM page_checks WHERE page_id=?", (r["id"],))
@@ -328,8 +330,26 @@ class NotesCheck:
         solid = [{"i": p["i"], "point": p["point"]} for p in points if p["i"] in ok]
         return {"lines": marked, "missing": missing, "solid": solid}
 
+    def _covered_elsewhere(self, page_id: str, topic_id: str) -> set[str]:
+        """Points (as keys) solid on another done notes page of this topic in the same notebook: notes run over pages."""
+        store = self.store
+        pg = store.one("SELECT notebook_id, kind FROM pages WHERE id=?", (page_id,))
+        if not pg or (pg["kind"] or "notes") != "notes":
+            return set()
+        rows = store.q("SELECT c.result FROM page_checks c JOIN pages p ON p.id=c.page_id WHERE c.state='done' AND c.topic_id=? "
+                       "AND p.notebook_id=? AND COALESCE(p.kind,'notes')='notes' AND c.page_id<>?", (topic_id, pg["notebook_id"], page_id))
+        out: set[str] = set()
+        for r in rows:
+            try:
+                res = json.loads(r["result"] or "{}")
+                out |= {s["point"].strip().casefold() for s in self._marks(res.get("lines") or [], res.get("points") or [])["solid"]}
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+        return out
+
     def _feed(self, page_id: str, subject_id: str, topic_id: str, points: list[dict], missing: list[dict]):
-        """Gaps become draft cards (one per point, never twice for this page) and one "test me" flag for the topic."""
+        """Gaps become draft cards (one per point, never twice for the topic, whichever page or blurt it came from) and one
+        "test me" flag for the topic. A point another notes page of the topic already covers is not a gap."""
         store, src = self.store, "check:" + page_id
         name = store.one("SELECT name FROM topics WHERE id=?", (topic_id,))["name"]
         row = store.one("SELECT fed FROM page_checks WHERE page_id=?", (page_id,))
@@ -337,16 +357,21 @@ class NotesCheck:
             fed = json.loads((row or {}).get("fed") or "[]")
         except ValueError:
             fed = []
+        made = {r["key"] for r in store.q("SELECT key FROM topic_fed WHERE topic_id=?", (topic_id,))}
+        elsewhere = self._covered_elsewhere(page_id, topic_id)
         byi = {p["i"]: p for p in points}
-        for m in missing:
+        gaps = [m for m in missing if byi[m["i"]]["point"].strip().casefold() not in elsewhere]
+        for m in gaps:
             p = byi[m["i"]]
             key = p["point"].strip().casefold()
-            if key in fed:                              # made once for this page: deleted or edited by him, it stays his call
+            if key in fed or key in made:               # made once: deleted or edited by him, it stays his call
                 continue
             store.add_card(subject_id, p["front"] or p["point"], p["back"] or p["point"], "draft", name, None, source_id=src)
             fed.append(key)
+            made.add(key)
             store.run("UPDATE page_checks SET fed=? WHERE page_id=?", (json.dumps(fed), page_id))
-        if missing:
+            store.run("INSERT OR IGNORE INTO topic_fed(topic_id, key) VALUES(?,?)", (topic_id, key))
+        if gaps:
             self.svc.engine.flag_topic(topic_id, GAP_REASON)
 
     def _save(self, page_id: str, state: str, topic_id: str, h: str, result: dict | None = None, error: str = ""):

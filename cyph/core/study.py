@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS pages(id TEXT PRIMARY KEY, notebook_id TEXT, idx INTE
 CREATE TABLE IF NOT EXISTS page_checks(page_id TEXT PRIMARY KEY, state TEXT, topic_id TEXT, hash TEXT, result TEXT, error TEXT,
   created TEXT, updated TEXT, fed TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS topic_points(topic_id TEXT PRIMARY KEY, key TEXT, points TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS topic_fed(topic_id TEXT, key TEXT, PRIMARY KEY(topic_id, key));
 CREATE TABLE IF NOT EXISTS mistakes(id TEXT PRIMARY KEY, attempt_id TEXT, question_id TEXT, subject_id TEXT, topic_id TEXT,
   pattern_id TEXT, etype TEXT, skill TEXT, line INTEGER, his TEXT, right TEXT, why TEXT, question TEXT, lines TEXT, read TEXT,
   conf REAL, state TEXT, checked TEXT, at TEXT);
