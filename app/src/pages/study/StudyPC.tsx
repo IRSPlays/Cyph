@@ -9,7 +9,7 @@ import { goSmooth } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { DebriefOut } from "../../lib/types";
-import { CyphSays, type Reply } from "../../study3/CyphSays";
+import { CyphSays, setStudyVoice, useStudyVoice, type Reply } from "../../study3/CyphSays";
 import { Mistakes } from "../../study3/Mistakes";
 import { WeakSpots } from "../../study3/WeakSpots";
 import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
@@ -40,6 +40,7 @@ export function StudyPC() {
   const [sorting, setSorting] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
   const [talk, setTalk] = useState<Talk | null>(null);
+  const voiceOn = useStudyVoice();
   const now = useResource(studyNow("desk", minutes));
   const mistakes = useResource(studyMistakes());
   const drafts = useResource(studyDrafts());
@@ -201,6 +202,10 @@ export function StudyPC() {
           </button>
         ))}
         <div className="pc-foot">
+          <button type="button" className={"pc-voice-toggle" + (voiceOn ? " on" : "")} aria-pressed={voiceOn} onClick={() => setStudyVoice(!voiceOn)} title="Toggle Cyph speaking replies out loud">
+            <span>Voice out</span>
+            <em className={voiceOn ? "ne" : ""}>{voiceOn ? "On" : "Off"}</em>
+          </button>
           {now.data && <div>streak<em>{now.data.streak.days} days</em></div>}
           {now.data?.test && <div>{now.data.test.title}<em className="am">{now.data.test.days} days</em></div>}
           <div>iPad<em className={ipad ? "ne" : ""}>{ipad ? "connected" : "not seen"}</em></div>

@@ -1,5 +1,5 @@
 import "./study3.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CyphEngine } from "../face/engine";
 import { plain } from "../lib/rich";
 import { voice } from "../lib/voiceStore";
@@ -9,8 +9,21 @@ import { TalkButton } from "../ui/TalkButton";
 
 export interface Reply { label: string; onPick: () => void }
 const VOICE_KEY = "cyph.study.voice";
+const voiceListeners = new Set<() => void>();
+const notifyVoice = () => { for (const fn of voiceListeners) fn(); };
+const subscribeVoice = (fn: () => void) => {
+  voiceListeners.add(fn);
+  const onStorage = (e: StorageEvent) => { if (e.key === VOICE_KEY) fn(); };
+  addEventListener("storage", onStorage);
+  return () => { voiceListeners.delete(fn); removeEventListener("storage", onStorage); };
+};
 export const studyVoiceOn = () => { try { return localStorage.getItem(VOICE_KEY) !== "off"; } catch { return true; } };
-export const setStudyVoice = (on: boolean) => { try { localStorage.setItem(VOICE_KEY, on ? "on" : "off"); } catch { /* private mode */ } };
+export const useStudyVoice = () => useSyncExternalStore(subscribeVoice, studyVoiceOn, () => true);
+export const setStudyVoice = (on: boolean) => {
+  try { localStorage.setItem(VOICE_KEY, on ? "on" : "off"); } catch { /* private mode */ }
+  if (!on) stopSaying();
+  notifyVoice();
+};
 
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The text with the `hot` substrings in coral and the `bold` ones in cream bold (v3-notes); the text itself is unchanged. */
@@ -32,16 +45,17 @@ export function CyphSays({ layout, mood, text, replies, speak = false, onAsk, ho
 }) {
   const eng = useRef<CyphEngine | null>(null);
   const [typed, setTyped] = useState("");
+  const voiceOn = useStudyVoice();
 
   useEffect(() => { eng.current?.setMood(mood || "rest", 8); }, [mood]);
 
   // say it once per change of text, if he may speak; the face talks while the audio plays
   useEffect(() => {
-    if (!speak || !text || !studyVoiceOn()) return;
+    if (!speak || !text || !voiceOn) return;
     const ac = new AbortController();
     void say(plain(text), { signal: ac.signal, onStart: () => eng.current?.speak(true), onEnd: () => eng.current?.speak(false) });
     return () => { ac.abort(); stopSaying(); eng.current?.speak(false); };
-  }, [text, speak]);
+  }, [text, speak, voiceOn]);
 
   // in the column, holding Space is the same as holding the talk key
   useEffect(() => {
