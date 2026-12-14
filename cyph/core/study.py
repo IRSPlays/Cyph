@@ -2055,7 +2055,9 @@ class StudyService:
             st = self.store.stats(s["id"])
             out.append({**s, "due": st["due"], "drafts": st["drafts"], "approved": st["approved"]})
         up = [t for t in self.store.tests() if t["date"] >= today().isoformat()]
-        return {"subjects": out, "stats": self.store.stats(), "weak": self.store.weak_topics(None, 5), "tests": up[:5]}
+        # one streak everywhere: the mission's (goal met or a session finished), not a count of card-review days
+        stats = {**self.store.stats(), "streak": self.engine.streak()["days"]}
+        return {"subjects": out, "stats": stats, "weak": self.store.weak_topics(None, 5), "tests": up[:5]}
 
     # -- notebook export
     def notebook_pdf(self, nid) -> bytes:

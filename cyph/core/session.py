@@ -294,7 +294,10 @@ class Engine:
     def streak(self, on: date | None = None) -> dict:
         on = on or today()
         target = self._target()
-        met = {d for d, n in self._work_by_day(on - timedelta(days=120)).items() if n >= target}
+        since = on - timedelta(days=120)
+        met = {d for d, n in self._work_by_day(since).items() if n >= target}
+        # a finished session counts the day too: a mission done under the goal is still a day he studied
+        met |= {r["day"] for r in self.st.q("SELECT DISTINCT day FROM sessions WHERE state='done' AND day>=?", (since.isoformat(),))}
         return streak_of(met, on)
 
     def _usual_time(self) -> str:

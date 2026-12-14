@@ -56,6 +56,31 @@ class TestGoal(Mission):
         self.assertTrue(self.eng.goal()["met"])
 
 
+class TestStreakCountsFinishedSessions(Mission):
+    """The goal (30 units) was never met in real use, so the streak sat at 0 while he finished missions; and Home showed a
+    second, cards-only streak. A finished session now counts the day, and every screen gets the one streak."""
+    def session(self, day, state):
+        self.store.run("INSERT INTO sessions(id,day,kind,device,steps,pos,state,started,finished,info) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                       (f"s{day}{state}", day.isoformat(), "normal", "desk", "[]", 0, state, day.isoformat() + "T20:00:00+08:00", "", "{}"))
+
+    def test_a_finished_session_counts_the_day_under_the_goal(self):
+        self.session(today() - timedelta(days=1), "done")
+        self.session(today(), "done")
+        s = self.eng.streak()
+        self.assertEqual((s["days"], s["today_met"]), (2, True))
+
+    def test_a_session_left_with_nothing_answered_does_not_count(self):
+        self.session(today(), "ended")
+        self.assertEqual(self.eng.streak()["days"], 0)
+
+    def test_home_and_today_show_the_same_streak(self):
+        for c in self.cards(2):
+            self.store.review(c["id"], 3)                # cards reviewed today, goal not met, nothing finished
+        self.session(today() - timedelta(days=1), "done")
+        self.assertEqual(self.svc.today()["stats"]["streak"], self.eng.streak()["days"])
+        self.assertEqual(self.svc.today()["stats"]["streak"], 1)
+
+
 class TestSizing(Mission):
     def test_tiny_minutes_gives_cards_only(self):
         self.load("Chemistry")
