@@ -55,3 +55,8 @@ export function tabDir(from: string, to: string, order: string[]): "fwd" | "back
 export function railCollapsed(s: { rail: boolean; focus: boolean; peek: boolean }): boolean {
   return s.focus ? !s.peek : s.rail;
 }
+
+/** Cyph's panel docks beside the page only in landscape, with pinning on, and never under a full-screen notebook or board. */
+export function cyphPinned(o: { notebook: boolean; board: boolean; portrait: boolean; pin: boolean }): boolean {
+  return o.pin && !o.notebook && !o.board && !o.portrait;
+}

@@ -35,3 +35,15 @@ describe("write it out or type it", () => {
     expect(firstPick(false)).toBe("type");
   });
 });
+
+describe("what is sent for marking", () => {
+  it("puts the board first, so four photos never push it out", async () => {
+    const { answerImages } = await import("./working");
+    const p = (n: number) => ({ mime: "image/jpeg", data: "p" + n });
+    const got = answerImages([p(1), p(2), p(3), p(4)], "BOARD");
+    expect(got.images[0].data).toBe("BOARD");
+    expect(got.images).toHaveLength(4);
+    expect(got.work).toBe(0);
+    expect(answerImages([p(1)], null)).toEqual({ images: [p(1)] });
+  });
+});

@@ -135,9 +135,22 @@ export function touchEndsStroke(activeType: string | null): boolean {
 }
 
 /** Two contacts only start zooming once their spread changes by more than `slop` px: a resting palm never zooms. */
-export function pinchBegan(start: FingerPair, cur: FingerPair, slop = 24): boolean {
+export function pinchBegan(start: FingerPair, cur: FingerPair, slop = 24, pan = 30): boolean {
   const d = (p: FingerPair) => Math.hypot(p.x2 - p.x1, p.y2 - p.y1);
-  return Math.abs(d(cur) - d(start)) > slop;
+  const mid = (p: FingerPair) => [(p.x1 + p.x2) / 2, (p.y1 + p.y2) / 2];
+  const [ax, ay] = mid(start), [bx, by] = mid(cur);
+  return Math.abs(d(cur) - d(start)) > slop || Math.hypot(bx - ax, by - ay) > pan;   // spread to zoom, or move together to pan
+}
+
+/** The Pencil pointers on the glass. A lift Safari never reported (the app sent to the background mid-stroke) is
+ *  forgotten as soon as a touch arrives with no Pencil among the touches, so a lost lift never blocks scrolling for good. */
+export class PenSet {
+  private ids = new Set<number>();
+  down(id: number, type: string) { if (type === "pen") this.ids.add(id); }
+  up(id: number) { this.ids.delete(id); }
+  touches(list: ArrayLike<{ touchType?: string }>) { if (!blockTouches(list)) this.ids.clear(); }
+  clear() { this.ids.clear(); }
+  on() { return this.ids.size > 0; }
 }
 
 /** Pencil diagnostics (Settings → Pencil diagnostics): the last 40 cancels and dropped strokes, to see what Safari did. */

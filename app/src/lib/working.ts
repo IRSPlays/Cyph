@@ -37,3 +37,10 @@ export function workText(items: BoardItem[]): string {
 export function firstPick(lastWrote: boolean | undefined): "ask" | "board" | "type" {
   return lastWrote === undefined ? "ask" : lastWrote ? "board" : "type";
 }
+
+export interface Img { mime: string; data: string }
+/** The pictures sent with a written answer: the board first (the server reads at most four), then his photos. */
+export function answerImages(pics: Img[], board: string | null): { images: Img[]; work?: number } {
+  if (!board) return { images: pics.slice(0, 4) };
+  return { images: [{ mime: "image/jpeg", data: board }, ...pics].slice(0, 4), work: 0 };
+}

@@ -15,7 +15,7 @@ import { errText, Failed, Icon, Rich, setIPadPrefs, Str, useIPadPrefs } from "..
 import { InkPad } from "./Ink";
 import { boardJpeg, QuestionBoard } from "./QuestionBoard";
 import { QuestionPick } from "./QuestionPick";
-import { firstPick, workBounds, workText } from "../../lib/working";
+import { answerImages, firstPick, workBounds, workText } from "../../lib/working";
 import { AskCyph } from "./Lesson";
 import { say, stopSaying } from "../../lib/voiceOut";
 
@@ -199,7 +199,7 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside, onPract
   const go = async (b: Parameters<typeof api.studyStep>[1]) => { setSending(true); try { await send(b); } finally { setSending(false); } };
   const hint = async () => { try { const r = await api.studyHint(sid); setHints(r.hints); setLastHint(r.last); } catch (e) { toast(errText(e)); } };
   const addPics = async (fs: FileList | null) => {
-    try { const got: Pic[] = []; for (const f of Array.from(fs ?? [])) got.push(await toPic(f)); setPics((p) => [...p, ...got].slice(0, MAX_PICS)); } catch (e) { toast(errText(e)); }
+    try { const got: Pic[] = []; for (const f of Array.from(fs ?? [])) got.push(await toPic(f)); setPics((p) => [...p, ...got].slice(0, how === "board" ? MAX_PICS - 1 : MAX_PICS)); /* the board picture takes one place */ } catch (e) { toast(errText(e)); }
     if (file.current) file.current.value = "";
   };
   const source = q.origin === "cyph" ? "made by Cyph, not from your notes" : [q.source && `from ${q.source}`, q.ref].filter(Boolean).join(", ");
@@ -267,9 +267,9 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside, onPract
     setSending(true);
     try {
       const shot = onBoard ? boardJpeg(work) : null;
-      const images = [...pics.map(({ mime, data }) => ({ mime, data })), ...(shot ? [{ mime: "image/jpeg", data: shot }] : [])];
+      const { images, work: at } = answerImages(pics.map(({ mime, data }) => ({ mime, data })), shot);
       setSent(shot);
-      await send({ answer: onBoard ? workText(work) : text, images, ...(shot ? { work: images.length - 1 } : {}) });
+      await send({ answer: onBoard ? workText(work) : text, images, ...(at !== undefined ? { work: at } : {}) });
     } finally { setSending(false); }
   };
   const ready = onBoard ? !!workBounds(work) || pics.length > 0 : !!text.trim() || pics.length > 0;
@@ -292,9 +292,9 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside, onPract
   if (how === "ask" && !res) {
     return <QuestionPick text={q.text} marks={q.marks} head={head} figure={q.figure ? <Figure id={q.figure} /> : undefined} onPick={pick} />;
   }
-  if (onBoard) {
+  if (onBoard && !(res && !work.length)) {                       // a marked question reopened later has no board to show
     return (
-      <QuestionBoard items={work} setItems={setWork} title={title} done={!!res} lastWork={q.last_work || undefined}
+      <QuestionBoard items={work} setItems={setWork} title={title} done={!!res} busy={sending} lastWork={q.last_work || undefined}
         ask={{ subject: q.subject, topic: q.topic, question: q.text }} onBack={() => setHow("ask")} onType={() => pick("type")}>
         {head}
         <div className="ip-qtext"><Rich text={q.text} /></div>

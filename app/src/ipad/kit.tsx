@@ -171,6 +171,17 @@ export const useOver = () => useSyncExternalStore((l) => (osubs.add(l), () => vo
 export const openCyph = (draft = "") => { over = { open: true, draft }; osubs.forEach((s) => s()); };
 export const closeCyph = () => { over = { open: false, draft: "" }; osubs.forEach((s) => s()); };
 
+/* ---------- a full-screen board is open (Boards, or a question written out): Cyph unpins so he never covers its panel */
+let boards = 0;
+const bsubs = new Set<() => void>();
+export const useFullBoard = () => useSyncExternalStore((l) => (bsubs.add(l), () => void bsubs.delete(l)), () => boards > 0, () => false);
+/** Call from a full-screen board's effect; the returned function is its cleanup. */
+export function holdFullBoard(): () => void {
+  boards++;
+  bsubs.forEach((s) => s());
+  return () => { boards--; bsubs.forEach((s) => s()); };
+}
+
 /* ---------- the full-screen notebook, openable from anywhere (the Pencil, Study's My notes, the Notebook tool) */
 /** `timer`: a blurt page opens with a countdown of that many minutes (none when null or missing). */
 export interface NotebookAt { notebookId?: string; pageId?: string; subject?: string; timer?: number | null }

@@ -5,7 +5,7 @@
 import "./notebook.css";
 import "./board.css";
 import "./qboard.css";
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { EMPTY, record, redo, undo, type Op } from "../../lib/boardHistory";
 import { COLORS } from "../../lib/ink";
@@ -15,7 +15,7 @@ import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { BoardItem } from "../../lib/types";
 import { workBounds, workScale } from "../../lib/working";
-import { Icon } from "../kit";
+import { holdFullBoard, Icon } from "../kit";
 import { BoardCanvas, type BoardTool } from "./BoardCanvas";
 import { BoardPalette, ZoomPill } from "./BoardParts";
 import { ink } from "./Ink";
@@ -92,13 +92,17 @@ export interface QuestionBoardProps {
   /** the question, its figure, Check my answer, the hints, and the marks once marked */
   children: React.ReactNode;
   done: boolean;
+  /** being marked: the board holds still, so nothing is drawn that the marker did not see */
+  busy?: boolean;
   lastWork?: string;
   ask: { subject?: string; topic?: string; question: string };
   onBack: () => void;
   onType: () => void;
 }
 
-export function QuestionBoard({ items, setItems, title, children, done, lastWork, ask, onBack, onType }: QuestionBoardProps) {
+export function QuestionBoard({ items, setItems, title, children, done, busy = false, lastWork, ask, onBack, onType }: QuestionBoardProps) {
+  useEffect(() => holdFullBoard(), []);
+  const still = done || busy;
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const [hist, setHist] = useState(EMPTY);
@@ -118,18 +122,18 @@ export function QuestionBoard({ items, setItems, title, children, done, lastWork
   }), [setItems]);
   const drop = useCallback((id: string) => { setItems((prev) => prev.filter((x) => x.id !== id)); setSel((s) => (s === id ? null : s)); }, [setItems]);
   const upsert = useCallback((it: BoardItem, key?: string) => {
-    if (done) return;                                    // marked: the working is what was marked, it stays as it was
+    if (still) return;                                   // marked, or being marked: the working is what was marked, it stays
     const before = itemsRef.current.find((x) => x.id === it.id) ?? null;
     setHist((h) => record(h, [{ before, after: it }], key));
     save(it);
-  }, [save, done]);
+  }, [save, still]);
   const del = useCallback((id: string, key?: string) => {
-    if (done) return;
+    if (still) return;
     const before = itemsRef.current.find((x) => x.id === id);
     if (!before) return;
     setHist((h) => record(h, [{ before, after: null }], key));
     drop(id);
-  }, [drop, done]);
+  }, [drop, still]);
   const apply = (ops: Op[]) => { for (const o of ops) if ("put" in o) save(o.put); else drop(o.del); };
   const doUndo = () => { const r = undo(hist); setHist(r.history); apply(r.apply); };
   const doRedo = () => { const r = redo(hist); setHist(r.history); apply(r.apply); };

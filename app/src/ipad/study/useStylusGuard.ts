@@ -5,7 +5,7 @@
    These must be native { passive: false } listeners: React's onTouchStart is passive, its preventDefault does nothing.
    Buttons, fields and stickies being typed in are left alone, so a Pencil tap still presses a button. */
 import { useEffect } from "react";
-import { blockTouches } from "../../lib/pencil";
+import { blockTouches, PenSet } from "../../lib/pencil";
 
 const LEAVE = "button,input,textarea,select,a,[contenteditable],label";
 
@@ -15,25 +15,29 @@ export function useStylusGuard(target: React.RefObject<HTMLElement | null> | (()
     const el = typeof target === "function" ? target() : target.current;
     if (!el) return;
     type Kinds = ArrayLike<{ touchType?: string }>;      // touchType is Safari's, not in TypeScript's DOM types
-    let pens = 0;                                        // a backup to touchType: the Pencil's own pointer events
-    const pen = (d: number) => (e: PointerEvent) => { if (e.pointerType === "pen") pens = Math.max(0, pens + d); };
-    const penDown = pen(1), penUp = pen(-1);
+    const pens = new PenSet();                           // a backup to touchType: the Pencil's own pointer events
+    const down = (e: PointerEvent) => pens.down(e.pointerId, e.pointerType);
+    const lift = (e: PointerEvent) => pens.up(e.pointerId);
+    const away = () => pens.clear();
     const f = (e: TouchEvent) => {
+      if (e.type === "touchstart") pens.touches(e.touches as unknown as Kinds);
       const at = e.target as Element | null;
       if (at?.closest?.(LEAVE)) return;
       const onCanvas = at?.tagName === "CANVAS" && e.type === "touchstart" && e.touches.length <= 1;
-      if (e.cancelable && (onCanvas || pens > 0 || blockTouches(e.touches as unknown as Kinds) || blockTouches(e.changedTouches as unknown as Kinds))) e.preventDefault();
+      if (e.cancelable && (onCanvas || pens.on() || blockTouches(e.touches as unknown as Kinds) || blockTouches(e.changedTouches as unknown as Kinds))) e.preventDefault();
     };
     const opt: AddEventListenerOptions = { passive: false };
-    el.addEventListener("pointerdown", penDown, true);
-    el.addEventListener("pointerup", penUp, true);
-    el.addEventListener("pointercancel", penUp, true);
+    el.addEventListener("pointerdown", down, true);
+    addEventListener("pointerup", lift, true);           // on the window: a lift outside the surface still counts
+    addEventListener("pointercancel", lift, true);
+    document.addEventListener("visibilitychange", away);
     el.addEventListener("touchstart", f, opt);
     el.addEventListener("touchmove", f, opt);
     return () => {
-      el.removeEventListener("pointerdown", penDown, true);
-      el.removeEventListener("pointerup", penUp, true);
-      el.removeEventListener("pointercancel", penUp, true);
+      el.removeEventListener("pointerdown", down, true);
+      removeEventListener("pointerup", lift, true);
+      removeEventListener("pointercancel", lift, true);
+      document.removeEventListener("visibilitychange", away);
       el.removeEventListener("touchstart", f, opt);
       el.removeEventListener("touchmove", f, opt);
     };

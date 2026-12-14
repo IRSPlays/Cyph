@@ -8,14 +8,14 @@ import { useChatState } from "../lib/chatStore";
 import { ipc } from "../lib/ipc";
 import { proposalsRes } from "../lib/resources";
 import { go, useRoute, type PageKey } from "../lib/route";
-import { railCollapsed } from "../lib/shelf";
+import { cyphPinned, railCollapsed } from "../lib/shelf";
 import { useResource } from "../lib/store";
 import { useSync } from "../lib/sync";
 import { toast, useToast } from "../lib/toast";
 import type { ApiError } from "../lib/types";
 import { useVoice } from "../lib/voiceStore";
 import { CyphCanvas } from "../ui/CyphCanvas";
-import { closeNotebook, Icon, openCyph, openNotebook, setIPadPrefs, studyHandoff, transition, useIPadPrefs, useNotebookAt, useOver, usePortrait, useStudyFocus } from "./kit";
+import { closeNotebook, Icon, openCyph, openNotebook, setIPadPrefs, studyHandoff, transition, useFullBoard, useIPadPrefs, useNotebookAt, useOver, usePortrait, useStudyFocus } from "./kit";
 import { Over, useOverStudy } from "./Over";
 import { PenDebug } from "./PenDebug";
 import { Home } from "./Home";
@@ -39,7 +39,8 @@ export function IPadApp() {
   const prefs = useIPadPrefs();
   const ov = useOver();
   const nb = useNotebookAt();                          // the full-screen notebook, open above everything
-  const pinned = !nb && (page === "study" ? prefs.studyPin : prefs.pin) && !port;
+  const board = useFullBoard();                        // a full-screen board, the same: its panel is on the right
+  const pinned = cyphPinned({ notebook: !!nb, board, portrait: port, pin: page === "study" ? prefs.studyPin : prefs.pin });
   const studyLine = useOverStudy();
   // the left bar folds to icons while he answers questions (a tap opens it again), or whenever he folds it himself
   const focus = useStudyFocus() && page === "study";

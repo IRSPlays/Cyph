@@ -12,7 +12,7 @@ import { studyBoards, studyLibrary } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { BoardItem } from "../../lib/types";
-import { closeCyph, errText, Icon, openCyph, Sheet, useOver } from "../kit";
+import { closeCyph, errText, holdFullBoard, Icon, openCyph, Sheet, useOver } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
 import { BoardCanvas, type BoardTool } from "./BoardCanvas";
 import { BoardPalette, ZoomPill } from "./BoardParts";
@@ -185,6 +185,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
     setOverStudy(activeId ? line("Draw it out with me. What's on this board shows on the PC too.", "excited") : null, "notebook");
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => setOverStudy(null, "notebook"), []);
+  useEffect(() => holdFullBoard(), []);
 
   return (
     <div className="nbf bdf" role="dialog" aria-label="Board">

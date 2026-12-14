@@ -42,3 +42,32 @@ describe("this iPad remembers it has a Pencil", () => {
     expect(sawPencil()).toBe(true);
   });
 });
+
+describe("two fingers that move together", () => {
+  it("pan the board even when their spread stays the same", async () => {
+    const { pinchBegan } = await import("./pencil");
+    const a = { x1: 100, y1: 100, x2: 300, y2: 100 };
+    expect(pinchBegan(a, { x1: 100, y1: 150, x2: 300, y2: 150 })).toBe(true);
+    expect(pinchBegan(a, { x1: 104, y1: 106, x2: 304, y2: 106 })).toBe(false);   // a resting palm's jitter
+  });
+});
+
+describe("which Pencil pointers are on the glass", () => {
+  it("forgets a Pencil whose lift was never heard once a touch arrives without it", async () => {
+    const { PenSet } = await import("./pencil");
+    const s = new PenSet();
+    s.down(7, "pen");
+    s.down(8, "touch");
+    expect(s.on()).toBe(true);
+    s.touches([{ touchType: "direct" }]);            // a finger alone on the glass: no Pencil is down, whatever we missed
+    expect(s.on()).toBe(false);
+    s.down(9, "pen");
+    s.touches([{ touchType: "stylus" }, { touchType: "direct" }]);
+    expect(s.on()).toBe(true);
+    s.up(9);
+    expect(s.on()).toBe(false);
+    s.down(10, "pen");
+    s.clear();
+    expect(s.on()).toBe(false);
+  });
+});
