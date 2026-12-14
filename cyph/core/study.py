@@ -1515,6 +1515,10 @@ class StudyService:
         self.flow = FlowImport(self)
         from .ink_card import InkCards
         self.inkcards = InkCards(self)
+        from .backup import StudyBackup
+        self.backup = StudyBackup(store)
+        if background:
+            self.backup.start()
         self._active: set[str] = set()                  # sources being read right now: one read at a time per source
         self._pool = ThreadPoolExecutor(max_workers=2)  # at most two model reads at once, the rest wait
 

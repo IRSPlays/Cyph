@@ -2,6 +2,7 @@
    line, one cream card you tap to turn, and four grades that say when each brings the card back. */
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { cacheDueCards, cachedDueCards, flushCardReviews, queueCardReview } from "../lib/offlineCards";
 import { studyDue } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
 import type { DueCard } from "../lib/types";
@@ -20,15 +21,29 @@ export function StudyCards({ subject }: { subject?: string }) {
   const [run, setRun] = useState(0);
   const [missed, setMissed] = useState<string[]>([]);
   // the deck holds still while you work through it; the resource refreshes after every grade
-  useEffect(() => { if (due.data && deck === null) setDeck(due.data); }, [due.data, deck]);
-  useEffect(() => () => invalidate("study"), []);
+  useEffect(() => {
+    if (due.data) {
+      cacheDueCards(subject, due.data);
+      if (deck === null) setDeck(due.data);
+    } else if (due.error && deck === null) {
+      const cached = cachedDueCards(subject);
+      if (cached.length) setDeck(cached);
+    }
+  }, [due.data, due.error, deck, subject]);
+  useEffect(() => {
+    const sync = () => { void flushCardReviews((id, r) => api.studyReview(id, r)); };
+    sync();
+    addEventListener("online", sync);
+    return () => { removeEventListener("online", sync); invalidate("study"); };
+  }, []);
   const c = deck?.[i];
 
   const grade = async (r: 1 | 2 | 3 | 4) => {
     if (!c || busy) return;
     setBusy(true);
     try {
-      await api.studyReview(c.id, r);
+      try { await api.studyReview(c.id, r); }
+      catch { queueCardReview(c.id, r); }
       setRun(r === 1 ? 0 : run + 1);
       if (r === 1) setMissed((m) => [...m, c.topic ?? c.front]);
       setShown(false);

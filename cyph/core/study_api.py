@@ -948,6 +948,14 @@ def add_study_routes(app, d, auth, changed):
     from .listen_api import mount_listen_routes
     mount_listen_routes(app, svc, auth, guard, sid)
 
+    @app.get("/study/backup")
+    def backup_status(dev: dict = Depends(auth)):
+        return guard(lambda: svc().backup.status())
+
+    @app.post("/study/backup")
+    def backup_now(dev: dict = Depends(auth)):
+        return guard(lambda: svc().backup.run_once(force=True))
+
     from .pen import PenRelay
     from .graphs import plot_svg
     _pen = [None]
