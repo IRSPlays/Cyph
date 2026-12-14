@@ -8,6 +8,7 @@ import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import { errorLine } from "../../lib/types";
 import type { InboxItem, LibSubject, Pic, StudyCard, StudyHint, StudyMarked, StudyNote, StudyOutputs, StudyQuestion, StudySource, StudyToday } from "../../lib/types";
+import { CardImage, CardImagePicker } from "../../study3/CardImage";
 import { b64, errText, Failed, Icon, Rich, Seg, Sheet, Str, useTwice } from "../kit";
 import { Board, Notebooks } from "./Ink";
 import { AskCyph } from "./Lesson";
@@ -350,7 +351,7 @@ function ReviewDeck({ subject }: { subject?: string }) {
     <div style={{ maxWidth: 680, margin: "0 auto", width: "100%" }}>
       <div className="ip-lbl">{done} done<span className="ip-sp" /><b>{queue.length} left{card.topic ? " · " + card.topic : ""}</b></div>
       <div className={"ip-flash" + (flip ? " flip" : "")} onClick={() => setFlip(!flip)} role="button" tabIndex={0} aria-label="flip the card">
-        <div><div className="f"><small>QUESTION</small><Rich text={card.front} /></div><div className="b"><small>ANSWER</small><Rich text={card.back} /></div></div>
+        <div><div className="f"><small>QUESTION</small><CardImage imageId={card.image_id} /><Rich text={card.front} /></div><div className="b"><small>ANSWER</small><Rich text={card.back} /></div></div>
       </div>
       <div className="ip-row2" style={{ justifyContent: "center", marginTop: 16 }}>
         {flip ? <><button className="ip-chip co lg" disabled={busy} onClick={() => void grade(0)}>Again</button><button className="ip-chip am lg" disabled={busy} onClick={() => void grade(1)}>Hard</button><button className="ip-chip go lg" disabled={busy} onClick={() => void grade(2)}>Got it</button></>
@@ -378,6 +379,7 @@ function CardList({ subject, state }: { subject?: string; state: "draft" | "all"
         {cards.map((c) => (
           <div key={c.id} className="ip-card ip-inner">
             <div className="ip-row2" style={{ marginBottom: 6 }}><span className={"ip-str " + (c.state === "approved" ? "solid" : c.state === "draft" ? "okay" : "")}>{c.state.toUpperCase()}</span><span className="ip-small">{c.topic ?? ""}{c.state === "approved" ? ` · due ${c.due}` : ""}</span></div>
+            <CardImage imageId={c.image_id} />
             <div style={{ fontFamily: "'Instrument Serif'", fontSize: 19 }}><Rich text={c.front} /></div>
             <div className="ip-small" style={{ margin: "6px 0 10px", color: "#c7d3b9" }}><Rich text={c.back} /></div>
             <div className="ip-row2">
@@ -395,6 +397,7 @@ function CardList({ subject, state }: { subject?: string; state: "draft" | "all"
           <h3>Edit card</h3>
           <label className="ip-small">Front</label><textarea className="ip-in" value={front} onChange={(e) => setFront(e.target.value)} style={{ minHeight: 80, margin: "4px 0 10px" }} />
           <label className="ip-small">Back</label><textarea className="ip-in" value={back} onChange={(e) => setBack(e.target.value)} style={{ minHeight: 80, marginTop: 4 }} />
+          <div style={{ marginTop: 10 }}><CardImagePicker cardId={editing.id} imageId={editing.image_id} onChanged={(c) => { setEditing(c); void res.refresh(); }} /></div>
           <div className="ip-row2" style={{ justifyContent: "flex-end", marginTop: 12 }}><button className="ip-chip" onClick={() => setEditing(null)}>Cancel</button><button className="ip-chip go" onClick={() => void act(async () => { await api.studyEditCard(editing.id, { front, back }); setEditing(null); }, "Saved.")}>Save</button></div>
         </Sheet>
       )}

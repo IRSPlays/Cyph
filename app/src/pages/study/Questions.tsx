@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import { toast } from "../../lib/toast";
 import { fixLabel } from "../../lib/mistakes";
 import type { Dissect, DueCard, SessionStep, SessionView, StepResult } from "../../lib/types";
+import { CardImage } from "../../study3/CardImage";
 import { Dissection } from "../../study3/Dissection";
 import { Grades } from "../../study3/Grades";
 import { MistakeLesson } from "../../study3/MistakeLesson";
@@ -102,6 +103,7 @@ function CardStep({ step, busy, onGrade, onNext }: { step: SessionStep; busy: bo
   return (
     <div className="s3-card pc-qc">
       {c.why && <small>{c.why}</small>}
+      <CardImage imageId={c.image_id} />
       <Rich className="pc-front" text={c.front} />
       {shown || done ? <Rich className="pc-ans" text={c.back} /> : null}
       <div className="pc-gap">

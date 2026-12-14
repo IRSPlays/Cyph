@@ -255,6 +255,10 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       return src;
     }
     if (route === "/study/sources") return { sources: sources.filter((s) => !sid || s.subject_id === sid) };
+    if ((m = route.match(/^\/study\/sources\/([^/]+)\/page\/(\d+)$/)) && method === "GET") {
+      if (!sources.find((s) => s.id === m![1])) return fail(404, "no such source");
+      return { mime: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" };
+    }
     if ((m = route.match(/^\/study\/sources\/([^/]+)$/))) {
       const i = sources.findIndex((s) => s.id === m![1]);
       if (i < 0) return fail(404, "no such source");
@@ -340,12 +344,13 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       changed("study");
       return { approved };
     }
-    if ((m = route.match(/^\/study\/cards\/([^/]+)(?:\/(approve|review))?$/))) {
+    if ((m = route.match(/^\/study\/cards\/([^/]+)(?:\/(approve|review|image))?$/))) {
       const i = cards.findIndex((c) => c.id === m![1]);
       if (i < 0) return fail(404, "no such card");
       if (method === "DELETE") { cards.splice(i, 1); changed("study"); return { ok: true }; }
       const c = cards[i];
       if (m[2] === "approve") c.state = "approved";
+      else if (m[2] === "image") { c.image_id = id("img"); }
       else if (m[2] === "review") {
         const r = b.rating !== undefined ? Number(b.rating) : Number(b.grade) + 1;
         if (![1, 2, 3, 4].includes(r)) return fail(422, "rating must be 1 to 4");
@@ -355,6 +360,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
         reviews.push({ card: c.id, grade: g, at: today() });
       } else {
         for (const k of ["front", "back", "state"] as const) if (b[k] !== undefined && String(b[k]).trim()) (c as unknown as Rec)[k] = String(b[k]);
+        if (b.image_id !== undefined) c.image_id = String(b.image_id).trim() || null;
         if (b.topic !== undefined) { c.topic_id = topicOf(c.subject_id, b.topic as string); c.topic = (b.topic as string) || null; }
       }
       changed("study");

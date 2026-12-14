@@ -749,7 +749,7 @@ class StudyStore:
             return None
         if action != "keep":
             raise StudyError("action must be keep or bin")
-        edit = {k: v for k, v in (patch or {}).items() if k in ("front", "back", "topic") and v is not None}
+        edit = {k: v for k, v in (patch or {}).items() if k in ("front", "back", "topic", "image_id") and v is not None}
         return self.edit_card(cid, {**edit, "state": "approved"})
 
     def approve_all(self, subject_id: str | None = None, source_id: str | None = None) -> dict:
@@ -766,6 +766,18 @@ class StudyStore:
             self.db.commit()
             return {"approved": cur.rowcount}
 
+    def _drop_orphan_image(self, fid: str | None):
+        if not fid:
+            return
+        if self.one("SELECT 1 FROM cards WHERE image_id=? LIMIT 1", (fid,)):
+            return
+        if self.one("SELECT 1 FROM pages WHERE image_id=? LIMIT 1", (fid,)):
+            return
+        self.run("DELETE FROM files WHERE id=?", (fid,))
+
+    def set_card_image(self, cid: str, image_id: str | None):
+        return self.edit_card(cid, {"image_id": image_id or None})
+
     def edit_card(self, cid: str, patch: dict):
         c = self.card(cid)
         front = str(patch.get("front", c["front"])).strip() or c["front"]
@@ -773,16 +785,20 @@ class StudyStore:
         state = patch.get("state", c["state"])
         if state not in CARD_STATES:
             raise StudyError("bad card state")
-        image = patch.get("image_id", c["image_id"])
+        raw_img = patch.get("image_id", c["image_id"]) if "image_id" in patch else c["image_id"]
+        image = (str(raw_img).strip() or None) if raw_img is not None else None
         self.run("UPDATE cards SET front=?, back=?, state=?, image_id=? WHERE id=?", (front[:1500], back[:3000], state, image, cid))
+        if c["image_id"] and c["image_id"] != image:
+            self._drop_orphan_image(c["image_id"])
         if "topic" in patch:
             self.file_topic("cards", cid, c["subject_id"], patch["topic"])
         return self.card(cid)
 
     def remove_card(self, cid: str):
-        self.card(cid)
+        c = self.card(cid)
         self.run("DELETE FROM reviews WHERE card_id=?", (cid,))
         self.run("DELETE FROM cards WHERE id=?", (cid,))
+        self._drop_orphan_image(c["image_id"])
 
     def due(self, subject_id=None, limit=50, on: date | None = None):
         on = on or today()
@@ -1480,7 +1496,7 @@ IMPORT_PROMPT = """Turn the attached study material into revision material. Repl
  "summary": five sentences at most,
  "key_terms": [{"term": ..., "definition": ...}],
  "study_guide": a short step by step plan to learn it,
- "cards": as many cards as the material needs (at most 40) [{"front": a question testing ONE fact or step, "back": the short answer}], facts from the material only,
+ "cards": as many cards as the material needs (at most 40) [{"front": a question testing ONE fact or step, "back": the short answer, "image": optional {"page": 1-based page number, "box": [ymin, xmin, ymax, xmax]} on 0..1000 scale ONLY if a diagram, chemical structure, or graph in the source is essential to the card}], facts from the material only,
  "questions": every question PRINTED in the material (at most 20), copied word for word, never invented, each as
   """ + QUESTION_SHAPE + """}
 If the material prints no questions, "questions" is []. Never make up a source, a quotation or a case study."""
@@ -1712,9 +1728,22 @@ class StudyService:
             st.drop_made(sid)
             note = st.add_note(src["subject_id"], title, str(got["clean_notes"]), "import", sid, got.get("topic"), embs)
             made = 0
+            page_cache: dict[int, bytes] = {}
             for c in (got.get("cards") or [])[:AI_CARD_CEILING]:      # drafts: each one waits for his swipe (keep, edit or bin)
                 if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("back") or "").strip():
-                    st.add_card(src["subject_id"], c["front"], c["back"], "draft", got.get("topic"), note["id"], source_id=sid)
+                    card_img_id: str | None = None
+                    img_spec = c.get("image")
+                    if isinstance(img_spec, dict) and img_spec.get("box"):
+                        try:
+                            from .flow_import import crop_box, source_page_image
+                            pg_num = max(1, int(img_spec.get("page") or 1))
+                            if pg_num not in page_cache:
+                                page_cache[pg_num] = source_page_image(st, sid, pg_num)
+                            cropped = crop_box(page_cache[pg_num], img_spec["box"])
+                            card_img_id = st.put_file(f"card-p{pg_num}.png", "image/png", cropped)
+                        except Exception:
+                            card_img_id = None
+                    st.add_card(src["subject_id"], c["front"], c["back"], "draft", got.get("topic"), note["id"], image_id=card_img_id, source_id=sid)
                     made += 1
             if not made:                                 # notes but no cards (a long deck): ask once more, from the notes
                 try:

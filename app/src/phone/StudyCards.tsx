@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { studyDue } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
 import type { DueCard } from "../lib/types";
+import { CardImage } from "../study3/CardImage";
 import { CyphSays } from "../study3/CyphSays";
 import { Grades } from "../study3/Grades";
 import { Bar, errText, Failed, Rich, say } from "./kit";
@@ -53,6 +54,7 @@ export function StudyCards({ subject }: { subject?: string }) {
           <>
             <button className={"p3-card" + (shown ? " shown" : "")} onClick={() => setShown(true)} aria-label={shown ? "Card with its answer" : "Card. Tap to see the answer."}>
               <small>{c.topic ?? ""}</small>
+              <CardImage imageId={c.image_id} />
               <div className="p3-front"><Rich text={c.front} /></div>
               {shown ? <div className="p3-back"><Rich text={c.back} /></div> : <em>tap to see the answer</em>}
             </button>

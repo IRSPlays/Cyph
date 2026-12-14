@@ -44,6 +44,7 @@ class CardIn(BaseModel):
     back: str
     topic: Optional[str] = None
     state: str = "approved"
+    image_id: Optional[str] = None
 
 
 class CardPatch(BaseModel):
@@ -51,6 +52,7 @@ class CardPatch(BaseModel):
     back: Optional[str] = None
     topic: Optional[str] = None
     state: Optional[str] = None
+    image_id: Optional[str] = None
 
 
 class DraftIn(BaseModel):
@@ -65,6 +67,15 @@ class TriageIn(BaseModel):
     front: Optional[str] = None
     back: Optional[str] = None
     topic: Optional[str] = None
+    image_id: Optional[str] = None
+
+
+class CardImageIn(BaseModel):
+    mime: Optional[str] = None
+    data: Optional[str] = None
+    source_id: Optional[str] = None
+    page: int = 1
+    box: Optional[list[float]] = None
 
 
 class ApproveAllIn(BaseModel):
@@ -364,6 +375,12 @@ def add_study_routes(app, d, auth, changed):
             raise HTTPException(404, "the original is gone")
         return Response(got[1], media_type=got[0]["mime"], headers={"Cache-Control": "private, max-age=3600"})
 
+    @app.get("/study/sources/{rid}/page/{page}")
+    def source_page_png(rid: str, page: int, dev: dict = Depends(auth)):
+        from .flow_import import source_page_image
+        png = guard(lambda: source_page_image(svc().store, rid, page))
+        return as_json("image/png", png)
+
     @app.post("/study/sources/{rid}/retry")
     def source_retry(rid: str, dev: dict = Depends(auth)):
         return guard(lambda: svc().retry(rid))
@@ -453,7 +470,7 @@ def add_study_routes(app, d, auth, changed):
         subject_id = guard(lambda: sid(body.subject))
         if not subject_id:
             raise HTTPException(422, "pick a subject first")
-        got = guard(lambda: svc().store.add_card(subject_id, body.front, body.back, body.state, body.topic))
+        got = guard(lambda: svc().store.add_card(subject_id, body.front, body.back, body.state, body.topic, image_id=body.image_id))
         changed("study")
         return got
 
@@ -480,9 +497,31 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/cards/{cid}/triage")
     def card_triage(cid: str, body: TriageIn, dev: dict = Depends(auth)):
-        got = guard(lambda: svc().store.triage(cid, body.action, body.model_dump(exclude={"action"})))
+        got = guard(lambda: svc().store.triage(cid, body.action, body.model_dump(exclude={"action"}, exclude_unset=True)))
         changed("study")
         return got if got is not None else {"ok": True, "binned": cid}
+
+    @app.post("/study/cards/{cid}/image")
+    def card_image(cid: str, body: CardImageIn, dev: dict = Depends(auth)):
+        st = svc().store
+        guard(lambda: st.card(cid))
+        if body.source_id and body.box:
+            from .flow_import import crop_box, source_page_image
+            png = guard(lambda: crop_box(source_page_image(st, body.source_id, body.page), body.box))
+            fid = st.put_file(f"{cid}.png", "image/png", png)
+        elif body.mime and body.data:
+            if not body.mime.startswith("image/"):
+                raise HTTPException(422, "picture (PNG/JPEG/WebP) only")
+            try:
+                raw = base64.b64decode(body.data, validate=True)
+            except Exception:
+                raise HTTPException(422, "bad base64 image")
+            fid = st.put_file(f"{cid}", body.mime, raw)
+        else:
+            raise HTTPException(422, "provide an uploaded image or source_id + box")
+        got = guard(lambda: st.set_card_image(cid, fid))
+        changed("study")
+        return got
 
     @app.post("/study/cards/{cid}/approve")
     def card_approve(cid: str, dev: dict = Depends(auth)):

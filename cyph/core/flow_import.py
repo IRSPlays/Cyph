@@ -86,6 +86,85 @@ def for_model(jpeg: bytes) -> bytes:
     return buf.getvalue()
 
 
+def crop_box(image_bytes: bytes, box: list[int | float]) -> bytes:
+    """Crop a 0..1000 [ymin, xmin, ymax, xmax] box from an image and return PNG bytes."""
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        raise StudyError("crop box must be [ymin, xmin, ymax, xmax]")
+    try:
+        ymin, xmin, ymax, xmax = (float(v) for v in box)
+    except (TypeError, ValueError):
+        raise StudyError("crop box must be numbers")
+    ymin, xmin = max(0.0, min(1000.0, ymin)), max(0.0, min(1000.0, xmin))
+    ymax, xmax = max(0.0, min(1000.0, ymax)), max(0.0, min(1000.0, xmax))
+    if ymin >= ymax or xmin >= xmax:
+        raise StudyError("crop box has zero or negative area")
+    im = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    w, h = im.size
+    x0, y0 = max(0, round(xmin * w / 1000.0)), max(0, round(ymin * h / 1000.0))
+    x1, y1 = min(w, round(xmax * w / 1000.0)), min(h, round(ymax * h / 1000.0))
+    if x1 <= x0 or y1 <= y0:
+        raise StudyError("crop box is too small")
+    buf = io.BytesIO()
+    im.crop((x0, y0, x1, y1)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def source_page_image(store, source_id: str, page: int = 1) -> bytes:
+    """Return PNG bytes for 1-based page `page` of a PDF, photo, or PPTX source."""
+    if page < 1:
+        raise StudyError("page out of range", 404)
+    src = store.source(source_id)
+    out = store.outputs(source_id)
+    if out.get("flow"):
+        try:
+            saved = json.loads(out["flow"])
+            images = saved.get("images") or []
+            if 1 <= page <= len(images):
+                got_f = store.get_file(images[page - 1])
+                if got_f:
+                    buf = io.BytesIO()
+                    Image.open(io.BytesIO(got_f[1])).convert("RGB").save(buf, "PNG")
+                    return buf.getvalue()
+        except Exception:
+            pass
+    got = store.get_file(src["file_id"])
+    if not got:
+        raise StudyError("the original is gone", 404)
+    meta, data = got
+    mime = meta["mime"]
+    if mime == "application/pdf":
+        with PDFIUM_LOCK:
+            try:
+                doc = pdfium.PdfDocument(data)
+            except Exception:
+                raise StudyError(UNREADABLE)
+            try:
+                if page > len(doc):
+                    raise StudyError("page out of range", 404)
+                im = _draw(doc, page - 1)
+            finally:
+                doc.close()
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        return buf.getvalue()
+    if mime.startswith("image/"):
+        if page != 1:
+            raise StudyError("page out of range", 404)
+        buf = io.BytesIO()
+        Image.open(io.BytesIO(data)).convert("RGB").save(buf, "PNG")
+        return buf.getvalue()
+    from .study import PPTX
+    if mime == PPTX:
+        from .pptx_read import read_pptx
+        imgs = read_pptx(data).get("images") or []
+        if page > len(imgs):
+            raise StudyError("page out of range", 404)
+        buf = io.BytesIO()
+        Image.open(io.BytesIO(imgs[page - 1]["data"])).convert("RGB").save(buf, "PNG")
+        return buf.getvalue()
+    raise StudyError("this source has no pages to crop from", 422)
+
+
 class FlowImport:
     """Imports a Flow PDF export into one notebook with one page picture per PDF page."""
 

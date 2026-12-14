@@ -10,6 +10,7 @@ import { checkLine, localDay, QUIET, shelf } from "../lib/notesCheck";
 import { missionCopy, phoneNowAndLater, phoneStartKind } from "../lib/study3";
 import { useCheck } from "../lib/useNotesCheck";
 import type { NotesPage, SessionView, StudyCard, StudyToday } from "../lib/types";
+import { CardImage } from "../study3/CardImage";
 import { CyphSays, type Reply } from "../study3/CyphSays";
 import { InboxCard } from "../study3/InboxCard";
 import { MissionPath } from "../study3/MissionPath";
@@ -335,7 +336,7 @@ function Deck({ subject }: { subject?: string }) {
       <div className="pbar" style={{ margin: "8px 0 4px" }}><i style={{ width: `${(i / cards.length) * 100}%` }} /></div>
       <div className={"fc3" + (flip ? " flip" : "")} role="button" tabIndex={0} aria-label={flip ? "Card answer. Tap to see the question." : "Card question. Tap to see the answer."} onClick={() => setFlip(!flip)}>
         <div className="in">
-          <div className="fa"><small>Question</small><div className="txt"><Rich text={c.front} /></div><em>tap to flip</em></div>
+          <div className="fa"><small>Question</small><CardImage imageId={c.image_id} /><div className="txt"><Rich text={c.front} /></div><em>tap to flip</em></div>
           <div className="fa bk"><small>Answer</small><div className="txt" style={{ fontSize: 20 }}><Rich text={c.back} /></div><em>how well did you know it?</em></div>
         </div>
       </div>

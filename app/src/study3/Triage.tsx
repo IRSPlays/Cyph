@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { studyDrafts } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
+import { CardImage, CardImagePicker } from "./CardImage";
 import { swipe } from "../lib/study3";
 import { toast } from "../lib/toast";
 import type { DraftCard } from "../lib/types";
@@ -167,10 +168,12 @@ export function Triage({ subject, onDone }: { subject?: string; onDone: () => vo
             <form className="s3-edit" onSubmit={(e) => { e.preventDefault(); keep(card, edit); }}>
               <label>Front<textarea value={edit.front} onChange={(e) => setEdit({ ...edit, front: e.target.value })} rows={2} autoFocus /></label>
               <label>Back<textarea value={edit.back} onChange={(e) => setEdit({ ...edit, back: e.target.value })} rows={3} /></label>
+              <CardImagePicker cardId={card.id} imageId={card.image_id} />
               <div className="s3-row"><button type="button" className="s3-btn" onClick={() => setEdit(null)}>Cancel</button><button className="s3-btn s3-main">Keep</button></div>
             </form>
           ) : (
             <>
+              <CardImage imageId={card.image_id} />
               <Rich className="s3-front" text={card.front} />
               <Rich className="s3-back" text={card.back} />
             </>
