@@ -64,7 +64,7 @@ export function Study() {
   const checks = useResource(studyChecks(1));
   const quiet = !!(checks.data?.quiet ?? d?.notes?.quiet);
   const todayPages = shelf(checks.data?.pages ?? [], localDay()).today;
-  const gapPages = todayPages.filter((p) => p.check?.state === "done" && p.check.gaps > 0);
+  const gapPages = todayPages.filter((p) => p.kind !== "blurt" && p.check?.state === "done" && p.check.gaps > 0);   // notes only: a blurt's gaps live on its own page
   const first = useCheck(gapPages[0]?.page_id ?? null).data;
   const nDrafts = drafts.data?.length ?? 0;
   const date = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore" });

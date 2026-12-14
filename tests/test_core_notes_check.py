@@ -581,3 +581,13 @@ class TestRoutes(CheckBase):
         n = self.client.get("/study/now", headers=self.h).json()["notes"]
         self.assertEqual((n["pages"], n["unchecked"], n["subjects"]), (1, 1, ["Chem"]))
         self.assertEqual(self.ai.read_prompts, [])                # Today never queues a check
+
+    def test_todays_notes_line_skips_yesterday_and_blurts(self):
+        old = self._page()
+        y = (datetime.now(TZ) - timedelta(days=1)).replace(hour=20).isoformat(timespec="seconds")
+        self.store.run("UPDATE pages SET updated=? WHERE id=?", (y, old))
+        tid = self.store.one("SELECT id FROM topics WHERE subject_id=? AND code=?", (self.chem, IONIC))["id"]
+        nb = self.store.add_notebook(self.chem, "Blurts")
+        b = self.store.add_page(nb["id"], "blank", kind="blurt", topic_id=tid); self.store.save_page(b, INK)
+        n = self.client.get("/study/now", headers=self.h).json()["notes"]
+        self.assertEqual((n["pages"], n["unchecked"], n["gaps"], n["subjects"]), (0, 0, 0, []))

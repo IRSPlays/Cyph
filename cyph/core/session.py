@@ -620,7 +620,11 @@ class Engine:
                     "days": (date.fromisoformat(t["date"]) - today()).days}
         deb = self.st.one("SELECT * FROM debriefs WHERE day=? ORDER BY created DESC LIMIT 1", (day,))
         src = self.st.q("SELECT id, title, status FROM sources WHERE substr(created,1,10)=? ORDER BY created DESC", (day,))
-        notes = self.svc.checks.pages(1, queue=False)                # pages changed today; Today never starts a check
+        notes = self.svc.checks.pages(1, queue=False)                # Today never starts a check
+        # today's notes only: pages(1) reaches back to yesterday, and a blurt's gaps are marked on its own page
+        blank = {r["id"] for r in self.st.q("SELECT id FROM pages WHERE substr(updated,1,10)=? AND COALESCE(strokes,'[]') IN ('[]','')", (day,))}
+        notes = {**notes, "pages": [pg for pg in notes["pages"]
+                                    if pg["updated"][:10] == day and pg.get("kind") != "blurt" and pg["page_id"] not in blank]}
         ns = [pg["check"] for pg in notes["pages"] if pg["check"]]
         seen: list[str] = []
         for pg in notes["pages"]:
