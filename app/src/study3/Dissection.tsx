@@ -27,6 +27,10 @@ export function Dissection({ d, image, fixLine, onChange, onFixDone }: {
 
   const ring = image ? ringBox(d, d.line) : null;
   const rows = d.lines.length ? d.lines : [{ n: d.line, text: d.his, ok: false, box: null }];
+  const fixField = (
+    <input ref={input} className="s3-dfix" value={fix} disabled={busy} aria-label={`Fix line ${d.line}`}
+      onChange={(e) => setFix(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && fix.trim() && !busy) { e.preventDefault(); void sendFix(); } }} />
+  );
   return (
     <div className="s3-dissect">
       {ring && image ? (
@@ -34,6 +38,7 @@ export function Dissection({ d, image, fixLine, onChange, onFixDone }: {
           <img src={image} alt="Your working" />
           <i className={"s3-dring" + (fixed ? " s3-dok" : "")} style={{ top: `${ring.top}%`, left: `${ring.left}%`, height: `${ring.height}%`, width: `${ring.width}%` }} />
           {!fixed && <span className="s3-dright" style={{ top: `${ring.top + ring.height}%`, left: `${ring.left}%` }}><Rich inline text={d.right} /></span>}
+          {fixLine && !fixed && <div className="s3-drow s3-dpicfix"><span className="s3-dn">{d.line}</span>{fixField}</div>}
         </div>
       ) : (
         <ol className="s3-paper" aria-label="Your working">
@@ -42,10 +47,7 @@ export function Dissection({ d, image, fixLine, onChange, onFixDone }: {
             return (
               <li key={l.n} className={bad ? (fixed ? "s3-dfixed" : "s3-dbad") : ""}>
                 <span className="s3-dn">{l.n}</span>
-                {bad && fixLine && !fixed ? (
-                  <input ref={input} className="s3-dfix" value={fix} disabled={busy} aria-label={`Fix line ${l.n}`}
-                    onChange={(e) => setFix(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && fix.trim() && !busy) { e.preventDefault(); void sendFix(); } }} />
-                ) : (
+                {bad && fixLine && !fixed ? fixField : (
                   <span className="s3-dtext"><Rich inline text={bad && fixed ? d.right : l.text} /></span>
                 )}
                 {bad && !fixed && !fixLine && <span className="s3-dright"><Rich inline text={d.right} /></span>}

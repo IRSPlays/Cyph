@@ -6,7 +6,7 @@ import { MAX_PICS, toPic } from "../../lib/pics";
 import { studyInbox, studyNow } from "../../lib/resources";
 import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
-import { dissectReplies, fixLabel, replyLabel } from "../../lib/mistakes";
+import { afterDispute, dissectReplies, fixLabel, replyLabel } from "../../lib/mistakes";
 import { replyAction } from "../../lib/notesCheck";
 import type { DebriefOut, Dissect, MarkPoint, Pic, SessionStep, SessionView, StepResult } from "../../lib/types";
 import { Dissection } from "../../study3/Dissection";
@@ -319,7 +319,7 @@ function Marked({ res, q, setRes, next, busy, image, onHint }: {
   const dispute = async () => {
     if (!res.attempt || again) return;
     setAgain(true);
-    try { const r = await api.studyDispute(res.attempt); setRes({ ...res, points: r.points.length ? r.points : res.points, score: r.score, max: r.max, headline: r.headline }); setGiven(r.changed); if (!r.changed) toast("I looked again. I'd still mark it the same."); }
+    try { const r = await api.studyDispute(res.attempt); setRes(afterDispute(res, r)); setGiven(r.changed); if (!r.changed) toast("I looked again. I'd still mark it the same."); }
     catch (e) { toast(errText(e)); } finally { setAgain(false); }
   };
   const flag = async (reason: string) => { try { setFlagged((await api.studyFlagQuestion(q.id, reason)).rule || "Binned."); } catch (e) { toast(errText(e)); } };

@@ -1,6 +1,6 @@
 /* The mistake notebook and question dissection, free of the DOM: reply buttons, the ring over the bad line, the trend
    spark and the one-line summary of a pattern. */
-import type { Dissect, MistakePattern } from "./types";
+import type { DisputeOut, Dissect, MistakePattern, StepResult } from "./types";
 
 export const ETYPE_LABEL: Record<string, string> = {
   concept: "Concept", method: "Wrong method", sign: "Sign slip", arithmetic: "Arithmetic", units: "Units", sigfigs: "Sig figs",
@@ -16,6 +16,9 @@ export function dissectReplies(d: Dissect | null | undefined): DissectReply[] {
   if (!d) return [];
   return d.state === "fixed" ? ["hint", "explain"] : ["fix", "hint", "explain"];
 }
+
+/** Changes whenever the server gives a new verdict on the dissection, so anything Cyph said over it (a hint) gives way. */
+export const dissectKey = (d: Dissect | null | undefined) => (d ? `${d.mistake}|${d.state}|${d.say}` : "");
 
 export const replyLabel = (a: DissectReply, d: Dissect) => (a === "fix" ? fixLabel(d) : a === "hint" ? "Hint" : "Explain it");
 
@@ -36,3 +39,10 @@ export function spark(p: MistakePattern): { h: number; color: string }[] {
 
 export const patternLine = (p: MistakePattern) =>
   `${p.count} times · last ${p.last} · ${p.trend === "still" ? "still happening" : "fading"}`;
+
+/** His result after a dispute. Full marks means the server deleted the mistake it had found, so the dissection goes too:
+ *  leaving it would offer Fix and Explain on a mistake that no longer exists (both 404). */
+export function afterDispute(res: StepResult, r: DisputeOut): StepResult {
+  const won = r.score >= r.max;
+  return { ...res, points: r.points.length ? r.points : res.points, score: r.score, max: r.max, headline: r.headline, ...(won ? { dissect: null } : {}) };
+}

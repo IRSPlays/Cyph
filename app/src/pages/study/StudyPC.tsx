@@ -3,7 +3,7 @@ import "./study-pc.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { checkLine, firstPage, fixWord, localDay, newGaps, replyAction } from "../../lib/notesCheck";
-import { dissectReplies, replyLabel } from "../../lib/mistakes";
+import { dissectKey, dissectReplies, replyLabel } from "../../lib/mistakes";
 import { devicesRes, inboxCurrent, studyChecks, studyDrafts, studyMistakes, studyNow } from "../../lib/resources";
 import { goSmooth } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
@@ -63,7 +63,7 @@ export function StudyPC() {
   // a session already open (maybe started on the phone) carries on here
   useEffect(() => { if (now.data?.state === "open" && now.data.session && !sid) setSid(now.data.session); }, [now.data, sid]);
   // what Cyph said last belongs to the place it was said on
-  useEffect(() => setSaid(null), [place, page, live?.step?.q?.id, live?.step?.card?.id, !!live?.result, live?.result?.dissect?.state]);
+  useEffect(() => setSaid(null), [place, page, live?.step?.q?.id, live?.step?.card?.id, !!live?.result, dissectKey(live?.result?.dissect)]);
   const onLive = useCallback((l: Live | null) => setLive(l), []);
 
   const go = (p: Place) => { setPlace(p); if (p !== "notes") setSorting(false); };
@@ -133,12 +133,14 @@ export function StudyPC() {
         : st?.result && q ? `${st.result.score ?? 0} out of ${st.result.max ?? q.marks}. ${st.result.headline ?? ""}`
         : q ? "Work it out by hand. Ask me for a hint if you're stuck; I won't give the answer away." : "Let's go.";
       const ctx = { question: q?.text ?? st?.card?.front, subject: q?.subject ?? st?.card?.subject };
+      const d = st?.result?.dissect;
       const hint = () => void (async () => {
         if (!live) return;
-        try { const h = await api.studyHint(live.sid); setSaid({ text: h.hints.map((x, i) => `${i + 1}. ${x}`).join("\n") + (h.last ? "\n\nThat's every hint I have." : ""), mood: "think" }); }
-        catch (e) { setSaid({ text: errText(e), mood: "confused" }); }
+        // over a dissection the hint keeps Fix line N and Explain it: the bubble is the only place they live (spec 3.17)
+        const keep = d ? dissectReplies(d).filter((a) => a !== "hint").map((a) => ({ label: replyLabel(a, d), onPick: () => live.act?.(a) })) : undefined;
+        try { const h = await api.studyHint(live.sid); setSaid({ text: h.hints.map((x, i) => `${i + 1}. ${x}`).join("\n") + (h.last ? "\n\nThat's every hint I have." : ""), mood: "think", replies: keep }); }
+        catch (e) { setSaid({ text: errText(e), mood: "confused", replies: keep }); }
       })();
-      const d = st?.result?.dissect;
       if (live && d) return { text: d.say, mood: d.state === "fixed" ? "proud" : "think",
         replies: dissectReplies(d).map((a) => ({ label: replyLabel(a, d), onPick: () => (a === "hint" ? hint() : live.act?.(a)) })) };
       return { text, mood: st?.result ? ((st.result.score ?? 0) >= (st.result.max ?? 1) ? "proud" : "think") : "curious", replies: !live ? [] : [
