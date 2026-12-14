@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 from ..clock import TZ
 from .answers import _clean
-from .study import new_id, now_iso, parse_json, sysfor
+from .study import StudyError, new_id, now_iso, parse_json, sysfor
 
 log = logging.getLogger(__name__)
 
@@ -250,6 +250,10 @@ def _same(a: str, b: str) -> bool:
     return re.sub(r"\s+", "", str(a or "")).lower() == re.sub(r"\s+", "", str(b or "")).lower()
 
 
+class _Broken(Exception):
+    """The model's reply cannot be used."""
+
+
 class Dissector:
     """Finds the first wrong line of a wrong full-mode answer and saves it as a mistake (spec 3.4, 3.5)."""
 
@@ -318,6 +322,27 @@ class Dissector:
             return None
 
     def _run(self, q, attempt_id, answer, images, marked):
+        try:
+            v = self._verdict(q, answer, images, marked)
+        except _Broken:
+            return None
+        if v is None:
+            return None
+        rows, line = v["rows"], v["line"]
+        picture = v["picture"]
+        flagged = rows[line - 1]
+        mid = new_id("m")                                      # rule 9
+        self.st.run("INSERT INTO mistakes(id, attempt_id, question_id, subject_id, topic_id, pattern_id, etype, skill, line, his, right, why, "
+                    "question, lines, read, conf, state, checked, at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (mid, attempt_id, q["id"], q["subject_id"], q["topic_id"], v["pattern"], v["etype"], v["skill"], line, v["his"], v["right"],
+                     v["why"], q["text"], json.dumps(rows), flagged["text"], flagged["conf"], "open" if picture else "confirmed", v["checked"], now_iso()))
+        if picture:                                            # rule 10: a dispute re-marks what he wrote, not "(picture)"
+            self.st.run("UPDATE attempts SET answer=? WHERE id=?", ("\n".join(r["text"] for r in rows), attempt_id))
+        return self.view(mid)                                  # rule 11
+
+    def _verdict(self, q, answer, images, marked) -> dict | None:
+        """Rules 1-8: the first wrong line and what it is. None when nothing can be blamed (the model says line 0, or code proved the
+        flagged step right); _Broken when the reply cannot be used. The model call itself may raise."""
         subject = self.eng._subj(q["subject_id"])["name"]
         typed = split_lines(answer)
         picture = bool(images) and not typed
@@ -332,19 +357,19 @@ class Dissector:
             known = self._recent()
             got = self._ask(q, subject, answer, rows, picture, images, marked, known)
             if not isinstance(got, dict):
-                return None
+                raise _Broken()
             if picture:                                        # rule 1: the lines as he wrote them, read from the picture
                 raw = got.get("lines")
                 if not isinstance(raw, list):
-                    return None
+                    raise _Broken()
                 rows = []
                 for r in raw[:MAX_LINES]:
                     if not isinstance(r, dict) or not str(r.get("text") or "").strip():
-                        return None
+                        raise _Broken()
                     rows.append({"text": str(r["text"]).strip()[:200], "conf": _conf(r.get("conf")), "box": _box(r.get("box"))})
                 b = first_break([r["text"] for r in rows])
         if not rows:
-            return None
+            raise _Broken()
         lines = [r["text"] for r in rows]
 
         if got is None:                                        # rule 4, typed: units or sig figs, no model call
@@ -352,8 +377,10 @@ class Dissector:
             his, right, why, skill = lines[-1], str(q["answer"] or ""), code_why, ETYPES[unit_rule]
         else:
             line = got.get("line")                             # rule 2
-            if not isinstance(line, int) or isinstance(line, bool) or not 1 <= line <= len(lines):
-                return None
+            if not isinstance(line, int) or isinstance(line, bool) or not 0 <= line <= len(lines):
+                raise _Broken()
+            if line == 0:
+                return None                                    # the model finds nothing wrong
             asked = line
             his, right = str(got.get("his") or "")[:200], str(got.get("right") or "")[:200]
             why, etype = str(got.get("why") or "")[:240], str(got.get("etype") or "").strip().lower()
@@ -389,16 +416,95 @@ class Dissector:
                 got = None                                     # the model's pattern was for a different slip
             skill = skill or ETYPES[etype]
 
-        pid = self._pattern(etype, got, known)                 # rule 7
-        flagged = rows[line - 1]
-        mid = new_id("m")                                      # rule 9
-        self.st.run("INSERT INTO mistakes(id, attempt_id, question_id, subject_id, topic_id, pattern_id, etype, skill, line, his, right, why, "
-                    "question, lines, read, conf, state, checked, at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (mid, attempt_id, q["id"], q["subject_id"], q["topic_id"], pid, etype, skill, line, his, right, why, q["text"],
-                     json.dumps(rows), flagged["text"], flagged["conf"], "open" if picture else "confirmed", checked, now_iso()))
-        if picture:                                            # rule 10: a dispute re-marks what he wrote, not "(picture)"
-            self.st.run("UPDATE attempts SET answer=? WHERE id=?", ("\n".join(lines), attempt_id))
-        return self.view(mid)                                  # rule 11
+        return {"rows": rows, "line": line, "his": his, "right": right, "why": why, "etype": etype, "skill": skill, "checked": checked,
+                "picture": picture, "pattern": self._pattern(etype, got, known)}          # rule 7
+
+    # -- his answer to the verdict
+    def _row(self, mid: str) -> dict:
+        m = self.st.one("SELECT * FROM mistakes WHERE id=?", (mid,))
+        if not m:
+            raise StudyError("that mistake is gone", 404)
+        return m
+
+    @staticmethod
+    def _line_text(text: str) -> str:
+        t = " ".join(str(text or "").split())
+        if not 1 <= len(t) <= 200:
+            raise StudyError("write the line, up to 200 characters", 400)
+        return t
+
+    def confirm(self, mid: str, ok: bool, text: str = "") -> dict:
+        """He checks how I read the flagged line of his picture: Yes, or No with the line as he wrote it."""
+        m = self._row(mid)
+        if ok:
+            self.st.run("UPDATE mistakes SET state='confirmed' WHERE id=?", (mid,))
+            return {"dissect": self.view(mid)}
+        text = self._line_text(text)
+        old = json.loads(m["lines"] or "[]")
+        n = int(m["line"] or 0)
+        if not 1 <= n <= len(old):
+            raise StudyError("that mistake has no line to fix", 409)
+        old[n - 1] = {**old[n - 1], "text": text, "conf": 1.0}
+        corrected = "\n".join(r["text"] for r in old)
+        q = self.st.one("SELECT * FROM questions WHERE id=?", (m["question_id"],)) if m["question_id"] else None
+        a = self.st.one("SELECT * FROM attempts WHERE id=?", (m["attempt_id"],)) if m["attempt_id"] else None
+        if not q:
+            raise StudyError("that question is gone", 404)
+        try:
+            marked = json.loads(a["detail"] or "[]") if a else []
+        except ValueError:
+            marked = []
+        try:
+            v = self._verdict(q, corrected, [], {"points": marked if isinstance(marked, list) else []})
+        except Exception as e:                                 # the row and his attempt stay as they were
+            log.warning("dissect recheck failed: %s", type(e).__name__)
+            raise StudyError("I couldn't check that again, try in a bit.", 502)
+        if a:
+            self.st.run("UPDATE attempts SET answer=? WHERE id=?", (corrected, a["id"]))
+        if v is None:
+            self.st.run("DELETE FROM mistakes WHERE id=?", (mid,))
+            return {"dissect": None, "say": "Then your working holds up. If the mark looks wrong, tap I THINK I'M RIGHT."}
+        rows = [{**r, "conf": old[i]["conf"], "box": old[i].get("box")} if i < len(old) else r for i, r in enumerate(v["rows"])]
+        flagged = rows[v["line"] - 1]
+        self.st.run("UPDATE mistakes SET pattern_id=?, etype=?, skill=?, line=?, his=?, right=?, why=?, lines=?, read=?, conf=?, state='confirmed', "
+                    "checked=? WHERE id=?", (v["pattern"], v["etype"], v["skill"], v["line"], v["his"], v["right"], v["why"], json.dumps(rows),
+                                             flagged["text"], flagged["conf"], v["checked"], mid))
+        return {"dissect": self.view(mid)}
+
+    JUDGE = ("Is his corrected line right? He rewrote the line of his working that was wrong. Say whether the new line is a correct step from "
+             'the line before it, towards the answer. Reply JSON: {"ok": true or false, "why": one short sentence, needed when it is not right}')
+
+    def fix(self, mid: str, text: str) -> dict:
+        """"Fix line N": he rewrites the wrong line. Code judges it where it can; the score never changes."""
+        m = self._row(mid)
+        text = self._line_text(text)
+        rows = json.loads(m["lines"] or "[]")
+        n = int(m["line"] or 0)
+        prev = rows[n - 2]["text"] if 2 <= n <= len(rows) else ""
+        p = step_ok(prev, text) if prev else None
+        if p is False:
+            ok, why = False, f"that line doesn't follow from line {n - 1}."
+        elif p is True and step_ok(text, m["right"] or "") is not False:
+            ok, why = True, ""
+        else:
+            subject = self.eng._subj(m["subject_id"])["name"]
+            prompt = (self.JUDGE + f"\nQuestion: {m['question']}\nHis working:\n"
+                      + "\n".join(f"{i}. {r.get('text', '')}" for i, r in enumerate(rows, 1))
+                      + f"\nLine {n} was: {m['his']}\nHis corrected line {n}: {text}\n" + (f"A right version: {m['right']}\n" if m["right"] else ""))
+            try:
+                got = parse_json(self.eng.ai.generate(sysfor(subject), prompt))
+            except Exception as e:
+                log.warning("fix check failed: %s", type(e).__name__)
+                got = None
+            if not isinstance(got, dict) or not isinstance(got.get("ok"), bool):
+                raise StudyError("I couldn't check that, try in a bit.", 502)
+            ok, why = got["ok"], str(got.get("why") or "that is not quite it yet.")[:240]
+        if ok:
+            if 1 <= n <= len(rows):
+                rows[n - 1] = {**rows[n - 1], "fix": text}
+            self.st.run("UPDATE mistakes SET state='fixed', lines=? WHERE id=?", (json.dumps(rows), mid))
+        say = f"That's the step. Line {n} is fixed." if ok else f"Not yet: {why}"
+        return {"ok": ok, "say": say, "dissect": self.view(mid)}
 
     def view(self, mid: str) -> dict | None:
         m = self.st.one("SELECT * FROM mistakes WHERE id=?", (mid,))

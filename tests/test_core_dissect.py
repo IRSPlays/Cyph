@@ -8,7 +8,7 @@ from cyph.clock import TZ
 from cyph.core import syllabus
 from cyph.core.dissect import balanced, first_break, ordinal, step_ok, week_count
 from cyph.core.planner import Planner
-from cyph.core.study import StudyService, StudyStore, new_id, now_iso
+from cyph.core.study import StudyError, StudyService, StudyStore, new_id, now_iso
 from tests.test_core_session import QUAD, ROOTS, Base, FakeAI
 
 
@@ -208,6 +208,54 @@ class TestDissect(DissectBase):
         self.seed("Sign slip", self.math, 1, state="open")
         self.assertEqual(week_count(self.store, pid), 2)
 
+
+class TestConfirmFix(DissectBase):
+    def test_yes_confirms_the_reading(self):
+        self.ai.dissect = PIC
+        d = self.picture_mistake()["dissect"]
+        self.assertEqual(self.eng.dissect.confirm(d["mistake"], True)["dissect"]["state"], "confirmed")
+
+    def test_fixing_the_reading_to_good_working_drops_the_mistake(self):
+        self.ai.dissect = PIC; d = self.picture_mistake()["dissect"]
+        self.ai.dissect = {"line": 0}
+        r = self.eng.dissect.confirm(d["mistake"], False, "(x-2)(x-3)=0")
+        self.assertIsNone(r["dissect"]); self.assertIn("I THINK I'M RIGHT", r["say"])
+        self.assertEqual(self.store.one("SELECT COUNT(*) n FROM mistakes")["n"], 0)
+
+    def test_a_failed_recheck_is_502_and_keeps_the_row(self):
+        self.ai.dissect = PIC; d = self.picture_mistake()["dissect"]
+        self.ai.dissect = "not json"
+        with self.assertRaises(StudyError) as e: self.eng.dissect.confirm(d["mistake"], False, "(x+2)(x+3)=0")
+        self.assertEqual(e.exception.code, 502)
+        self.assertEqual(self.store.one("SELECT state FROM mistakes WHERE id=?", (d["mistake"],))["state"], "open")
+
+    def test_fix_line_is_judged_in_code_and_keeps_the_score(self):
+        r0 = self.typed_mistake()
+        bad = self.eng.dissect.fix(r0["dissect"]["mistake"], "(x+3)(x+2) = 0")
+        good = self.eng.dissect.fix(r0["dissect"]["mistake"], "(x-2)(x-3) = 0")
+        self.assertFalse(bad["ok"]); self.assertTrue(good["ok"]); self.assertEqual(good["dissect"]["state"], "fixed")
+        self.assertEqual(self.store.one("SELECT score FROM attempts WHERE id=?", (r0["attempt"],))["score"], r0["score"])
+        self.assertEqual(self.ai.judges, 0)
+
+    def test_a_won_dispute_on_a_picture_remarks_the_read_text_and_removes_the_mistake(self):
+        self.ai.dissect = PIC; r0 = self.picture_mistake()
+        self.ai.marks, self.ai.final = [{"i": i, "got": True} for i in range(3)], "x = 2 or x = 3"
+        self.eng.dispute(r0["attempt"])
+        self.assertIn("(x+2)(x+3)=0", self.ai.calls[-1])               # the re-mark saw his read lines, not "(picture)"
+        self.assertEqual(self.store.one("SELECT COUNT(*) n FROM mistakes")["n"], 0)
+        self.assertEqual(self.ai.dissects, 1)                           # the re-mark itself was not dissected
+
+    def test_confirm_without_text_is_refused(self):
+        self.ai.dissect = PIC; d = self.picture_mistake()["dissect"]
+        with self.assertRaises(StudyError): self.eng.dissect.confirm(d["mistake"], False, "")
+
+    def test_a_stored_step_shows_the_live_dissection(self):
+        self.ai.dissect = PIC; r0 = self.picture_mistake()
+        step = {"type": "question", "question": self.store.one("SELECT question_id FROM mistakes")["question_id"], "result": r0}
+        self.eng.dissect.confirm(r0["dissect"]["mistake"], True)
+        self.assertEqual(self.eng._stepview({"device": "pc"}, step)["result"]["dissect"]["state"], "confirmed")
+        self.store.run("DELETE FROM mistakes")
+        self.assertIsNone(self.eng._stepview({"device": "pc"}, step)["result"]["dissect"])
 
 if __name__ == "__main__":
     unittest.main()

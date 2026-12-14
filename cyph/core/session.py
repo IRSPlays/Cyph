@@ -882,7 +882,10 @@ class Engine:
 
     def _stepview(self, s, step) -> dict:
         t = step["type"]
-        base = {"type": t, "result": step.get("result")}
+        res = step.get("result")
+        if isinstance(res, dict) and isinstance(res.get("dissect"), dict) and res["dissect"].get("mistake"):
+            res = {**res, "dissect": self.dissect.view(res["dissect"]["mistake"])}       # live: confirmed, fixed, or gone after a dispute
+        base = {"type": t, "result": res}
         if t == "card":
             c = self.st.one("SELECT c.*, t.name AS topic, t.why AS why FROM cards c LEFT JOIN topics t ON t.id=c.topic_id WHERE c.id=?", (step["card"],))
             if not c:
@@ -1205,6 +1208,8 @@ class Engine:
         self.st.run("DELETE FROM attempts WHERE id=?", (res["attempt"],))
         score = res["score"]
         self.st.run("UPDATE attempts SET score=?, disputed=1, detail=? WHERE id=?", (max(was, score), json.dumps(res["points"]), aid))
+        if score >= res["max"]:                          # he was right: the mistake it found was not his
+            self.st.run("DELETE FROM mistakes WHERE attempt_id=?", (aid,))
         changed = score > was
         head = "I checked again. You are right, my bad. Mark given." if changed else "I looked again and I still get the same. It comes back in a few days so we can settle it."
         return {"changed": changed, "score": max(was, score), "max": res["max"], "points": res["points"], "headline": head, "again": True}
