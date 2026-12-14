@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { QUIET, eyebrow, localDay, rowLabel, shelf } from "../../lib/notesCheck";
-import { inboxCurrent, studyCheck, studyChecks, studyDrafts, studyLibrary, studyMatches, studyPageRes } from "../../lib/resources";
+import { inboxCurrent, studyChecks, studyDrafts, studyLibrary, studyMatches, studyPageRes } from "../../lib/resources";
 import { matchOptions } from "../../lib/study3";
 import { invalidate, resource, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { NotesPage, PageCheck, StudyPage } from "../../lib/types";
+import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
 import { CheckMarks, CoverageRow } from "../../study3/CheckMarks";
 import { InboxCard } from "../../study3/InboxCard";
 import { PageCanvas } from "../../study3/PageCanvas";
@@ -14,20 +15,9 @@ import { Triage } from "../../study3/Triage";
 import { Unfiled } from "../../study3/Unfiled";
 
 const errText = (e: unknown) => String((e as { detail?: string })?.detail ?? (e as Error)?.message ?? e);
-const NO_CHECK = resource<PageCheck | null>("study:check:none", [], async () => null);
 const NO_PAGE = resource<StudyPage | null>("study:page:none", [], async () => null);
-/** The selected page's check and ink; with no page, empty resources so the hooks run the same every render. */
-export const useCheck = (pid: string | null) => useResource<PageCheck | null>(pid ? studyCheck(pid) : NO_CHECK);
+/** The selected page's ink; with no page, an empty resource so the hook runs the same every render. */
 const usePage = (pid: string | null) => useResource<StudyPage | null>(pid ? studyPageRes(pid) : NO_PAGE);
-
-/** Confirm an unsure line as he meant it, then let everything that shows the page refresh. */
-export async function confirmLine(pid: string, n: number, text: string) {
-  try { await api.studyConfirm(pid, n, text); invalidate("study"); } catch (e) { toast(errText(e)); }
-}
-/** Check a page now (also "Try again"). */
-export async function checkNow(pid: string) {
-  try { await api.studyCheckPage(pid); invalidate("study"); } catch (e) { toast(errText(e)); }
-}
 
 /** My notes: his notebook pages with Cyph's marks (laid out as docs/mockups/study3/pc.html, v3-notes), then the drafts to
  *  sort, what needs a topic and old topics to match. `page` is the selected page (StudyPC owns it, so Cyph's column can

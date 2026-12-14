@@ -89,7 +89,13 @@
 .nbf-make input{font:14px "DM Mono",monospace;padding:10px 12px;border-radius:12px;border:1px solid #dcdcdf;background:#f6f6f4;color:#1c1c1e}
 
 /* Cyph's real panel, floating over the notebook (screen 3) */
-.ip.nbopen .ip-over{top:calc(30px + var(--st))}
+/* Cyph over the notebook: 340px like d-ipad-check, clear of the green handle on the right edge so it stays reachable */
+.ip.nbopen .ip-over{top:calc(30px + var(--st));right:calc(30px + var(--sr));width:340px}
+.ip.nbopen .ip-moods{display:none}
+.ip.nbopen .ip-otalk .ip-compose{min-width:0}
+.ip.nbopen .ip-otalk textarea{min-width:0;width:0}
+/* his notebook bubbles in the mono face of devices.html (.m.c) */
+.ip.nbopen .ip-ostudy .ip-msg.c{font:12.5px/1.5 "DM Mono",ui-monospace,monospace;background:var(--pn2);border-color:var(--ln2);color:#dbe6cb;padding:9px 12px;border-bottom-left-radius:6px;max-width:88%}
 .ip-ostudy .ip-sb{font-weight:600;font-style:normal;color:var(--cr)}
 .ip-ostudy .ip-sh{font-style:normal;color:var(--co)}
 

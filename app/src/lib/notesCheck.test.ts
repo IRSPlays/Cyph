@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUIET, checkLine, nbMode, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
+import { QUIET, checkLine, nbMode, leaveCheck, padReplies, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
 import { MARGIN_X, PAGE_H, PAGE_W } from "./ink";
 import { createMockStudy, mockupPage, recount } from "./mockStudy";
 import type { CheckLine, CheckSummary, NotesPage, PageCheck } from "./types";
@@ -276,5 +276,31 @@ describe("nbMode", () => {
   it("is plain after school when there are no marks to show", () => {
     expect(nbMode(null, false)).toBe("plain");
     for (const s of ["unchecked", "failed", "empty", "needs_subject", "needs_topic"] as const) expect(nbMode(sum(s), false)).toBe("plain");
+  });
+});
+
+describe("padReplies", () => {
+  it("gives every notebook line at least 2 replies, padding with dismissals", () => {
+    expect(padReplies([])).toEqual(["Okay", "Not now"]);
+    expect(padReplies(["Test me"])).toEqual(["Test me", "Not now"]);
+    expect(padReplies(["Not now"])).toEqual(["Not now", "Okay"]);
+  });
+  it("leaves 2 or 3 replies alone and caps at 3", () => {
+    expect(padReplies(["A", "B"])).toEqual(["A", "B"]);
+    expect(padReplies(["A", "B", "C", "D"])).toEqual(["A", "B", "C"]);
+  });
+});
+
+describe("leaveCheck", () => {
+  it("checks a page he wrote on, after school only", () => {
+    expect(leaveCheck("a", new Set(["a"]), { id: "a", quiet: false, changed: false })).toBe(true);
+    expect(leaveCheck("a", new Set(["a"]), { id: "a", quiet: true, changed: false })).toBe(false);
+  });
+  it("checks a page that changed since its check", () => {
+    expect(leaveCheck("a", new Set(), { id: "a", quiet: false, changed: true })).toBe(true);
+  });
+  it("never reads the next page's state for the page being left", () => {
+    expect(leaveCheck("a", new Set(), { id: "b", quiet: false, changed: true })).toBe(false);
+    expect(leaveCheck("a", new Set(), { id: "a", quiet: false, changed: false })).toBe(false);
   });
 });

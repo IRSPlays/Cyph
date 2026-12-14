@@ -10,7 +10,8 @@ import { toast } from "../../lib/toast";
 import type { DebriefOut } from "../../lib/types";
 import { CyphSays, type Reply } from "../../study3/CyphSays";
 import { WeakSpots } from "../../study3/WeakSpots";
-import { MyNotes, checkNow, confirmLine, useCheck } from "./MyNotes";
+import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
+import { MyNotes } from "./MyNotes";
 import { Questions, type Live } from "./Questions";
 import { Today } from "./Today";
 

@@ -172,3 +172,17 @@ export function markBox(chars: number, pxW: number, cqw: number, floorPx: number
   const font = (Math.max(floorPx, (cqw / 100) * px) * PAGE_W) / px;
   return { w: chars * 0.62 * font + 2 * cqw * 10 + 6, h: font * 1.4 + 12 };
 }
+
+/** Every line Cyph says in the notebook offers 2 or 3 replies: a shorter list is padded with ones that just dismiss him. */
+export function padReplies(labels: string[]): string[] {
+  if (!labels.length) return ["Okay", "Not now"];
+  if (labels.length === 1) return [labels[0], labels[0] === "Not now" ? "Okay" : "Not now"];
+  return labels.slice(0, 3);
+}
+
+/** Leaving page `id`: check it after school if he wrote on it or it changed since its check. `snap` is the state last
+ *  seen for a page; it only counts when it is this page's (never the page he is moving to). */
+export function leaveCheck(id: string, dirty: Set<string>, snap: { id: string; quiet: boolean; changed: boolean }): boolean {
+  if (snap.quiet) return false;
+  return dirty.has(id) || (snap.id === id && snap.changed);
+}

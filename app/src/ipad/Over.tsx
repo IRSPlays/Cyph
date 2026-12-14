@@ -118,7 +118,7 @@ export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyL
         {!pinned && <button className="ip-round" aria-label="close" onClick={closeCyph}><Icon k="x" size={16} /></button>}
       </div>
 
-      <div className="ip-row2" style={{ marginBottom: 10, gap: 4, flexWrap: "nowrap", overflowX: "auto" }}>
+      <div className="ip-row2 ip-moods" style={{ marginBottom: 10, gap: 4, flexWrap: "nowrap", overflowX: "auto" }}>
         {MOOD_KEYS.filter((k) => MOODS.includes(k)).map((k) => (
           <button key={k} className={"ip-chip sm" + (mood === k ? " on" : "")} onClick={() => engine?.setMood(k, 6)} title={k}>{k}</button>
         ))}

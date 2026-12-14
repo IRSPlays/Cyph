@@ -6,14 +6,14 @@ import "./notebook.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { MARGIN_X, PAGE_H, PAGE_W, RULE } from "../../lib/ink";
-import { QUIET, checkLine, fixWord, nbMode, replyAction } from "../../lib/notesCheck";
+import { QUIET, checkLine, fixWord, leaveCheck, nbMode, padReplies, replyAction } from "../../lib/notesCheck";
 import { studyChecks, studyLibrary, studyNotebooks, studyToday } from "../../lib/resources";
 import { go } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
 import { matchOptions } from "../../lib/study3";
 import { toast } from "../../lib/toast";
 import type { PageCheck, StudyNotebook, StudyPage } from "../../lib/types";
-import { checkNow, confirmLine, useCheck } from "../../pages/study/MyNotes";
+import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
 import { CheckMarks } from "../../study3/CheckMarks";
 import { CyphCanvas } from "../../ui/CyphCanvas";
 import { closeCyph, errText, openCyph, studyHandoff, useOver } from "../kit";
@@ -31,6 +31,9 @@ function pickNotebook(nbs: StudyNotebook[], id?: string, subject?: string): Stud
 
 const PAPER = { "--rule": `${(RULE / PAGE_H) * 100}%`, "--margin": `${(MARGIN_X / PAGE_W) * 100}%`, "--col": `${(RULE / PAGE_W) * 100}%` } as React.CSSProperties;
 const NOT_NOW = (label = "Not now") => ({ label, onPick: () => closeCyph() });
+type Reply = StudyLine["replies"][number];
+/** 2 or 3 replies on every line: the padding ones ("Okay", "Not now") just dismiss him. */
+const padded = (rs: Reply[]): Reply[] => padReplies(rs.map((r) => r.label)).map((label, i) => rs[i] ?? NOT_NOW(label));
 
 export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }: {
   notebookId?: string; pageId?: string; subject?: string; onClose: () => void; onBoards: () => void;
@@ -65,15 +68,19 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
 
   // leaving a page he wrote on (or that changed since its check) asks for a check after school; in class nothing is queued
   const dirty = useRef(new Set<string>());
-  const state = useRef({ quiet, changed: false });
-  state.current = { quiet, changed: !!c?.changed };
+  // the last state seen, written after commit (never during render): on a switch A→B every cleanup runs before B's effects,
+  // so A's cleanup still sees A's snapshot, and leaveCheck ignores a snapshot that is not A's
+  const state = useRef({ id: "", quiet, changed: false });
+  useEffect(() => { state.current = { id: cur?.id ?? "", quiet, changed: !!c?.changed }; });
   useEffect(() => {
     const id = cur?.id;
     return () => {
-      if (!id || (!dirty.current.has(id) && !state.current.changed)) return;
+      if (!id) return;
+      const ask = leaveCheck(id, dirty.current, state.current);
       dirty.current.delete(id);
+      if (!ask) return;
       // the page's last save goes out as it unmounts; give it a moment to land before the check reads the page
-      if (!state.current.quiet) setTimeout(() => void checkNow(id), 900);
+      setTimeout(() => void checkNow(id), 900);
     };
   }, [cur?.id]);
   const onSaved = useCallback(() => { if (cur?.id) dirty.current.add(cur.id); }, [cur?.id]);
@@ -131,7 +138,6 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
           }
         };
         const replies = l.replies.map((label) => ({ label, onPick: act(label) }));
-        if (replies.length === 1) replies.push(NOT_NOW());
         const red = l.lines[0].match(/\d+ red box(es)?/)?.[0];
         return { text: l.lines.join("\n\n"), lines: l.lines, mood: l.mood, replies, bold: l.bold, hot: red ? [red] : [],
           status: c.state === "done" ? "checked your page" : c.state === "reading" || c.state === "queued" ? "reading your page" : "needs you" };
@@ -140,9 +146,10 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
     if (c?.state === "empty" || (page && !page.strokes.length)) return { text: "Write your notes on this page. When you're done, I'll check them against your topic.", mood: "happy", replies: [{ label: "New page", onPick: () => void addPage() }, NOT_NOW("Okay")] };
     return { text: "Done writing? I'll check this page against your topic's points.", mood: "curious", replies: [{ label: "Check it now", onPick: () => void checkNow(cur.id) }, NOT_NOW("Not yet")] };
   }, [cur?.id, said, mode, c, page?.strokes.length, subjName]); // eslint-disable-line react-hooks/exhaustive-deps
-  const latest = useRef(line);
-  latest.current = line;
-  const key = line ? `${line.mood}|${line.status}|${line.text}|${line.replies.map((r) => r.label).join(",")}` : "";
+  const shown = useMemo(() => line && { ...line, replies: padded(line.replies) }, [line]);
+  const latest = useRef(shown);
+  latest.current = shown;
+  const key = shown ? `${shown.mood}|${shown.status}|${shown.text}|${shown.replies.map((r) => r.label).join(",")}` : "";
   useEffect(() => {
     const l = latest.current;
     setOverStudy(l && { ...l, replies: l.replies.map((r, i) => ({ label: r.label, onPick: () => latest.current?.replies[i]?.onPick() })) }, "notebook");
