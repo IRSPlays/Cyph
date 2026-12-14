@@ -55,10 +55,50 @@ def _safe(line: str) -> str | None:
         return None
     if any(len(w) > 1 and w not in _WORDS for w in re.findall(r"[a-z]+", s)):
         return None
+    if re.search(r"(?<!\d)\.|\.(?!\d)", s):              # a dot only as a decimal point: never attribute access (pi.n(…))
+        return None
     # every power must be a plain small integer, never a chain: bounded expansion
     if s.count("**") != len(_POW.findall(s)):
         return None
     return s
+
+
+MAX_SYMBOLS = 2
+
+
+def _bound(e) -> int | None:
+    """An upper bound on the polynomial degree of `e`, read from its unexpanded tree (expanding first is what costs);
+    None when it is not a plain polynomial-ish expression we will expand."""
+    if e.is_Symbol:
+        return 1
+    if e.is_Number or e.is_NumberSymbol:
+        return 0
+    if e.is_Add:
+        ds = [_bound(a) for a in e.args]
+        return None if None in ds else max(ds)
+    if e.is_Mul:
+        ds = [_bound(a) for a in e.args]
+        return None if None in ds else sum(ds)
+    if e.is_Pow:
+        b, x = _bound(e.args[0]), e.args[1]
+        if b is None or not x.is_Number:
+            return None
+        if b == 0:
+            return 0
+        return b * int(x) if x.is_Integer and int(x) >= 0 else None
+    return 0 if not e.free_symbols else None              # sqrt(2), sin(1): a number; sin(x): not a polynomial
+
+
+def _small(*es) -> bool:
+    """Cheap to expand: few symbols and a small degree bound, checked before any Poly()."""
+    free = set().union(*(e.free_symbols for e in es))
+    if len(free) > MAX_SYMBOLS:
+        return False
+    for e in es:
+        d = _bound(e)
+        if d is None or d > MAX_DEGREE:
+            return False
+    return True
 
 
 def _parser():
@@ -85,6 +125,8 @@ def _roots(sympy, parse, s: str):
         if not lhs.strip() or not rhs.strip():
             return None
         e = parse(lhs) - parse(rhs)
+        if not _small(e):
+            return None
         free = e.free_symbols
         if len(free) != 1:
             return None
@@ -140,6 +182,8 @@ def step_ok(prev: str, cur: str) -> bool | None:
         ea, eb = parse(a), parse(b)
         free = ea.free_symbols | eb.free_symbols
         if free:
+            if not _small(ea, eb):
+                return None
             pa, pb = sympy.Poly(ea, *free), sympy.Poly(eb, *free)
             if pa.total_degree() > MAX_DEGREE or pb.total_degree() > MAX_DEGREE:
                 return None

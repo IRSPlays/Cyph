@@ -31,6 +31,17 @@ class TestChecks(unittest.TestCase):
             self.assertIsNone(step_ok("x = 1", bad))
         self.assertIsNone(first_break(["moles of Mg = 4.8/24", "= 0.2 mol"]))
 
+    def test_heavy_lines_are_refused_fast(self):
+        import time
+        for heavy in ("pi.n(99999999)", "(a+b+c+d+e+f+g+h+i)^4(j+k+l+m+n+o+p+q+r)^4", "(a+b+c+d+e+f+g+h+i)^4(j+k+l+m+n+o+p+q+r)^4 = 0",
+                      "x.expand()", "(x+1)^4(x+2)^4", "pi.n(99999999) = x"):
+            t0 = time.monotonic()
+            other = "x = 1" if "=" in heavy else "a"                   # same shape both sides, so the line is really parsed
+            self.assertIsNone(step_ok(other, heavy), heavy)
+            self.assertIsNone(step_ok(heavy, other), heavy)
+            self.assertLess(time.monotonic() - t0, 2.0, heavy)
+        self.assertIs(step_ok("2.5x = 5", "x = 2"), True)              # a decimal point is still fine
+
     def test_only_real_roots_count(self):
         self.assertIs(step_ok("x^4 - 1 = 0", "x = 1 or x = -1"), True)      # the complex roots are not his to find
 
