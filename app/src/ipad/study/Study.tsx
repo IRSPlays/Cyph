@@ -1,11 +1,13 @@
-/* Study on the iPad: the same four places as the PC (Today, My notes, Questions, Weak spots) plus Boards, as a pill strip,
+/* Study on the iPad: the same four places as the PC (Today, My notes, Questions, Weak spots) plus the Notebooks and Boards
+   shelves (by subject, then topic), as a pill strip that slides the page the way you moved,
    with Cyph pinned beside the page saying what to do next. The old daily views and tools sit behind "More tools", and
    the Pencil still opens the notebook. Everything is the same server, data and session as the PC and the phone. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { firstPage, localDay, rowLabel, shelf } from "../../lib/notesCheck";
 import { studyChecks, studyDrafts, studyNow, studyToday } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
+import { tabDir } from "../../lib/shelf";
 import { budgetLine, missionCopy } from "../../lib/study3";
 import { toast } from "../../lib/toast";
 import type { NotesPage, SessionView } from "../../lib/types";
@@ -18,10 +20,11 @@ import { Unfiled } from "../../study3/Unfiled";
 import { Mistakes } from "../../study3/Mistakes";
 import { RootBox } from "../../study3/RootBox";
 import { WeakSpots } from "../../study3/WeakSpots";
-import { errText, openNotebook, Sheet, useIPadPrefs, usePortrait } from "../kit";
+import { errText, openNotebook, setStudyFocus, Sheet, useIPadPrefs, usePortrait } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
 import { Notebooks } from "./Ink";
 import { BoardFull } from "./BoardFull";
+import { Shelf } from "./Shelf";
 import { BlurtStart } from "./Blurt";
 import { AskCyph } from "./Lesson";
 import { Cards, Inbox, Library, Notes, Practice, Side, Tutor } from "./Parts";
@@ -29,18 +32,19 @@ import { Debrief, DEVICE, Runner } from "./Session";
 import "katex/dist/katex.min.css";
 import "./notebook.css";
 
-type Place = "today" | "notes" | "questions" | "weak" | "boards";
+type Place = "today" | "notes" | "notebooks" | "questions" | "weak" | "boards";
 type ToolT = "debrief" | "inbox" | "library" | "pages" | "cards" | "ask" | "tutor" | "practice" | "notebook";
 type View = Place | ToolT;
-const PLACES: [Place, string][] = [["today", "Today"], ["notes", "My notes"], ["questions", "Questions"], ["weak", "Weak spots"], ["boards", "Boards"]];
+const PLACES: [Place, string][] = [["today", "Today"], ["notes", "My notes"], ["notebooks", "Notebooks"], ["questions", "Questions"], ["weak", "Weak spots"], ["boards", "Boards"]];
+const ORDER: string[] = PLACES.map(([k]) => k);
 const TOOLS: [ToolT, string][] = [["debrief", "Debrief"], ["inbox", "Inbox"], ["library", "Library"], ["pages", "Notes"], ["cards", "Cards"], ["ask", "Ask Cyph"], ["tutor", "Tutor"], ["practice", "Practice"], ["notebook", "Notebook"]];
 const TITLE: Record<View, [string, string]> = {
-  today: ["", ""], notes: ["Your", "notes"], questions: ["Your", "questions"], weak: ["Where you're", "weak"], boards: ["The", "board"],
+  today: ["", ""], notes: ["Your", "notes"], notebooks: ["Your", "notebooks"], questions: ["Your", "questions"], weak: ["Where you're", "weak"], boards: ["Your", "boards"],
   debrief: ["Okay,", "spill"], inbox: ["Filed", "today"], library: ["What Cyph", "knows"], pages: ["Your", "pages"], cards: ["Your", "cards"],
   ask: ["Ask", "Cyph"], tutor: ["Step by", "step"], practice: ["Exam", "practice"], notebook: ["Your", "notebook"],
 };
 const VIEWS = [...PLACES, ...TOOLS].map(([k]) => k as string);
-const SUBJECTED: View[] = ["boards", "pages", "cards", "ask", "tutor", "practice", "notebook"];
+const SUBJECTED: View[] = ["notebooks", "boards", "pages", "cards", "ask", "tutor", "practice", "notebook"];
 const DOWN = "I can't reach Cyph's server right now. Check that it's switched on, then press Retry.";
 // what the tabs were called before the four places: the nearest place now
 const OLD: Record<string, View> = { now: "today", notes: "pages", board: "boards" };
@@ -96,7 +100,7 @@ export function Study() {
   const [sorting, setSorting] = useState(false);
   const [blurt, setBlurt] = useState<{ topic?: string } | null>(null);
   const [askSeed, setAskSeed] = useState<string | undefined>(undefined);
-  const setView = (v: View) => { setSorting(false); if (v !== "ask") setAskSeed(undefined); setViewRaw(v); try { localStorage.setItem("cyph.ipad.studytab", v); } catch { /* private mode */ } };
+  const setView = (v: View) => { setSorting(false); if (v !== "ask") setAskSeed(undefined); if (v !== "boards") setBoardId(undefined); setViewRaw(v); try { localStorage.setItem("cyph.ipad.studytab", v); } catch { /* private mode */ } };
   useEffect(() => {                                      // another screen asked for a place (the notebook's Boards or Test me)
     const openSess = (id: string | null) => { if (id) void api.studySession(id).then((v) => { setSess(v); setView("questions"); }).catch((e) => toast(errText(e))); };
     const k = () => {
@@ -121,6 +125,19 @@ export function Study() {
   useEffect(() => {                                      // portrait: the strip scrolls, so keep the open place in view
     document.querySelector(".ip-stabs .on")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
   }, [view]);
+  useEffect(() => { setStudyFocus(view === "questions" && !!sess); }, [view, sess]);   // the left bar folds while answering
+  useEffect(() => () => setStudyFocus(false), []);
+  // the page slides in from the side you moved towards (a tool just fades)
+  const was = useRef(view);
+  const dir = useRef<"fwd" | "back" | "none">("none");
+  if (was.current !== view) { dir.current = tabDir(was.current, view, ORDER); was.current = view; }
+  // the green pill glides to the open place instead of jumping
+  const strip = useRef<HTMLDivElement>(null);
+  const [ind, setInd] = useState<{ x: number; w: number; on: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const on = strip.current?.querySelector<HTMLElement>("button.on");
+    setInd((p) => (on ? { x: on.offsetLeft, w: on.offsetWidth, on: !!p } : null));
+  }, [view, tools, sess]);
   const subjects = today.data?.subjects ?? [];
   const cur = subjects.find((s) => s.id === subj);
   const d = now.data;
@@ -163,7 +180,10 @@ export function Study() {
       const w = d.weak[0];
       return w ? { text: `${w.name} is your weakest right now.`, mood: "curious", replies: [{ label: "Practise it", onPick: () => void start("topic", w.id) }] } : { text: "Nothing is weak yet. Answer some questions and I'll find the gaps.", mood: "happy", replies: [] };
     }
-    if (view === "boards") return { text: "Draw it out with me. What's on the board shows on the PC too.", mood: "excited", replies: [] };
+    if (view === "boards") return boardId
+      ? { text: "Draw it out with me. What's on the board shows on the PC too.", mood: "excited", replies: [] }
+      : { text: "Pick a board, or start one for a topic you want to map out.", mood: "curious", replies: [] };
+    if (view === "notebooks") return { text: "Every notebook you've got, by subject and topic. Tap one to write in it.", mood: "curious", replies: [] };
     return { text: "", mood: "rest", replies: [] };
   })();
   // Over gets the line when its words change; its chips call through to this render's handlers, never a stale one
@@ -202,7 +222,7 @@ export function Study() {
       case "notes": return sorting
         ? <Triage onDone={() => { setSorting(false); void drafts.refresh(); }} />
         : <div className="ip-col" style={{ gap: 14 }}>
-            <NotebookPages onBlurt={() => setBlurt({})} />
+            <NotebookPages onBlurt={() => setBlurt({})} onAll={() => setView("notebooks")} />
             <InboxCard showCyph={false} onOpenNotebook={(id) => openNotebook({ notebookId: id })} onOpenBoard={(id) => { setBoardId(id); setView("boards"); }} />
             {nDrafts > 0 && <button className="ip-chip go" style={{ alignSelf: "flex-start" }} onClick={() => setSorting(true)}>Sort the {nDrafts} draft card{nDrafts === 1 ? "" : "s"}</button>}
             <h3 className="ip-lbl">Needs a topic</h3><Unfiled />
@@ -212,7 +232,10 @@ export function Study() {
         ? <Runner view={sess} onView={setSess} onExit={leave} onMore={() => void start("more")} onPractise={(t) => void start("topic", t)} go={go} />
         : <div className="ip-card" style={{ maxWidth: 520 }}><p className="ip-small" style={{ marginBottom: 12 }}>Today's questions, solved by hand or typed, marked by Cyph point by point.</p><button className="ip-chip go" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button></div>;
       case "weak": return <><WeakSpots onPractise={(t) => void start("topic", t)} onBlurt={(t) => setBlurt({ topic: t })} flagged={(d?.flags ?? []).map((f) => f.topic_id)} roots={d?.roots ?? []} /><Mistakes onDrill={(p) => void start("drill", undefined, p)} onPractise={(t) => void start("topic", t)} lessonClass="ip-sheet center ip-mlesson" /></>;
-      case "boards": return <BoardFull key={subj ?? "all"} boardId={boardId} subject={subj} onClose={() => setView("today")} onNotebook={() => openNotebook({ subject: subj })} />;
+      case "notebooks": return <Shelf kind="notebook" subject={subj} subjects={subjects} onOpen={(id) => openNotebook({ notebookId: id })} />;
+      case "boards": return boardId
+        ? <BoardFull key={boardId} boardId={boardId} subject={subj} onClose={() => setBoardId(undefined)} onNotebook={() => openNotebook({ subject: subj })} />
+        : <Shelf kind="board" subject={subj} subjects={subjects} onOpen={setBoardId} />;
       case "debrief": return <Debrief done={() => setView("today")} />;
       case "inbox": return <Inbox subjects={subjects} />;
       case "library": return <Library open={topic} setOpen={setTopic} start={(k, t) => void start(k, t)} subject={subj} />;
@@ -228,11 +251,12 @@ export function Study() {
   return (
     <div className="ip-page fill ip-study">
       <div className="ip-hd" style={{ marginBottom: 16 }}>
-        <div><p>{head.p}</p><h2>{head.h}</h2></div>
+        <div key={view} className="ip-shead"><p>{head.p}</p><h2>{head.h}</h2></div>
         <span className="ip-sp" />
         {sess && view !== "questions" && <button className="ip-chip go" onClick={() => setView("questions")}>Back to the session</button>}
       </div>
-      <div className="ip-stabs" role="tablist" aria-label="Study places">
+      <div className="ip-stabs" role="tablist" aria-label="Study places" ref={strip}>
+        {ind && <span className={"ip-stab-ind" + (ind.on ? " go" : "")} aria-hidden="true" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} />}
         {PLACES.map(([k, n]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{n}{k === "questions" && sess ? " ●" : ""}</button>)}
         <i />
         <button aria-expanded={tools} className={TOOLS.some(([k]) => k === view) ? "on" : ""} onClick={() => setTools(!tools)}>{tools ? "Fewer tools" : "More tools"}</button>
@@ -251,7 +275,7 @@ export function Study() {
       )}
       {!pinned && line.text && <div style={{ marginBottom: 14 }}><CyphSays layout="panel" mood={line.mood} text={line.text} replies={line.replies} /></div>}
       {down && <div className="s3-fail" style={{ marginBottom: 14 }}>Cyph's server could not be reached. <button className="s3-btn" onClick={retry}>Retry</button></div>}
-      <div className="ip-sbody" key={view + (sorting ? ":s" : "")}>{body}</div>
+      <div className={"ip-sbody in-" + dir.current} key={view + (sorting ? ":s" : "")}>{body}</div>
       {blurt && <BlurtStart subject={subj} topic={blurt.topic} onClose={() => setBlurt(null)} onGo={(p, b, m) => { setBlurt(null); openNotebook({ notebookId: b, pageId: p, timer: m }); }} />}
       {adding && <AddSubject onClose={() => setAdding(false)} onMade={(id) => { setAdding(false); void today.refresh(); setSubj(id); }} />}
     </div>
@@ -259,7 +283,7 @@ export function Study() {
 }
 
 /** My notes: this week's notebook pages, today's first, each with its gaps; a page opens in the full-screen notebook. */
-function NotebookPages({ onBlurt }: { onBlurt: () => void }) {
+function NotebookPages({ onBlurt, onAll }: { onBlurt: () => void; onAll: () => void }) {
   const checks = useResource(studyChecks());
   const today = localDay();
   const { today: todays, week } = shelf(checks.data?.pages ?? [], today);
@@ -273,7 +297,7 @@ function NotebookPages({ onBlurt }: { onBlurt: () => void }) {
   };
   return (
     <section className="ip-card ip-nbpages" aria-label="Your notebook pages">
-      <div className="ip-row2"><h3 className="ip-lbl">{todays.length ? "Today, from your notebook" : "Your notebook pages"}</h3><span className="ip-sp" /><button className="ip-chip sm" onClick={onBlurt}>Blurt a topic</button><button className="ip-chip sm" onClick={() => openNotebook()}>Open notebook</button></div>
+      <div className="ip-row2"><h3 className="ip-lbl">{todays.length ? "Today, from your notebook" : "Your notebook pages"}</h3><span className="ip-sp" /><button className="ip-chip sm" onClick={onBlurt}>Blurt a topic</button><button className="ip-chip sm" onClick={onAll}>All notebooks</button></div>
       {checks.error && !checks.data && <div className="ip-err">Could not load your pages. <button className="ip-chip sm" onClick={() => void checks.refresh()}>Try again</button></div>}
       {todays.map(row)}
       {week.length > 0 && <h4 className="ip-small">This week</h4>}

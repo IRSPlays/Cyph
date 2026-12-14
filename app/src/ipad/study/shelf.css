@@ -1,0 +1,51 @@
+/* The shelf (Study → Notebooks and Boards): subjects, then topics, then paper notebooks / dotted boards. */
+.shf-bar{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.shf{display:flex;flex-direction:column;gap:26px;padding-bottom:24px}
+.shf-subj{animation:shf-in .5s var(--out) backwards;animation-delay:calc(var(--i,0) * 70ms)}
+.shf-subj>header{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.shf-subj>header i{width:10px;height:10px;border-radius:50%;background:var(--c);align-self:center;box-shadow:0 0 12px color-mix(in srgb,var(--c) 55%,transparent)}
+.shf-subj>header h3{font:400 26px "Instrument Serif";color:var(--tx)}
+.shf-subj>header small{font-size:12px;color:var(--dim)}
+.shf-topic{padding-left:20px;border-left:1px solid color-mix(in srgb,var(--c) 35%,var(--ln));margin-left:4px}
+.shf-topic+.shf-topic{margin-top:14px}
+.shf-topic h4{font:italic 400 18px "Instrument Serif";color:#cbd6bd;margin-bottom:8px}
+.shf-topic h4.none{color:var(--dim)}
+.shf-row{display:flex;gap:16px;overflow-x:auto;padding:4px 2px 8px;scroll-snap-type:x proximity}
+.shf-item{position:relative;flex:none;scroll-snap-align:start}
+.shf-open{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;width:128px;transition:transform .25s var(--spring)}
+.board .shf-open{width:176px}
+.shf-open:active{transform:scale(.96)}
+.shf-open .shf-name{font-size:13.5px;color:var(--tx);margin-top:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shf-open small{font-size:11.5px;color:var(--dim)}
+.shf-more{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.82);color:#3a3a3c;font-size:16px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.25);transition:transform .2s var(--spring)}
+.shf-more:active{transform:scale(.9)}
+
+/* a notebook: white ruled paper, the subject's colour on the spine, its name written on the cover */
+.shf-cover{position:relative;display:block;border-radius:6px 10px 10px 6px;overflow:hidden;flex:none}
+.shf-cover.notebook{width:128px;height:160px;background:#fbfaf6 repeating-linear-gradient(transparent 0 15px,#e3dfd2 15px 16px) 0 34px/100% calc(100% - 34px) no-repeat;
+  box-shadow:0 1px 0 #fff inset,0 10px 24px rgba(0,0,0,.35),2px 0 0 #e9e6dc,4px 0 0 #dcd8cb}
+.shf-cover.notebook b{position:absolute;left:0;top:0;bottom:0;width:11px;background:var(--c,var(--dim));box-shadow:inset -2px 0 0 rgba(0,0,0,.12)}
+.shf-cover.notebook em{position:absolute;left:20px;right:10px;top:10px;font:italic 400 16px/1.15 "Instrument Serif";color:#2b2b2e;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* a board: a light dotted canvas with a couple of stickies in the subject's colour */
+.shf-cover.board{width:176px;height:120px;border-radius:12px;background:#f7f6f1 radial-gradient(#cfcabb 1px,transparent 1.4px) 0 0/14px 14px;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.shf-cover.board b{position:absolute;left:18px;top:30px;width:44px;height:38px;border-radius:4px;background:color-mix(in srgb,var(--c,var(--am)) 55%,#fff);transform:rotate(-4deg);box-shadow:0 3px 6px rgba(0,0,0,.15)}
+.shf-cover.board b::after{content:"";position:absolute;left:62px;top:22px;width:52px;height:30px;border:2px solid color-mix(in srgb,var(--c,var(--am)) 70%,#333);border-radius:6px;transform:rotate(4deg)}
+.shf-cover.board em{position:absolute;left:12px;right:40px;top:8px;font:600 11px -apple-system,"Segoe UI",system-ui,sans-serif;color:#55534c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.shf-new{flex:none;width:128px;height:160px;border-radius:10px;border:1.5px dashed color-mix(in srgb,var(--c) 45%,var(--ln2));display:grid;place-items:center;color:var(--c);transition:background .2s,transform .25s var(--spring)}
+.board .shf-new{width:176px;height:120px}
+.shf-new span{font:300 34px/1 -apple-system,"Segoe UI",system-ui,sans-serif}
+.shf-new:active{transform:scale(.96);background:color-mix(in srgb,var(--c) 10%,transparent)}
+
+.shf-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:48px 20px;max-width:440px;margin:0 auto;animation:shf-in .5s var(--out)}
+.shf-empty .shf-cover{--c:var(--ne);transform:rotate(-3deg);margin-bottom:10px}
+.shf-empty h3{font:400 30px "Instrument Serif"}
+.shf-empty p{font-size:13.5px;color:var(--dim);line-height:1.5;margin-bottom:6px}
+.shf-skel{display:flex;gap:16px}
+.shf-skel i{width:128px;height:160px;border-radius:10px;background:var(--pn2);animation:shf-pulse 1.4s ease-in-out infinite}
+@keyframes shf-pulse{50%{opacity:.45}}
+.shf-form{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.shf-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--dim)}
+.ip .ip-chip.danger{background:#3a0f0c;border-color:#6a2018;color:#ff9b8a}
+@keyframes shf-in{from{opacity:0;transform:translateY(14px)}}
+@media (prefers-reduced-motion:reduce){.shf-subj,.shf-empty{animation:none}}

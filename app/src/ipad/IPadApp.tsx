@@ -8,13 +8,14 @@ import { useChatState } from "../lib/chatStore";
 import { ipc } from "../lib/ipc";
 import { proposalsRes } from "../lib/resources";
 import { go, useRoute, type PageKey } from "../lib/route";
+import { railCollapsed } from "../lib/shelf";
 import { useResource } from "../lib/store";
 import { useSync } from "../lib/sync";
 import { toast, useToast } from "../lib/toast";
 import type { ApiError } from "../lib/types";
 import { useVoice } from "../lib/voiceStore";
 import { CyphCanvas } from "../ui/CyphCanvas";
-import { closeNotebook, Icon, openCyph, openNotebook, setIPadPrefs, studyHandoff, transition, useIPadPrefs, useNotebookAt, useOver, usePortrait } from "./kit";
+import { closeNotebook, Icon, openCyph, openNotebook, setIPadPrefs, studyHandoff, transition, useIPadPrefs, useNotebookAt, useOver, usePortrait, useStudyFocus } from "./kit";
 import { Over, useOverStudy } from "./Over";
 import { Home } from "./Home";
 import "./ipad.css";
@@ -39,6 +40,12 @@ export function IPadApp() {
   const nb = useNotebookAt();                          // the full-screen notebook, open above everything
   const pinned = !nb && (page === "study" ? prefs.studyPin : prefs.pin) && !port;
   const studyLine = useOverStudy();
+  // the left bar folds to icons while he answers questions (a tap opens it again), or whenever he folds it himself
+  const focus = useStudyFocus() && page === "study";
+  const [peek, setPeek] = useState(false);
+  useEffect(() => { if (!focus) setPeek(false); }, [focus]);
+  const rail = !port && railCollapsed({ rail: prefs.rail, focus, peek });
+  const fold = () => (focus ? setPeek(rail) : setIPadPrefs({ rail: !prefs.rail }));
   const overProps = nb ? { study: studyLine } : page === "study" ? { study: studyLine, onPin: (on: boolean) => setIPadPrefs({ studyPin: on }) } : {};
   const sync = useSync();
   const brain = useBrain();
@@ -90,10 +97,14 @@ export function IPadApp() {
   const P = { home: Home, calendar: Plan, study: Study, memory: Memory, arm: Arm, settings: Settings }[page] ?? Home;
 
   return (
-    <div className={"ip" + (port ? " port" : "") + (pinned ? " pin" : "") + (prefs.calm ? " calm" : "") + (nb ? " nbopen" : "")}>
+    <div className={"ip" + (port ? " port" : "") + (pinned ? " pin" : "") + (prefs.calm ? " calm" : "") + (nb ? " nbopen" : "") + (rail ? " rail" : "")}>
       {!port && (
         <aside className="ip-side">
-          <h1>Cyph <small>iPad</small></h1>
+          <h1><span className="ip-brand">Cyph <small>iPad</small></span>
+            <button className="ip-fold" aria-label={rail ? "Show the sidebar" : "Hide the sidebar"} aria-expanded={!rail} onClick={fold}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /><path className="ip-fold-arrow" d="M15 10l-2 2 2 2" /></svg>
+            </button>
+          </h1>
           {navBtns()}
           <div className="ip-stat">
             <span title={sync.connected ? "Live feed connected" : "Feed offline, retrying"}><i className={"ip-led" + (sync.connected ? "" : " x")} />Server<em>{sync.connected ? "synced" : "offline"}</em></span>

@@ -370,10 +370,14 @@ export interface StudyMarked { score: number; marks: number; feedback: string; n
 export interface StudyAttempt { id: string; subject_id: string; topic: string | null; kind: string; prompt: string; score: number; max: number; feedback: string; at: string }
 export interface InkStroke { c: string; w: number; pts: number[][]; k?: string }
 export interface StudyPageRef { id: string; idx: number; background: string; image_id?: string }
-export interface StudyNotebook { id: string; subject_id: string | null; title: string; updated: string; pages: StudyPageRef[] }
+export interface StudyNotebook { id: string; subject_id: string | null; title: string; updated: string; topic_id?: string; topic?: string; pages: StudyPageRef[] }
 export interface StudyPage { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string; image_id?: string }
 export interface BoardItem { id: string; kind: "stroke" | "text" | "sticky" | "shape" | "connector" | "image" | "pdf_page" | "link"; x: number; y: number; w: number; h: number; data: Record<string, unknown> }
-export interface StudyBoard { id: string; subject_id: string | null; title: string; updated: string; items: BoardItem[] }
+export interface StudyBoard { id: string; subject_id: string | null; title: string; updated: string; topic_id?: string; topic?: string; items: BoardItem[] }
+/** A board as the shelf lists it: no items, only how many. */
+export interface StudyBoardRow { id: string; subject_id: string | null; title: string; updated: string; topic_id?: string; topic?: string; items?: number }
+/** Rename, move to a subject, or file under a topic (a topic id, or a name made if new). Only what is given changes. */
+export interface ShelfEdit { title?: string; subject?: string; topic?: string }
 
 // ---- study: the session engine
 export type Strength = "new" | "weak" | "okay" | "solid";

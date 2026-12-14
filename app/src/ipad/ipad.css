@@ -20,9 +20,27 @@
 .ip .ip-in::placeholder{color:#5d6b51}
 
 /* ---------- sidebar */
-.ip-side{width:250px;flex:none;padding:calc(30px + var(--st)) 14px calc(18px + var(--sbm)) calc(14px + var(--sl));display:flex;flex-direction:column;gap:4px;background:rgba(14,19,11,.75);border-right:1px solid var(--ln);overflow:auto}
+.ip-side{width:250px;flex:none;transition:width .45s var(--out),padding .45s var(--out);overflow-x:hidden;padding:calc(30px + var(--st)) 14px calc(18px + var(--sbm)) calc(14px + var(--sl));display:flex;flex-direction:column;gap:4px;background:rgba(14,19,11,.75);border-right:1px solid var(--ln);overflow:auto}
 .ip-side h1{font:600 26px "Pixelify Sans";color:var(--ne);letter-spacing:.04em;padding:6px 10px 18px;display:flex;align-items:center;gap:10px}
 .ip-side h1 small{font:12px "DM Mono";color:var(--dim)}
+/* the bar folds to icons: while answering questions, or when he folds it */
+.ip-brand{white-space:nowrap;transition:opacity .25s}
+.ip-fold{margin-left:auto;width:36px;height:36px;flex:none;border-radius:12px;display:grid;place-items:center;color:var(--dim);transition:color .2s,background .2s,transform .2s var(--spring)}
+.ip-fold:active{transform:scale(.92);background:rgba(93,255,122,.1)}
+.ip-fold svg{width:20px;height:20px}
+.ip-fold-arrow{transition:transform .45s var(--spring);transform-origin:14px 12px}
+.ip.rail .ip-fold-arrow{transform:scaleX(-1)}
+.ip-nav>span:not(.ip-pill):not(.ip-badge){white-space:nowrap;max-width:170px;overflow:hidden;transition:opacity .25s,max-width .45s var(--out)}
+.ip.rail .ip-side{width:76px;padding-left:calc(10px + var(--sl));padding-right:10px}
+.ip.rail .ip-side h1{padding:6px 0 18px;justify-content:center}
+.ip.rail .ip-brand{opacity:0;width:0;overflow:hidden}
+.ip.rail .ip-fold{margin:0}
+.ip.rail .ip-nav{gap:0;justify-content:center;padding:12px 0}
+.ip.rail .ip-nav>span:not(.ip-pill):not(.ip-badge){opacity:0;max-width:0}
+.ip.rail .ip-nav .ip-badge{position:absolute;top:5px;right:9px;font-size:0;width:9px;height:9px;padding:0}
+.ip.rail .ip-stat{grid-template-columns:1fr;justify-items:center;padding:14px 0 0;font-size:0}
+.ip.rail .ip-stat em{display:none}
+.ip.rail .ip-estop{font-size:10px;letter-spacing:.02em;padding:12px 0}
 .ip-nav{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;font-size:15px;color:#b9c6ab;position:relative;transition:color .2s,transform .2s var(--spring);text-align:left;width:100%}
 .ip-nav svg{width:20px;height:20px;flex:none;position:relative}
 .ip-nav>span{position:relative}
@@ -343,9 +361,13 @@
 .ip-tlbar .n{position:absolute;top:0;bottom:0;border-left:2px solid var(--co)}
 
 /* ---------- study */
-.ip-stabs{display:flex;gap:4px;overflow-x:auto;padding:4px;border-radius:99px;background:var(--pn);border:1px solid var(--ln);margin-bottom:16px;flex:none}
+.ip-stabs{position:relative;display:flex;gap:4px;overflow-x:auto;padding:4px;border-radius:99px;background:var(--pn);border:1px solid var(--ln);margin-bottom:16px;flex:none}
 .ip-stabs button{padding:8px 14px;border-radius:99px;font-size:12px;color:var(--dim);white-space:nowrap;transition:background .3s var(--spring),color .2s}
 .ip-stabs button.on{background:var(--ne);color:#0b1a0d}
+.ip-stabs button{position:relative;z-index:1}
+.ip-stabs:has(.ip-stab-ind) button.on{background:transparent}
+.ip-stab-ind{position:absolute;left:0;top:4px;bottom:4px;border-radius:99px;background:var(--ne);box-shadow:0 0 18px rgba(93,255,122,.3);pointer-events:none}
+.ip-stab-ind.go{transition:transform .5s var(--spring),width .5s var(--spring)}
 .ip-stabs i{width:1px;background:var(--ln2);margin:6px 4px;flex:none}
 .ip-subs{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;flex:none;padding-bottom:2px}
 .ip-subs button{padding:6px 12px;border-radius:99px;font-size:11px;border:1px solid var(--ln2);white-space:nowrap;display:flex;gap:6px;align-items:center;transition:all .2s}
@@ -475,6 +497,13 @@
 /* ---- study: layout (iPad build 2) */
 .ip-study{padding-bottom:calc(20px + var(--sbm))}
 .ip-sbody{flex:1;min-height:0;display:flex;flex-direction:column;animation:ip-fade .35s var(--out)}
+/* changing place: the page slides in from the side you moved towards, the old one is simply replaced */
+.ip-sbody.in-fwd{animation:ip-tab-fwd .46s var(--out)}
+.ip-sbody.in-back{animation:ip-tab-back .46s var(--out)}
+.ip-shead{animation:ip-tab-head .4s var(--out)}
+@keyframes ip-tab-fwd{from{opacity:0;transform:translateX(44px)}}
+@keyframes ip-tab-back{from{opacity:0;transform:translateX(-44px)}}
+@keyframes ip-tab-head{from{opacity:0;transform:translateY(6px)}}
 .ip-sbody>.ip-card{flex:1;min-height:0}
 .ip-scroll{overflow:auto;-webkit-overflow-scrolling:touch;min-height:0}
 .ip-sgrid>.ip-card,.ip-sgrid>.ip-col{min-height:0;overflow:auto}

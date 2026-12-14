@@ -33,7 +33,7 @@ import type {
   ProactiveSettings,
   StudySubject, StudyToday, StudyStats, StudySource, StudyOutputs, StudyNoteRow, StudyNote, StudyCard, StudyTopic,
   StudyHit, StudyHint, StudyQuestion, StudyMarked, StudyAttempt, StudyTest, StudyNotebook, StudyPage, InkStroke,
-  StudyBoard, BoardItem, StudyNow, SessionView, StepResult, DebriefOut, InboxItem, LibSubject, TopicDetail, DisputeOut, Homework,
+  StudyBoard, StudyBoardRow, ShelfEdit, BoardItem, StudyNow, SessionView, StepResult, DebriefOut, InboxItem, LibSubject, TopicDetail, DisputeOut, Homework,
 } from "./types";
 
 const q = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
@@ -112,9 +112,10 @@ export const api = {
   studyAddTest: (b: { subject: string; title: string; date: string; topics?: string[] }) => ipc.api<{ test: StudyTest; blocks: { id: string; date: string }[] }>("POST", "/study/tests", b),
   studyDeleteTest: (id: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/tests/${id}`),
   studyNotebooks: () => ipc.api<{ notebooks: StudyNotebook[] }>("GET", "/study/notebooks"),
-  studyAddNotebook: (title: string, subject?: string) => ipc.api<StudyNotebook>("POST", "/study/notebooks", { title, subject }),
+  studyAddNotebook: (title: string, subject?: string, topic?: string) => ipc.api<StudyNotebook>("POST", "/study/notebooks", { title, subject, topic }),
   studyNotebook: (id: string) => ipc.api<StudyNotebook>("GET", `/study/notebooks/${id}`),
   studyNotebookSubject: (id: string, subject: string) => ipc.api<StudyNotebook>("PATCH", `/study/notebooks/${id}`, { subject }),
+  studyEditNotebook: (id: string, e: ShelfEdit) => ipc.api<StudyNotebook>("PATCH", `/study/notebooks/${id}`, e),
   studyDeleteNotebook: (id: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/notebooks/${id}`),
   studyAddPage: (nid: string, background = "lined") => ipc.api<StudyPage>("POST", `/study/notebooks/${nid}/pages`, { background }),
   studyPage: (id: string) => ipc.api<StudyPage>("GET", `/study/pages/${id}`),
@@ -127,8 +128,9 @@ export const api = {
   studyConfirm: (pid: string, n: number, text: string) => ipc.api<PageCheck>("POST", `/study/checks/${pid}/confirm`, { n, text }),
   studyCheckTopic: (pid: string, topicId: string) => ipc.api<PageCheck>("PATCH", `/study/checks/${pid}`, { topic_id: topicId }),
   studyBlurt: (topicId: string) => ipc.api<{ page: StudyPage; notebook_id: string }>("POST", "/study/blurts", { topic_id: topicId }),
-  studyBoards: () => ipc.api<{ boards: { id: string; subject_id: string | null; title: string; updated: string }[] }>("GET", "/study/boards"),
-  studyAddBoard: (title: string, subject?: string) => ipc.api<StudyBoard>("POST", "/study/boards", { title, subject }),
+  studyBoards: () => ipc.api<{ boards: StudyBoardRow[] }>("GET", "/study/boards"),
+  studyAddBoard: (title: string, subject?: string, topic?: string) => ipc.api<StudyBoard>("POST", "/study/boards", { title, subject, topic }),
+  studyEditBoard: (id: string, e: ShelfEdit) => ipc.api<StudyBoard>("PATCH", `/study/boards/${id}`, e),
   studyBoard: (id: string) => ipc.api<StudyBoard>("GET", `/study/boards/${id}`),
   studyPutItem: (bid: string, it: Partial<BoardItem> & { kind: BoardItem["kind"] }) => ipc.api<BoardItem>("PUT", `/study/boards/${bid}/items`, it),
   studyDeleteItem: (bid: string, iid: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/boards/${bid}/items/${iid}`),

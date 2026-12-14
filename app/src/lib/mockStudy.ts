@@ -125,6 +125,26 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     return t.id;
   };
   const topicName = (tid: string | null) => topics.find((t) => t.id === tid)?.name ?? null;
+  /** A notebook's or board's topic: that subject's topic id, else a name (made if new); none without a subject. */
+  const shelfTopic = (sid: string | null, ref: unknown) => {
+    const r = String(ref ?? "").trim();
+    if (!r || !sid) return "";
+    return topics.find((x) => x.id === r && x.subject_id === sid)?.id ?? topicOf(sid, r) ?? "";
+  };
+  /** PATCH a notebook or board: only what is given changes; a blank name is refused. */
+  const shelfEdit = (row: Rec, body: Rec): string | null => {
+    if (body.subject == null && body.title == null && body.topic == null) return "nothing to change: give a subject, a name or a topic";
+    if (body.title !== undefined && !String(body.title).trim()) return "a name cannot be blank";
+    const sj = body.subject ? sub(body.subject as string) : undefined;
+    if (body.subject && !sj) return "no such subject";
+    const was = row.subject_id;
+    if (sj) row.subject_id = sj.id;
+    if (body.title !== undefined) row.title = String(body.title).split(/\s+/).filter(Boolean).join(" ").slice(0, 80);
+    if (body.topic !== undefined && body.topic !== null) row.topic_id = shelfTopic(row.subject_id as string, body.topic);
+    else if (row.subject_id !== was) row.topic_id = "";
+    row.updated = new Date().toISOString();
+    return null;
+  };
   const chem = "s1";
   const notes: Rec[] = [];
   const addNote = (subject_id: string, title: string, body: string, topic: string | null, kind = "typed", source_id: string | null = null) => {
@@ -457,7 +477,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       return { test: t, blocks };
     }
     if ((m = route.match(/^\/study\/tests\/([^/]+)$/)) && method === "DELETE") { const i = tests.findIndex((t) => t.id === m![1]); if (i < 0) return fail(404, "no such test"); tests.splice(i, 1); changed("study"); return { ok: true }; }
-    const nbView = (nb: Rec) => ({ ...nb, pages: Object.values(pages).filter((p) => p.notebook_id === nb.id).sort((a, c) => a.idx - c.idx).map((p) => ({ id: p.id, idx: p.idx, background: p.background })) });
+    const nbView = (nb: Rec) => ({ ...nb, topic_id: nb.topic_id ?? "", topic: topicName((nb.topic_id as string) || null) ?? "", pages: Object.values(pages).filter((p) => p.notebook_id === nb.id).sort((a, c) => a.idx - c.idx).map((p) => ({ id: p.id, idx: p.idx, background: p.background })) });
     const newPage = (nid: string, background = "lined", kind: "notes" | "blurt" = "notes", topic_id = "") => {
       if (!["lined", "grid", "blank", "dots"].includes(background)) throw { status: 422, detail: "background: lined, grid, dots or blank" };
       const idx = Math.max(0, ...Object.values(pages).filter((p) => p.notebook_id === nid).map((p) => p.idx)) + 1;
@@ -524,8 +544,8 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       return s;
     }
     if (route === "/study/notebooks" && method === "GET") return { notebooks: notebooks.map(nbView) };
-    if (route === "/study/notebooks" && method === "POST") { const nb = { id: id("b"), subject_id: sub(b.subject as string)?.id ?? null, title: String(b.title || "Notebook"), updated: new Date().toISOString() }; notebooks.unshift(nb); newPage(nb.id); changed("study"); return nbView(nb); }
-    if ((m = route.match(/^\/study\/notebooks\/([^/]+)$/))) { const nb = notebooks.find((x) => x.id === m![1]); if (!nb) return fail(404, "no such notebook"); if (method === "PATCH") { const sj = sub(b.subject as string); if (!sj) return fail(404, "no such subject"); nb.subject_id = sj.id; nb.updated = new Date().toISOString(); for (const k of Object.keys(checks)) if (pages[k]?.notebook_id === nb.id && checks[k].state === "needs_subject") delete checks[k]; changed("study"); return nbView(nb); } if (method === "DELETE") { notebooks.splice(notebooks.indexOf(nb), 1); for (const k of Object.keys(pages)) if (pages[k].notebook_id === nb.id) delete pages[k]; changed("study"); return { ok: true }; } return nbView(nb); }
+    if (route === "/study/notebooks" && method === "POST") { const sj = sub(b.subject as string)?.id ?? null; const nb = { id: id("b"), subject_id: sj, title: String(b.title || "Notebook"), updated: new Date().toISOString(), topic_id: shelfTopic(sj, b.topic) }; notebooks.unshift(nb); newPage(nb.id); changed("study"); return nbView(nb); }
+    if ((m = route.match(/^\/study\/notebooks\/([^/]+)$/))) { const nb = notebooks.find((x) => x.id === m![1]); if (!nb) return fail(404, "no such notebook"); if (method === "PATCH") { if (b.subject && !sub(b.subject as string)) return fail(404, "no such subject"); const bad = shelfEdit(nb, b); if (bad) return fail(422, bad); for (const k of Object.keys(checks)) if (pages[k]?.notebook_id === nb.id && checks[k].state === "needs_subject") delete checks[k]; changed("study"); return nbView(nb); } if (method === "DELETE") { notebooks.splice(notebooks.indexOf(nb), 1); for (const k of Object.keys(pages)) if (pages[k].notebook_id === nb.id) delete pages[k]; changed("study"); return { ok: true }; } return nbView(nb); }
     if ((m = route.match(/^\/study\/notebooks\/([^/]+)\/pages$/))) { if (!notebooks.find((x) => x.id === m![1])) return fail(404, "no such notebook"); try { const p = newPage(m[1], b.background as string); changed("study"); return p; } catch (e) { return Promise.reject(e); } }
     if ((m = route.match(/^\/study\/notebooks\/([^/]+)\/pdf\/data$/))) return { mime: "application/pdf", data: "JVBERi0xLjQK" };
     if ((m = route.match(/^\/study\/pages\/([^/]+)$/))) {
@@ -621,9 +641,10 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       changed("study");
       return { page, notebook_id: nb.id };
     }
-    if (route === "/study/boards" && method === "GET") return { boards: boards.map(({ items, ...r }) => (void items, r)) };
-    if (route === "/study/boards" && method === "POST") { const bd = { id: id("d"), subject_id: sub(b.subject as string)?.id ?? null, title: String(b.title || "Board"), updated: new Date().toISOString(), items: [] }; boards.unshift(bd); changed("study"); return bd; }
-    if ((m = route.match(/^\/study\/boards\/([^/]+)$/))) { const i = boards.findIndex((x) => x.id === m![1]); if (i < 0) return fail(404, "no such board"); if (method === "DELETE") { boards.splice(i, 1); changed("study"); return { ok: true }; } return boards[i]; }
+    const bdView = (bd: Rec) => ({ ...bd, topic_id: bd.topic_id ?? "", topic: topicName((bd.topic_id as string) || null) ?? "" });
+    if (route === "/study/boards" && method === "GET") return { boards: boards.map(({ items, ...r }) => ({ ...bdView(r), items: (items as unknown[]).length })) };
+    if (route === "/study/boards" && method === "POST") { const sj = sub(b.subject as string)?.id ?? null; const bd = { id: id("d"), subject_id: sj, title: String(b.title || "Board"), updated: new Date().toISOString(), items: [], topic_id: shelfTopic(sj, b.topic) }; boards.unshift(bd); changed("study"); return bdView(bd); }
+    if ((m = route.match(/^\/study\/boards\/([^/]+)$/))) { const i = boards.findIndex((x) => x.id === m![1]); if (i < 0) return fail(404, "no such board"); if (method === "DELETE") { boards.splice(i, 1); changed("study"); return { ok: true }; } if (method === "PATCH") { const bad = shelfEdit(boards[i], b); if (bad) return fail(422, bad); changed("study"); } return bdView(boards[i]); }
     if ((m = route.match(/^\/study\/boards\/([^/]+)\/ask$/)) && method === "POST") {
       const bd = boards.find((x) => x.id === m![1]);
       if (!bd) return fail(404, "no such board");

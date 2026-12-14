@@ -197,7 +197,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
       )}
 
       <header className="nbf-bar">
-        <button className="nbf-back" onClick={onClose}>‹ Study</button>
+        <button className="nbf-back" onClick={onClose}>‹ Boards</button>
         {boards.length > 0 && (
           <select className="bdf-pick" aria-label="Choose board" value={activeId ?? ""} onChange={(e) => setCurId(e.target.value)}>
             {boards.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}

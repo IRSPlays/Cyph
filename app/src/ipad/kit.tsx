@@ -134,9 +134,11 @@ export interface IPadPrefs {
   calm: boolean;
   /** palm rejection: once a Pencil is used, fingers scroll instead of drawing */
   palm: boolean;
+  /** the left bar folded to icons (landscape) */
+  rail: boolean;
 }
 const KEY = "cyph.ipad";
-const DEF: IPadPrefs = { pin: false, studyPin: true, pencilStudy: true, calm: false, palm: true };
+const DEF: IPadPrefs = { pin: false, studyPin: true, pencilStudy: true, calm: false, palm: true, rail: false };
 let prefs: IPadPrefs = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEF; } })();
 const subs = new Set<() => void>();
 export const useIPadPrefs = () => useSyncExternalStore((l) => (subs.add(l), () => void subs.delete(l)), () => prefs);
@@ -144,6 +146,18 @@ export function setIPadPrefs(p: Partial<IPadPrefs>) {
   prefs = { ...prefs, ...p };
   try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private mode: in memory only */ }
   subs.forEach((s) => s());
+}
+
+/* ---------- Study answering questions: the left bar folds away while it is on, so the question gets the room */
+let focus = false;
+const fcsubs = new Set<() => void>();
+export const studyFocus = () => focus;
+export const onStudyFocus = (l: () => void) => (fcsubs.add(l), () => void fcsubs.delete(l));
+export const useStudyFocus = () => useSyncExternalStore(onStudyFocus, studyFocus);
+export function setStudyFocus(on: boolean) {
+  if (focus === on) return;
+  focus = on;
+  fcsubs.forEach((s) => s());
 }
 
 /* ---------- the Cyph slide-over, openable from anywhere (a "+plan" chip, a quick ask, ⌘K) */

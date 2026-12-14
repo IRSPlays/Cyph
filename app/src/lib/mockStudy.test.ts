@@ -56,4 +56,17 @@ describe("study over the mock server", () => {
     const it = await call(s, "PUT", `/study/boards/${b.id}/items`, { kind: "sticky", x: 3 });
     expect((await call(s, "GET", `/study/boards/${b.id}`)).items[0].id).toBe(it.id);
   });
+  it("notebooks and boards are filed under a topic and can be renamed or moved", async () => {
+    const s = server();
+    const nb = await call(s, "POST", "/study/notebooks", { title: "Moles", subject: "Chemistry", topic: "Mole concept" });
+    expect([nb.topic, !!nb.topic_id]).toEqual(["Mole concept", true]);
+    const moved = await call(s, "PATCH", `/study/notebooks/${nb.id}`, { title: "Moles 2", topic: "Ionic bonding" });
+    expect([moved.title, moved.topic]).toEqual(["Moles 2", "Ionic bonding"]);
+    await expect(call(s, "PATCH", `/study/notebooks/${nb.id}`, { title: "  " })).rejects.toMatchObject({ status: 422 });
+    const b = await call(s, "POST", "/study/boards", { title: "Map", subject: "Chemistry", topic: "Ionic bonding" });
+    const row = (await call(s, "GET", "/study/boards")).boards.find((x: { id: string }) => x.id === b.id);
+    expect([row.topic, row.items]).toEqual(["Ionic bonding", 0]);
+    expect((await call(s, "PATCH", `/study/boards/${b.id}`, { title: "Lattices" })).title).toBe("Lattices");
+    await expect(call(s, "PATCH", `/study/boards/${b.id}`, {})).rejects.toMatchObject({ status: 422 });
+  });
 });
