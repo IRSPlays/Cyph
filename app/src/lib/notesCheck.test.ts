@@ -401,6 +401,10 @@ describe("blurtSays", () => {
   it("tells him when there is nothing on the page", () => {
     expect(blurtSays("empty")).toEqual({ text: "Nothing on the page yet.", mood: "curious", replies: ["Keep writing", "Not now"] });
   });
+  it("stops saying the page is empty once he has written on it", () => {
+    expect(blurtSays("empty", true)).toBeNull();
+    expect(blurtSays("failed", true)?.text).toBe("I couldn't read that page.");
+  });
   it("has nothing to add otherwise", () => { expect(blurtSays("done")).toBeNull(); });
 });
 
@@ -459,5 +463,36 @@ describe("ringBox", () => {
   it("stays out of the margin, where the ticks sit", () => {
     expect(ringBox([MARGIN_X + 2, 300, 500, 340]).x).toBeGreaterThanOrEqual(MARGIN_X);
     expect(inside(ringBox([MARGIN_X + 2, 300, 500, 340]), MARGIN_X + 2, 300)).toBe(true);
+  });
+});
+
+describe("layoutMarks places each fix beside its own ring", () => {
+  const hit = (a: number[], b: number[]) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  // a wide wrong line ending near x=700 under a solid line, with two points missing
+  const c = mk({
+    lines: [line(1, 120, 170), line(2, 200, 250, { mark: "wrong", fix: "only when molten or dissolved" })],
+    missing: [{ i: 1, point: "alpha", slide: 3 }, { i: 2, point: "beta", slide: null }],
+  });
+  c.lines[0].box = [96, 120, 640, 170];
+  c.lines[1].box = [96, 200, 700, 250];
+  const ink: [number, number, number, number][] = [[98, 126, 638, 166], [98, 204, 698, 246]];
+  const r = layoutMarks(c, PAGE_H, ink, () => ({ w: 300, h: 40 }));
+  const fix = r.marks.find((m) => m.n === 2)!;
+  const ring = ringBox(c.lines[1].box);
+  const fb = [fix.x, fix.y, fix.x + fix.w, fix.y + fix.h];
+  it("lands within a line height of the ring", () => {
+    expect(fix).toBeTruthy();
+    const gapAbove = ring.y - fb[3], gapBelow = fb[1] - (ring.y + ring.h);
+    expect(Math.max(gapAbove, gapBelow)).toBeLessThanOrEqual(68);
+    expect(hit(fb, [ring.x, ring.y, ring.x + ring.w, ring.y + ring.h])).toBe(false);
+  });
+  it("never under the gap boxes, and the gaps start below it", () => {
+    expect(fb[3]).toBeLessThanOrEqual(r.gaps[0].y);
+  });
+  it("never over his ink", () => {
+    for (const b of ink) expect(hit(fb, b)).toBe(false);
+  });
+  it("without sizes, the old layout stands (no marks)", () => {
+    expect(layoutMarks(c, PAGE_H, ink).marks).toEqual([]);
   });
 });

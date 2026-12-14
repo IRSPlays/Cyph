@@ -15,6 +15,8 @@ export interface Layout {
   ticks: { y: number; kind: "ok" | "unsure" | "wrong"; n: number }[];
   gaps: { i: number; y: number; h: number; text: string }[];
   overflow: CheckMissing[];
+  /** Where each line's mark (a wrong line's fix, an unsure line's "did you mean" chip) sits; only when sizes are given. */
+  marks: { n: number; x: number; y: number; w: number; h: number }[];
 }
 
 /** Each stroke's bounds in page units, padded by half its width (what the marks must keep off). */
@@ -25,19 +27,40 @@ export const inkBoxes = (strokes: InkStroke[]): [number, number, number, number]
 
 /** Ticks sit at each line's vertical centre in the left margin; missing points become boxes stacked under the lowest line,
  *  and under any of his ink (`ink`, from inkBoxes) that no line covers, so a box never lands on his writing. */
-export function layoutMarks(c: PageCheck, pageH = PAGE_H, ink: [number, number, number, number][] = []): Layout {
+export function layoutMarks(c: PageCheck, pageH = PAGE_H, ink: [number, number, number, number][] = [],
+  size?: (l: PageCheck["lines"][number]) => { w: number; h: number } | null): Layout {
   const ticks: Layout["ticks"] = [];
   for (const l of c.lines) if (l.mark !== "none") ticks.push({ y: (l.box[1] + l.box[3]) / 2, kind: l.mark, n: l.n });
+  // the marks go first, beside their own lines: a wrong line's fix is measured from its ring's edge, and its own ring is
+  // left out of what it must avoid (every other line, ring, bit of ink and earlier mark stays in). The gap boxes then
+  // start under all of it, so a fix under the last line never gets pushed below them.
+  const marks: Layout["marks"] = [];
+  const rings = new Map(c.lines.filter((l) => l.mark === "wrong").map((l) => { const r = ringBox(l.box); return [l.n, [r.x, r.y, r.x + r.w, r.y + r.h] as Box]; }));
+  let low = 0;
+  for (const r of rings.values()) low = Math.max(low, r[3]);
+  if (size) {
+    const avoid: Box[] = [...c.lines.map((l) => l.box), ...ink];
+    for (const l of c.lines) {
+      const sz = (l.mark === "wrong" && l.fix) || (l.mark === "unsure" && l.guess) ? size(l) : null;
+      if (!sz) continue;
+      const own = rings.get(l.n);
+      const others = [...rings].filter(([n]) => n !== l.n).map(([, r]) => r);
+      const at = placeMark(own ?? l.box, sz.w, sz.h, [...avoid, ...others], PAGE_W, pageH);
+      marks.push({ n: l.n, x: at.x, y: at.y, w: sz.w, h: sz.h });
+      avoid.push([at.x, at.y, at.x + sz.w, at.y + sz.h]);           // two marks never land on each other either
+      low = Math.max(low, at.y + sz.h);
+    }
+  }
   const gaps: Layout["gaps"] = [];
   const overflow: CheckMissing[] = [];
-  let y = Math.max(0, ...c.lines.map((l) => l.box[3]), ...ink.map((b) => b[3])) + 20;
+  let y = Math.max(0, ...c.lines.map((l) => l.box[3]), ...ink.map((b) => b[3]), low) + 20;
   c.missing.forEach((m, k) => {
     if (y + GAP_H > pageH - 40) { overflow.push(m); return; }
     const text = `Missing: ${m.point}${m.slide == null ? "" : ` (Slide ${m.slide})`}.${k === 0 ? " Write it in here." : ""}`;
     gaps.push({ i: m.i, y, h: GAP_H, text });
     y += GAP_H + GAP_SPACE;
   });
-  return { ticks, gaps, overflow };
+  return { ticks, gaps, overflow, marks };
 }
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -217,9 +240,9 @@ export function blurtClock(left: number): string {
 }
 
 /** What Cyph says on a blurt page whose check did not mark it; null when blurtLine (or "Reading your page…") covers it. */
-export function blurtSays(state: CheckState): { text: string; mood: string; replies: string[] } | null {
+export function blurtSays(state: CheckState, inked = false): { text: string; mood: string; replies: string[] } | null {
   if (state === "failed") return { text: "I couldn't read that page.", mood: "confused", replies: ["Try again", "Not now"] };
-  if (state === "empty") return { text: "Nothing on the page yet.", mood: "curious", replies: ["Keep writing", "Not now"] };
+  if (state === "empty" && !inked) return { text: "Nothing on the page yet.", mood: "curious", replies: ["Keep writing", "Not now"] };
   return null;
 }
 

@@ -139,7 +139,8 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
       setTimeout(() => void checkNow(id), 900);
     };
   }, [cur?.id]);
-  const onSaved = useCallback(() => { if (cur?.id) dirty.current.add(cur.id); }, [cur?.id]);
+  const [wrote, setWrote] = useState("");               // a page he has written on since it was opened (an "empty" check is stale)
+  const onSaved = useCallback(() => { if (cur?.id) { dirty.current.add(cur.id); setWrote(cur.id); } }, [cur?.id]);
 
   // a check running: look again every few seconds until it lands
   useEffect(() => {
@@ -182,7 +183,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
     if (said) return said;
     if (blurt) {
       if (finishing || mode === "reading") return { text: "Reading your page…", mood: "think", status: "reading your page", replies: [] };
-      const says = c ? blurtSays(c.state) : null;
+      const says = c ? blurtSays(c.state, wrote === cur?.id || !!page?.strokes.length) : null;
       if (says) {
         const act: Record<string, () => void> = { "Try again": () => { closeCyph(); void finish(); }, "Keep writing": () => closeCyph() };
         return { text: says.text, mood: says.mood, status: c?.state === "failed" ? "couldn't read it" : "waiting for your writing", replies: says.replies.map((label) => act[label] ? { label, onPick: act[label] } : NOT_NOW(label)) };
@@ -213,7 +214,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
     }
     if (c?.state === "empty" || (page && !page.strokes.length)) return { text: "Write your notes on this page. When you're done, I'll check them against your topic.", mood: "happy", replies: [{ label: "New page", onPick: () => void addPage() }, NOT_NOW("Okay")] };
     return { text: "Done writing? I'll check this page against your topic's points.", mood: "curious", replies: [{ label: "Check it now", onPick: () => void checkNow(cur.id) }, NOT_NOW("Not yet")] };
-  }, [cur?.id, said, mode, c, page?.strokes.length, subjName, blurt, finishing, marked, blurtTopic]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cur?.id, said, mode, c, page?.strokes.length, subjName, blurt, finishing, marked, blurtTopic, wrote]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => line && { ...line, replies: padded(line.replies) }, [line]);
   const latest = useRef(shown);
   latest.current = shown;

@@ -1,7 +1,7 @@
 import "./study3.css";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { MARGIN_X, PAGE_H, PAGE_W } from "../lib/ink";
-import { coverageLine, fixWord, layoutMarks, markBox, placeMark, ringBox } from "../lib/notesCheck";
+import { coverageLine, fixWord, layoutMarks, markBox, ringBox } from "../lib/notesCheck";
 import type { CheckLine, PageCheck } from "../lib/types";
 
 const X = (x: number) => `${(x / PAGE_W) * 100}%`;
@@ -49,14 +49,13 @@ export function CheckMarks({ check, onConfirm, ink = [] }: {
   }, [check.state]);
   if (check.state !== "done") return null;
 
-  const { ticks, gaps } = layoutMarks(check, PAGE_H, ink);
-  const avoid: Box[] = [...check.lines.map((l) => l.box), ...ink,
-    ...(gaps.length ? [[GAP_X0, gaps[0].y, GAP_X1, gaps[gaps.length - 1].y + gaps[gaps.length - 1].h] as Box] : [])];
-  for (const l of check.lines) if (l.mark === "wrong") { const rg = ringBox(l.box); avoid.push([rg.x, rg.y, rg.x + rg.w, rg.y + rg.h]); }
-  const place = (l: CheckLine, chars: number, f: { cqw: number; floor: number }) => {
-    const b = markBox(chars, px, f.cqw, f.floor);
-    const at = placeMark(l.box, b.w, b.h, avoid);
-    avoid.push([at.x, at.y, at.x + b.w, at.y + b.h]);           // two marks never land on each other either
+  // a fix or chip sized for the page as drawn; layoutMarks puts each beside its own line (a fix by its ring) and the gap
+  // boxes under all of them
+  const size = (l: CheckLine) => l.mark === "wrong" ? markBox(l.fix.length, px, FIX.cqw, FIX.floor)
+    : markBox(`did you mean ${l.guess}?`.length, px, CHIP.cqw, CHIP.floor);
+  const { ticks, gaps, marks } = layoutMarks(check, PAGE_H, ink, size);
+  const place = (l: CheckLine) => {
+    const at = marks.find((m) => m.n === l.n) ?? { x: l.box[0], y: l.box[3] + 4 };
     return { left: X(at.x), top: Y(at.y) };
   };
   return (
@@ -71,7 +70,7 @@ export function CheckMarks({ check, onConfirm, ink = [] }: {
           <Fragment key={`u${l.n}`}>
             <span className="s3-unclear" style={{ left: X(s.x0), width: X(s.x1 - s.x0), top: Y(y0 + 2), height: Y(y1 - y0 - 4) }} />
             {l.guess && (
-              <button className="s3-mean" aria-label={`Line ${l.n}, did you mean ${l.guess}? Press if yes`} style={place(l, `did you mean ${l.guess}?`.length, CHIP)}
+              <button className="s3-mean" aria-label={`Line ${l.n}, did you mean ${l.guess}? Press if yes`} style={place(l)}
                 onClick={() => onConfirm(l.n, fixWord(l.text, l.guess).text)}>
                 did you mean <b>{l.guess}</b>?
               </button>
@@ -84,7 +83,7 @@ export function CheckMarks({ check, onConfirm, ink = [] }: {
         return (
           <Fragment key={`w${l.n}`}>
             <span className="s3-ring" style={{ left: X(rg.x), width: X(rg.w), top: Y(rg.y), height: Y(rg.h), borderRadius: U(rg.r) }} />
-            {l.fix && <span className="s3-fix" style={place(l, l.fix.length, FIX)}>{l.fix}</span>}
+            {l.fix && <span className="s3-fix" style={place(l)}>{l.fix}</span>}
           </Fragment>
         );
       })}
