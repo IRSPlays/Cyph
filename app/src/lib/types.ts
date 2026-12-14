@@ -455,6 +455,8 @@ export interface SessionQ {
   id: string; text: string; marks: number; origin: "source" | "cyph" | "drill"; ref: string; source: string; key: string; figure: string | null;
   topic: string; topic_id: string; subject: string; mode: "quick" | "full" | "plan" | "paragraph"; why: string;
   ask?: string; options?: string[]; final_label?: string; unit?: string; plan?: string[]; checklist?: string[];
+  /** his board working from the last time this question came up */
+  last_work?: string;
 }
 export interface SessionStep {
   type: "card" | "lesson" | "question" | "paragraph" | "homework";

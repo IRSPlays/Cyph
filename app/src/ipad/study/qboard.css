@@ -1,0 +1,44 @@
+/* A written question on a whole board (QuestionBoard.tsx). The board is the Boards tab's; the question panel takes the
+   place and look of Cyph's panel over the notebook (340px of dark glass, top right), so the right side means "Cyph's side"
+   everywhere. The question is set in the mockup's question serif (board.html .qcard p). */
+.qbf{--qw:340px}
+.qbf-side{position:absolute;top:calc(70px + var(--st,0px));right:calc(30px + var(--sr,0px));bottom:calc(24px + var(--sbm,0px));width:var(--qw);z-index:4;
+  display:flex;flex-direction:column;border-radius:26px;background:rgba(18,25,15,.94);backdrop-filter:blur(24px) saturate(1.3);-webkit-backdrop-filter:blur(24px) saturate(1.3);
+  border:1px solid var(--ln2);box-shadow:-20px 0 60px rgba(0,0,0,.25);color:var(--cr);font-family:inherit;
+  transform:translateX(calc(100% + 60px));visibility:hidden;transition:transform .55s var(--spring),visibility 0s .55s}
+.qbf.side .qbf-side{transform:none;visibility:visible;transition:transform .55s var(--spring)}
+.qbf-body{flex:1;overflow:auto;padding:18px 18px 14px;display:flex;flex-direction:column;gap:2px;-webkit-overflow-scrolling:touch}
+.qbf-body .ip-qtext{font:400 23px/1.3 "Instrument Serif",Georgia,serif;color:var(--cr);margin:6px 0 12px}
+.qbf-body .ip-qtext *{font:inherit}
+.qbf-actions{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
+.qbf-actions .ip-chip.go.lg{flex:1 1 100%;justify-content:center;min-height:48px}
+.qbf-ask{margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border-radius:14px;
+  border:1px solid rgba(93,255,122,.35);color:var(--ne);background:rgba(93,255,122,.06);font:12.5px "DM Mono",monospace}
+.qbf-askwrap{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px}
+.qbf-askwrap .ip-ask{flex:1;min-height:0;background:transparent;border:0;padding:4px 0 0;box-shadow:none}
+.qbf-askwrap .ip-compose textarea{min-width:0;width:0}
+.qbf-backq{align-self:flex-start;color:var(--ne);font:12.5px "DM Mono",monospace;padding:8px 6px;min-height:40px}
+.qbf-last{margin-top:10px}
+.qbf-last button{font:12px "DM Mono",monospace;color:var(--dim);text-decoration:underline;text-underline-offset:3px;padding:6px 0;min-height:36px}
+.qbf-last img{display:block;width:100%;border-radius:12px;margin-top:6px;background:#fff}
+/* the pen palette steps left of the panel, the handle stays on the edge */
+.qbf.side .nbf-pal{right:calc(var(--qw) + 60px + var(--sr,0px))}
+.qbf .nbf-bar .nbf-nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qbf .bdf-right .nbf-btn{min-height:40px}
+.qbf-hint{position:absolute;left:0;right:0;top:46%;text-align:center;pointer-events:none;z-index:1;font:400 26px "Instrument Serif",Georgia,serif;color:#b9b6aa}
+.qbf.side .qbf-hint{right:calc(var(--qw) + 30px)}
+
+/* the choice card: write it out on a board, or type it */
+.ip-qpick{display:flex;flex-direction:column;gap:14px;max-width:760px;margin:0 auto;width:100%}
+.ip-qpick .ip-qtext{font:400 28px/1.3 "Instrument Serif",Georgia,serif;color:var(--cr)}
+.ip-qpick .ip-qtext *{font:inherit}
+.ip-qways{display:grid;grid-template-columns:1.3fr 1fr;gap:12px;margin-top:6px}
+.ip-qways button{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 20px;border-radius:20px;min-height:112px;text-align:left;
+  border:1px solid var(--ln2);background:rgba(255,255,255,.03);color:var(--cr);transition:transform .2s var(--out),border-color .2s}
+.ip-qways button:active{transform:scale(.98)}
+.ip-qways button b{font:600 17px -apple-system,"Segoe UI",system-ui,sans-serif}
+.ip-qways button small{font:12px/1.45 "DM Mono",monospace;color:var(--dim)}
+.ip-qways button.go{border-color:rgba(93,255,122,.5);background:rgba(93,255,122,.08)}
+.ip-qways button.go b{color:var(--ne)}
+@media (prefers-reduced-motion:reduce){.qbf-side,.qbf.side .qbf-side{transition:none}}
+.ip.calm .qbf-side{transition:none}

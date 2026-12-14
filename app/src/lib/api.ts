@@ -180,7 +180,7 @@ export const api = {
   studyRootAnswer: (mid: string, text: string) => ipc.api<{ root: RootView | null }>("POST", `/study/mistakes/${mid}/root`, { text }),
   studyRootSkip: (mid: string) => ipc.api<{ root: RootView | null }>("POST", `/study/mistakes/${mid}/root`, { skip: true }),
   studySession: (id: string) => ipc.api<SessionView>("GET", `/study/session/${id}`),
-  studyStep: (id: string, b: { grade?: number; rating?: 1 | 2 | 3 | 4; option?: number; value?: string; answer?: string; had?: boolean; ticks?: boolean[]; images?: { mime: string; data: string }[] }) =>
+  studyStep: (id: string, b: { grade?: number; rating?: 1 | 2 | 3 | 4; option?: number; value?: string; answer?: string; had?: boolean; ticks?: boolean[]; images?: { mime: string; data: string }[]; work?: number }) =>
     ipc.api<StepResult>("POST", `/study/session/${id}/answer`, b),
   studyNext: (id: string) => ipc.api<SessionView>("POST", `/study/session/${id}/next`),
   studyEnd: (id: string) => ipc.api<SessionView>("POST", `/study/session/${id}/end`),

@@ -8,11 +8,14 @@ import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import { afterDispute, dissectReplies, fixLabel, replyLabel } from "../../lib/mistakes";
 import { replyAction } from "../../lib/notesCheck";
-import type { DebriefOut, Dissect, MarkPoint, Pic, SessionStep, SessionView, StepResult } from "../../lib/types";
+import type { BoardItem, DebriefOut, Dissect, MarkPoint, Pic, SessionStep, SessionView, StepResult } from "../../lib/types";
 import { Dissection } from "../../study3/Dissection";
 import { MistakeLesson } from "../../study3/MistakeLesson";
-import { errText, Failed, Icon, Rich, Str } from "../kit";
-import { InkPad, type PadHandle } from "./Ink";
+import { errText, Failed, Icon, Rich, setIPadPrefs, Str, useIPadPrefs } from "../kit";
+import { InkPad } from "./Ink";
+import { boardJpeg, QuestionBoard } from "./QuestionBoard";
+import { QuestionPick } from "./QuestionPick";
+import { firstPick, workBounds, workText } from "../../lib/working";
 import { AskCyph } from "./Lesson";
 import { say, stopSaying } from "../../lib/voiceOut";
 
@@ -188,10 +191,10 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside, onPract
   const [hints, setHints] = useState<string[]>(step.hints ?? []);
   const [lastHint, setLastHint] = useState(false);
   const [sending, setSending] = useState(false);
-  const [typing, setTyping] = useState(false);
-  const [inked, setInked] = useState(false);
-  const [sent, setSent] = useState<string | null>(null);     // the ink JPEG he was marked on; null when typed or photos only
-  const pad = useRef<PadHandle>(null);
+  const ip = useIPadPrefs();
+  const [how, setHow] = useState(() => firstPick(ip.qWrite));      // a written question: ask, or open the way he went last time
+  const [work, setWork] = useState<BoardItem[]>([]);              // his working on the question board, kept while he switches
+  const [sent, setSent] = useState<string | null>(null);     // the working JPEG he was marked on; null when typed or photos only
   const file = useRef<HTMLInputElement>(null);
   const go = async (b: Parameters<typeof api.studyStep>[1]) => { setSending(true); try { await send(b); } finally { setSending(false); } };
   const hint = async () => { try { const r = await api.studyHint(sid); setHints(r.hints); setLastHint(r.last); } catch (e) { toast(errText(e)); } };
@@ -256,38 +259,60 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside, onPract
       </div>
     );
   }
-  // full: written with the Pencil (or typed), marked against the scheme
+  // full: written out on a whole board, or typed; marked against the scheme
+  const title = [q.subject, q.topic, q.marks > 1 ? `${q.marks} marks` : ""].filter(Boolean).join(" · ");
+  const pick = (h: "board" | "type") => { setHow(h); setIPadPrefs({ qWrite: h === "board" }); };
+  const onBoard = how === "board";
   const mark = async () => {
     setSending(true);
     try {
-      const ink = !typing ? pad.current?.jpeg() : null;
-      const images = [...pics.map(({ mime, data }) => ({ mime, data })), ...(ink ? [{ mime: "image/jpeg", data: ink }] : [])];
-      setSent(ink ?? null);
-      await send({ answer: typing ? text : "", images });
+      const shot = onBoard ? boardJpeg(work) : null;
+      const images = [...pics.map(({ mime, data }) => ({ mime, data })), ...(shot ? [{ mime: "image/jpeg", data: shot }] : [])];
+      setSent(shot);
+      await send({ answer: onBoard ? workText(work) : text, images, ...(shot ? { work: images.length - 1 } : {}) });
     } finally { setSending(false); }
   };
-  const ready = typing ? !!text.trim() || pics.length > 0 : inked || pics.length > 0;
+  const ready = onBoard ? !!workBounds(work) || pics.length > 0 : !!text.trim() || pics.length > 0;
+  const photos = (
+    <>
+      <input ref={file} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => void addPics(e.target.files)} />
+      {pics.length > 0 && <div className="ip-thumbs">{pics.map((p, i) => <span key={i}><img src={p.url} alt={`working ${i + 1}`} /><button aria-label="remove" onClick={() => setPics((x) => x.filter((_, j) => j !== i))}>✕</button></span>)}</div>}
+    </>
+  );
+  const check = !res && (
+    <>
+      <div className="qbf-actions">
+        <button className="ip-chip go lg" disabled={sending || !ready} onClick={() => void mark()}>{sending ? "Marking…" : "Check my answer"}</button>
+        <button className="ip-chip sm" onClick={() => file.current?.click()}><Icon k="photo" size={13} /> Photo{pics.length ? ` (${pics.length})` : ""}</button>
+        {!onBoard && <button className="ip-chip sm" onClick={() => pick("board")}>Write it out instead</button>}
+      </div>
+      {photos}
+    </>
+  );
+  if (how === "ask" && !res) {
+    return <QuestionPick text={q.text} marks={q.marks} head={head} figure={q.figure ? <Figure id={q.figure} /> : undefined} onPick={pick} />;
+  }
+  if (onBoard) {
+    return (
+      <QuestionBoard items={work} setItems={setWork} title={title} done={!!res} lastWork={q.last_work || undefined}
+        ask={{ subject: q.subject, topic: q.topic, question: q.text }} onBack={() => setHow("ask")} onType={() => pick("type")}>
+        {head}
+        <div className="ip-qtext"><Rich text={q.text} /></div>
+        {q.figure && <Figure id={q.figure} />}
+        {check}
+        {!res && !ready && <p className="ip-small">Write your working on the board. I read your handwriting and mark it like an examiner.</p>}
+        {hintBox}{after}
+      </QuestionBoard>
+    );
+  }
   return (
     <div className="ip-qsplit ip-rise">
-      {typing
-        ? <div className="ip-card ip-col"><div className="ip-qbanner" style={{ margin: 0 }}><b>Q.</b> <Rich text={q.text} inline /></div><textarea className="ip-in" style={{ flex: 1, minHeight: 240 }} placeholder="Show your working, one line per step" value={text} disabled={!!res} onChange={(e) => setText(e.target.value)} /></div>
-        : <InkPad ref={pad} disabled={!!res} onInk={setInked} banner={<><b>Q{q.marks > 1 ? ` · ${q.marks} marks` : ""}.</b> <Rich text={q.text} inline /></>} />}
+      <div className="ip-card ip-col"><div className="ip-qbanner" style={{ margin: 0 }}><b>Q.</b> <Rich text={q.text} inline /></div><textarea className="ip-in" style={{ flex: 1, minHeight: 240 }} placeholder="Show your working, one line per step" value={text} disabled={!!res} onChange={(e) => setText(e.target.value)} /></div>
       <div className="ip-qside">
       <div className="ip-card ip-scroll">
         {head}
         {q.figure && <Figure id={q.figure} />}
-        {!res && (
-          <>
-            <div className="ip-row2" style={{ marginBottom: 8 }}>
-              <button className="ip-chip go lg" disabled={sending || !ready} onClick={() => void mark()}>{sending ? "Marking…" : "Check my answer"}</button>
-              <button className="ip-chip sm" onClick={() => setTyping(!typing)}>{typing ? "Write with Pencil" : "Type instead"}</button>
-              <button className="ip-chip sm" onClick={() => file.current?.click()}><Icon k="photo" size={13} /> Photo{pics.length ? ` (${pics.length})` : ""}</button>
-              <input ref={file} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => void addPics(e.target.files)} />
-            </div>
-            {pics.length > 0 && <div className="ip-thumbs">{pics.map((p, i) => <span key={i}><img src={p.url} alt={`working ${i + 1}`} /><button aria-label="remove" onClick={() => setPics((x) => x.filter((_, j) => j !== i))}>✕</button></span>)}</div>}
-            <p className="ip-small">Write it like you would on paper. I read your handwriting and mark it like an examiner.</p>
-          </>
-        )}
+        {check}
         {hintBox}{after}
       </div>
       {aside}

@@ -138,12 +138,14 @@ export interface IPadPrefs {
   rail: boolean;
   /** show the Pencil diagnostics log in the corner */
   pendebug: boolean;
+  /** a written question opens on a board (true) or for typing (false); not set until he first picks */
+  qWrite?: boolean;
 }
 const KEY = "cyph.ipad";
 const DEF: IPadPrefs = { pin: false, studyPin: true, pencilStudy: true, calm: false, palm: true, rail: false, pendebug: false };
 let prefs: IPadPrefs = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEF; } })();
 const subs = new Set<() => void>();
-export const useIPadPrefs = () => useSyncExternalStore((l) => (subs.add(l), () => void subs.delete(l)), () => prefs);
+export const useIPadPrefs = () => useSyncExternalStore((l) => (subs.add(l), () => void subs.delete(l)), () => prefs, () => prefs);
 export function setIPadPrefs(p: Partial<IPadPrefs>) {
   prefs = { ...prefs, ...p };
   try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private mode: in memory only */ }
