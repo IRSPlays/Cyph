@@ -1,5 +1,6 @@
 /* Cyph for iPad: its own app, built for a touch screen and the Pencil (mockups/ipad.html). It talks to the same server as
    the PC and the phone through ../lib, and draws nothing of theirs. */
+import { EstopButton } from "./EstopButton";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { armCommand, useArm } from "../lib/armStore";
@@ -114,7 +115,7 @@ export function IPadApp() {
             <span title={arm.present ? "The arm is connected" : "No arm"}><i className={"ip-led" + (arm.present ? (est ? " o" : "") : " x")} />Arm<em>{arm.present ? (est ? "stopped" : "live") : "off"}</em></span>
             <span title={voice.engine}><i className={"ip-led " + voice.tone} />Voice<em>{voice.available ? "PC" : "off"}</em></span>
           </div>
-          <button className={"ip-estop" + (est ? " on" : "")} disabled={!arm.present} onClick={() => void estop()}>{est ? "RELEASE" : "E-STOP"}</button>
+          <EstopButton on={est} present={!!arm.present} onPress={() => void estop()} />
         </aside>
       )}
       <main className="ip-main">
@@ -126,6 +127,7 @@ export function IPadApp() {
         {pinned && <Over pinned {...overProps} />}
       </main>
       {port && !focus && <nav className="ip-tabs">{navBtns()}</nav>}
+      {focus && <EstopButton on={est} present={!!arm.present} floating onPress={() => void estop()} />}
       {nb && (
         <Suspense fallback={null}>
           <NotebookFull key={`${nb.notebookId ?? ""}/${nb.pageId ?? ""}/${nb.subject ?? ""}`} {...nb} onClose={closeNotebook}

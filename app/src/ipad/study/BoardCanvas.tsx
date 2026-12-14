@@ -1,4 +1,4 @@
-import { resizeTo, textLook } from "../../lib/boardResize";
+import { canGrab, resizeTo, textLook } from "../../lib/boardResize";
 import { useCallback, useEffect, useRef } from "react";
 import { COLORS, simplify } from "../../lib/ink";
 import { isEraserEnd, logPen, markPencil, pinchBegan, sawPencil, pinchTransform, shouldIgnoreTouch, touchEndsStroke, type Cam, type FingerPair } from "../../lib/pencil";
@@ -264,6 +264,9 @@ export function BoardCanvas({
     scheduleDraw();
   };
 
+  const grabs = (e: React.PointerEvent) => canGrab({ pointerType: e.pointerType, pencilOnly, sawPen: sawPen.current, palm: prefs.palm,
+                                                    busy: penId.current !== null && penId.current !== e.pointerId });
+
   const up = (e: React.PointerEvent) => {
     if (e.pointerType === "pen") lastPenUp.current = performance.now();
     if (e.pointerType === "touch") {
@@ -322,7 +325,7 @@ export function BoardCanvas({
             }}
             onPointerDown={(e) => {
               if (tool !== "select" && tool !== "erase" && !isEraserEnd(e)) return;
-              if (e.pointerType === "touch" && (pencilOnly || (sawPen.current && prefs.palm))) return;   // a palm on a note is not a drag
+              if (!grabs(e)) return;                                       // a palm on a note is not a drag
               e.stopPropagation();
               if (tool === "erase" || isEraserEnd(e)) { onDelete(it.id); return; }
               onSelect(it.id);
@@ -365,6 +368,7 @@ export function BoardCanvas({
                 aria-label="Resize"
                 onPointerDown={(e) => {
                   e.stopPropagation();
+                  if (!grabs(e)) return;                                     // same palm rule as dragging
                   (e.currentTarget as Element).setPointerCapture(e.pointerId);
                   penId.current = e.pointerId;
                   dragItem.current = { id: it.id, startX: e.clientX, startY: e.clientY, origX: it.x, origY: it.y, size: { w: it.w || 200, h: it.h || 120 } };

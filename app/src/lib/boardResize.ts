@@ -16,3 +16,10 @@ export function textLook(data: Record<string, unknown> | undefined): { fontSize?
   if (!size) return { doc: false };
   return { fontSize: size, fontWeight: data?.bold ? 700 : 400, doc: true };
 }
+
+/** The board's palm rule for grabbing an item or its resize corner: once a Pencil is seen (or in Pencil-only mode)
+ *  a finger is a palm, and a pointer never takes over a drag another pointer is doing. */
+export function canGrab(p: { pointerType: string; pencilOnly: boolean; sawPen: boolean; palm: boolean; busy: boolean }): boolean {
+  if (p.busy) return false;
+  return !(p.pointerType === "touch" && (p.pencilOnly || (p.sawPen && p.palm)));
+}

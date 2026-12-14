@@ -12,4 +12,10 @@ describe("Cyph waits in the corner of a notebook or board", () => {
   it("is hidden while his panel is open (the panel has its own close)", () => {
     expect(renderToStaticMarkup(<CyphButton open onToggle={() => {}} />)).toBe("");
   });
+  it("opens him with an empty draft: the tap itself is never passed on as text", () => {
+    const got: unknown[][] = [];
+    const el = CyphButton({ open: false, onToggle: (...a: unknown[]) => { got.push(a); } }) as { props: { onClick: (e: unknown) => void } };
+    el.props.onClick({ type: "click" });
+    expect(got).toEqual([[]]);
+  });
 });

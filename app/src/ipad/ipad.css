@@ -606,3 +606,7 @@
 .ip-pendbg{position:fixed;left:calc(12px + var(--sl,0px));bottom:calc(12px + var(--sbm,0px));z-index:80;max-width:min(460px,70vw);padding:10px 12px;border-radius:12px;background:rgba(10,12,8,.82);color:#d8e6c8;font:11px/1.45 "DM Mono",ui-monospace,monospace;pointer-events:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .ip-pendbg b{display:block;color:var(--ne);font-weight:500;margin-bottom:4px}
 .ip-pendbg i{font-style:normal;color:var(--dim)}
+
+/* while he answers a question the sidebar goes; the E-STOP stays, small, bottom-left */
+.ip-estop.float{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:auto;padding:10px 16px;z-index:60;
+  box-shadow:0 4px 14px rgba(0,0,0,.18)}
