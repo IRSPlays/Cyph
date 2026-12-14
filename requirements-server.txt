@@ -7,3 +7,6 @@ uvicorn
 cryptography
 python-pptx
 sympy
+numpy
+pypdfium2==4.30.0
+websockets
