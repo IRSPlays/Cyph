@@ -357,7 +357,7 @@ class Dissector:
             asked = line
             his, right = str(got.get("his") or "")[:200], str(got.get("right") or "")[:200]
             why, etype = str(got.get("why") or "")[:240], str(got.get("etype") or "").strip().lower()
-            skill, checked = str(got.get("skill") or "").strip()[:60], ""
+            skill, checked = str(got.get("skill") or "").strip()[:60], "model"
 
             def move(n, code_why_text, kind, how):
                 nonlocal line, his, right, why, etype, checked

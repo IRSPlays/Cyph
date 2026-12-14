@@ -191,6 +191,11 @@ class TestDissect(DissectBase):
         self.assertEqual(a["answer"], "x^2-5x+6=0\n(x+2)(x+3)=0")
         self.assertEqual(d["pattern"]["week"], 1)          # counted in the line he sees, not yet in patterns
 
+    def test_a_line_only_the_model_could_judge_is_checked_by_model(self):
+        self.ai.dissect = {**SIGN, "line": 2, "his": "moles = 4.8/24", "etype": "method"}
+        d = self.mark(self.ask(), "mass of Mg is 4.8 g\nmoles = 4.8/24\nso 0.4 mol", marks=ALL_WRONG, final="0.4 mol")["dissect"]
+        self.assertEqual((d["line"], d["checked"]), (2, "model"))
+
     def test_a_broken_reply_or_line_out_of_range_keeps_the_mark(self):
         for bad in ("not json", {**SIGN, "line": 9}, {**SIGN, "line": 0}):
             self.ai.dissect = bad
