@@ -195,7 +195,7 @@ export function StudyPC() {
           {down && !(place === "questions" && sid) && <Down onRetry={() => { void now.refresh(); invalidate("study"); }} />}
           {place === "today" && (down && !now.data ? null
             : !now.data ? <p className="s3-dim">Getting tonight ready…</p>
-            : <Today now={now.data} ipad={ipad} onStart={(m) => void start(m)} onResize={(m) => setMinutes(m)} />)}
+            : <Today now={now.data} ipad={ipad} onStart={(m) => void start(m)} onResize={(m) => setMinutes(m)} onNotes={() => go("notes")} />)}
           {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} page={page} onPage={setPage} />}
           {place === "questions" && <Questions sid={sid} onLive={onLive} onPractise={(t) => void start(undefined, "topic", t)} onEnd={() => { setSid(null); setMinutes(undefined); invalidate("study"); go("today"); }} />}
           {place === "weak" && <><div className="pc-hd"><p>From your notes, your answers and your tests</p><h2>Where you're <i>weak</i></h2></div>

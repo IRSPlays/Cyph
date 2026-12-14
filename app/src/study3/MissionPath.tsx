@@ -1,17 +1,21 @@
 import "./study3.css";
-import { missionCopy, phoneNowAndLater } from "../lib/study3";
+import { missionCopy, notesStep, phoneNowAndLater } from "../lib/study3";
 import type { MissionStep, StudyNow } from "../lib/types";
 
 const last7 = (today: string) => Array.from({ length: 7 }, (_, i) => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (6 - i)); return d.toISOString().slice(0, 10); });
 const sgToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
 
-/** Today's hero: tonight's mission as a path of up to three steps, one START, the goal ring and the streak. */
-export function MissionPath({ now, onStart, onResize, device }: {
-  now: StudyNow; onStart: (minutes?: number) => void; onResize: (minutes: number) => void; device: "desk" | "phone";
+const WHERE: Record<MissionStep["device"], string> = { any: "", desk: "iPad + PC", ipad: "iPad" };
+
+/** Today's hero: tonight's mission as a path of up to three steps, one START, the goal ring and the streak. Today's notes
+ *  come first when there are any (not a session step: START still starts the session); `onNotes` opens them. */
+export function MissionPath({ now, onStart, onResize, device, onNotes }: {
+  now: StudyNow; onStart: (minutes?: number) => void; onResize: (minutes: number) => void; device: "desk" | "phone"; onNotes?: () => void;
 }) {
+  const notes = notesStep(now.notes);
   const c = missionCopy(now);
   const [lead, tail] = c.title.includes(", ") ? c.title.split(/, (.*)/s) : [c.title, ""];
-  const split = device === "phone" ? phoneNowAndLater(now.steps) : { now: now.steps, later: [] as MissionStep[] };
+  const split = device === "phone" ? phoneNowAndLater(notes ? [notes, ...now.steps] : now.steps) : { now: now.steps, later: [] as MissionStep[] };
   const shown = split.now.slice(0, 3);
   const next = shown[0] ?? now.steps[0];
   return (
@@ -39,6 +43,12 @@ export function MissionPath({ now, onStart, onResize, device }: {
         </div>
         <Progress now={now} />
       </div>
+      {device === "desk" && notes && (
+        <div className="s3-notestep">
+          <span><b>{notes.label}</b><small>{notes.sub}</small></span>
+          {onNotes && <button className="s3-btn" onClick={onNotes}>Open my notes</button>}
+        </div>
+      )}
       {shown.length > 0 && (
         <ol className="s3-path">
           {shown.map((s, i) => (
@@ -53,7 +63,7 @@ export function MissionPath({ now, onStart, onResize, device }: {
       {split.later.length > 0 && (
         <div className="s3-later">
           <p className="s3-dim">Then, tonight</p>
-          <ul>{split.later.map((s, i) => <li key={i}><b>{s.label}</b> <em>{device === "phone" ? "iPad + PC" : `${s.min} min at the desk`}</em></li>)}</ul>
+          <ul>{split.later.map((s, i) => <li key={i}><b>{s.label}</b> <em>{device === "phone" ? WHERE[s.device] : `${s.min} min at the desk`}</em></li>)}</ul>
         </div>
       )}
       {c.cta && now.state === "ready" && now.minutes > 10 && (

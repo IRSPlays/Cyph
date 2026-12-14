@@ -201,7 +201,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     if (mine !== undefined) {
       if (route === "/study/now" && mine && typeof mine === "object") {
         const vs = Object.values(checks);
-        (mine as Rec).notes = { quiet: mockQuiet(), unchecked: Object.values(pages).filter((p) => !checks[p.id]).length, gaps: vs.reduce((a, v) => a + v.missing.length, 0), pages: vs.length, subjects: [...new Set(vs.map((v) => v.subject).filter(Boolean))] };
+        (mine as Rec).notes = { quiet: mockQuiet(), unchecked: Object.values(pages).filter((p) => !checks[p.id]).length, gaps: vs.reduce((a, v) => a + v.missing.length, 0), pages: vs.length, subjects: [...new Set(vs.map((v) => v.short).filter(Boolean))] };
       }
       return mine;
     }

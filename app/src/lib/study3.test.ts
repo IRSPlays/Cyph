@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { budgetLine, fmtInterval, mergeAlarms, missionCopy, matchOptions, phoneNowAndLater, phoneStartKind, swipe } from "./study3";
+import { budgetLine, fmtInterval, mergeAlarms, missionCopy, matchOptions, notesStep, phoneNowAndLater, phoneStartKind, swipe } from "./study3";
 import type { MissionStep, Nudge, StudyNow } from "./types";
 import type { Alarm } from "./native";
 
@@ -69,6 +69,31 @@ describe("phoneNowAndLater", () => {
     expect(r.now).toHaveLength(1);
     expect(r.later).toHaveLength(1);
     expect(r.later[0].label).toBe("Paragraph");
+  });
+});
+
+describe("notesStep", () => {
+  const n = (p: Partial<StudyNow["notes"]> = {}): StudyNow["notes"] => ({ quiet: false, unchecked: 0, gaps: 0, pages: 1, subjects: ["Chem"], ...p });
+  it("is null with no pages, or nothing unchecked and no gaps", () => {
+    expect(notesStep(n({ pages: 0, unchecked: 2, gaps: 3 }))).toBeNull();
+    expect(notesStep(n({ unchecked: 0, gaps: 0 }))).toBeNull();
+    expect(notesStep(undefined)).toBeNull();
+  });
+  it("names the one subject and counts the gaps", () => {
+    expect(notesStep(n({ gaps: 2 }))).toEqual({ kind: "notes", label: "Check today's Chem notes", sub: "2 gaps to write in", min: 5, count: 1, device: "ipad" });
+    expect(notesStep(n({ gaps: 1 }))?.sub).toBe("1 gap to write in");
+  });
+  it("says Cyph reads them after school when nothing is checked yet, and is generic for several subjects", () => {
+    const st = notesStep(n({ unchecked: 2, pages: 2, subjects: ["Chem", "Phys"] }));
+    expect(st?.label).toBe("Check today's notes");
+    expect(st?.sub).toBe("Cyph reads them after school");
+    expect(st?.device).toBe("ipad");
+  });
+  it("stays in the phone's later list", () => {
+    const st = notesStep(n({ gaps: 2 }))!;
+    const r = phoneNowAndLater([s({ device: "any" }), st, s({ device: "desk", label: "Paragraph" })]);
+    expect(r.now.map((x) => x.kind)).toEqual(["cards"]);
+    expect(r.later.map((x) => x.kind)).toEqual(["notes", "cards"]);
   });
 });
 

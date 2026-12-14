@@ -4,10 +4,12 @@
    components, stacked into one column; they share its server calls and behave the same. */
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { studyDrafts, studyDue, studyNow, studyToday } from "../lib/resources";
+import { studyChecks, studyDrafts, studyDue, studyNow, studyToday } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
+import { checkLine, localDay, QUIET, shelf } from "../lib/notesCheck";
 import { missionCopy, phoneNowAndLater, phoneStartKind } from "../lib/study3";
-import type { SessionView, StudyCard, StudyToday } from "../lib/types";
+import { useCheck } from "../lib/useNotesCheck";
+import type { NotesPage, SessionView, StudyCard, StudyToday } from "../lib/types";
 import { CyphSays, type Reply } from "../study3/CyphSays";
 import { InboxCard } from "../study3/InboxCard";
 import { MissionPath } from "../study3/MissionPath";
@@ -58,6 +60,12 @@ export function Study() {
   useEffect(() => { openSession = sess; }, [sess]);
   const d = now.data;
   const down = !!now.error;
+  // today's checked pages with gaps (the Notes place's cards), and the first one's check for Cyph's line
+  const checks = useResource(studyChecks(1));
+  const quiet = !!(checks.data?.quiet ?? d?.notes?.quiet);
+  const todayPages = shelf(checks.data?.pages ?? [], localDay()).today;
+  const gapPages = todayPages.filter((p) => p.check?.state === "done" && p.check.gaps > 0);
+  const first = useCheck(gapPages[0]?.page_id ?? null).data;
   const nDrafts = drafts.data?.length ?? 0;
   const date = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore" });
 
@@ -85,6 +93,14 @@ export function Study() {
       return { text: n ? `On the bus? ${n.label} now.${tail}` : d.headline, mood: "happy", replies: [] };
     }
     if (place === "notes") {
+      if (quiet && todayPages.length) return { text: QUIET, mood: "rest", replies: [] };
+      if (first && first.state === "done" && first.missing.length) {
+        const say1 = checkLine(first, "phone");
+        return { text: say1.lines.join(" "), mood: say1.mood, replies: [
+          { label: "Test me", onPick: () => void start("topic", first.topic_id) },
+          ...(nDrafts ? [{ label: `Sort the ${nDrafts}`, onPick: () => setSorting(true) }] : []),
+        ] };
+      }
       if (d.inbox.reading) return { text: `I'm still reading ${d.inbox.reading}. I'll tell you what's missing.`, mood: "think", replies: [] };
       if (nDrafts) return { text: `${nDrafts} draft card${nDrafts === 1 ? "" : "s"} from your notes. Keep the good ones.`, mood: "curious", replies: [{ label: `Sort the ${nDrafts}`, onPick: () => setSorting(true) }] };
       return { text: "Snap a page or pick a file. I'll read it and check it against the syllabus.", mood: "curious", replies: [] };
@@ -99,12 +115,12 @@ export function Study() {
       : { text: "Nothing is weak yet. Answer some questions and I'll find the gaps.", mood: "happy", replies: [] };
   })();
 
-  const title = place === "today" ? (d ? missionCopy(d).title.split(", ")[0] : "Study") : place === "notes" ? "Your notes" : place === "questions" ? "Questions" : "Weak spots";
+  const title = place === "today" ? (d ? missionCopy(d).title.split(", ")[0] : "Study") : place === "notes" ? (gapPages.length && !quiet ? "Your gaps" : "Your notes") : place === "questions" ? "Questions" : "Weak spots";
   const [lead, tail] = title.includes(" ") ? title.split(/ (.*)/s) : [title, ""];
 
   return (
     <>
-      <Head small={`${date} · Study`}>{lead}{tail && <> <i>{tail}</i></>}</Head>
+      <Head small={place === "notes" ? "Study · Notes" : `${date} · Study`}>{lead}{tail && <> <i>{tail}</i></>}</Head>
       <div className="bd">
         <div className="p3-pills" role="tablist" aria-label="Study places">
           {PLACES.map(([k, n]) => <button key={k} role="tab" aria-selected={place === k} className={place === k ? "on" : ""} onClick={() => { setSorting(false); setPlace(k); }}>{n}</button>)}
@@ -124,6 +140,8 @@ export function Study() {
         {place === "notes" && (sorting
           ? <div className="p3-sort"><Triage onDone={() => { setSorting(false); void drafts.refresh(); }} /></div>
           : <div className="p3-notes">
+              {quiet ? (todayPages.length > 0 && <p className="p3-quiet">{QUIET}</p>)
+                : gapPages.map((p) => <PageGaps key={p.page_id} p={p} onTest={(topic) => void start("topic", topic)} />)}
               <InboxCard showCyph={false} />
               {nDrafts > 0 && <button className="pbtn go wide" onClick={() => setSorting(true)}>Sort the {nDrafts} draft card{nDrafts === 1 ? "" : "s"}</button>}
               <div className="plbl">Needs a topic</div>
@@ -142,6 +160,25 @@ export function Study() {
         <MoreTools today={today.data} />
       </div>
     </>
+  );
+}
+
+/** One of today's checked pages with gaps, as d-phones phone 3: the page card, a dashed coral card per missing point, and
+ *  TEST ME, which starts a session on the page's topic. ("Open board on iPad" is phase 3.) */
+function PageGaps({ p, onTest }: { p: NotesPage; onTest: (topic: string) => void }) {
+  const c = useCheck(p.page_id).data;
+  if (!c || c.state !== "done" || !c.missing.length) return null;
+  return (
+    <div className="p3-gaps">
+      <div className="p3-page">
+        <i className="p3-thumb" aria-hidden />
+        <div><b className="pserif">{c.topic}</b><small>{p.short || p.subject}, today in school</small><small>{c.covered} of {c.total} points covered</small></div>
+      </div>
+      {c.missing.map((m) => (
+        <div key={m.i} className="p3-miss"><em>{m.slide != null ? `Missing, slide ${m.slide}` : "Missing"}</em><p>{m.point}</p></div>
+      ))}
+      <button className="s3-go p3-testme" disabled={!c.topic_id} onClick={() => onTest(c.topic_id)}>Test me</button>
+    </div>
   );
 }
 

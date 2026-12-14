@@ -247,3 +247,7 @@
 .s3-spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--s3-ln2); border-top-color: var(--s3-ne); animation: s3-rot .8s linear infinite; }
 @keyframes s3-rot { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .s3-spin { animation: none; } .s3-np, .s3-add { transition: none; } }
+/* Today's notes as the first thing on the mission (PC and iPad): its own row, not a session step */
+.s3-notestep { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 16px; margin: 4px 0 10px; border: 1px dashed rgba(240, 138, 115, .55); border-radius: 16px; }
+.s3-notestep b { font-weight: 400; font-size: 14.5px; }
+.s3-notestep small { display: block; color: var(--s3-dim); font-size: 12px; }

@@ -400,7 +400,7 @@ export interface StudyNow {
   minutes_default: number;
   notes: { quiet: boolean; unchecked: number; gaps: number; pages: number; subjects: string[] };
 }
-export interface MissionStep { kind: "cards" | "questions" | "homework" | "paragraph" | "retry"; label: string; sub: string; min: number; count: number; device: "any" | "desk" }
+export interface MissionStep { kind: "cards" | "questions" | "homework" | "paragraph" | "retry" | "notes"; label: string; sub: string; min: number; count: number; device: "any" | "desk" | "ipad" }
 export interface Budget { new_today: number; new_limit: number; new_left: number; due: number; overdue: number; review_minutes: number }
 export interface Goal { done: number; target: number; met: boolean }
 export interface Streak { days: number; frozen: string[]; today_met: boolean }

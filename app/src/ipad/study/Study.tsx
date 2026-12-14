@@ -3,7 +3,7 @@
    the Pencil still opens the notebook. Everything is the same server, data and session as the PC and the phone. */
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { localDay, rowLabel, shelf } from "../../lib/notesCheck";
+import { firstPage, localDay, rowLabel, shelf } from "../../lib/notesCheck";
 import { studyChecks, studyDrafts, studyNow, studyToday } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
 import { budgetLine, missionCopy } from "../../lib/study3";
@@ -70,6 +70,13 @@ export function Study() {
   const [minutes, setMinutes] = useState<number | undefined>(undefined);
   const now = useResource(studyNow(DEVICE, minutes));
   const drafts = useResource(studyDrafts());
+  const week = useResource(studyChecks());
+  // Today's notes step: open the notebook on today's first page with gaps (else the newest), full screen
+  const openTodaysNotes = () => {
+    const pid = firstPage(week.data?.pages ?? [], localDay());
+    const p = week.data?.pages.find((x) => x.page_id === pid);
+    openNotebook(p ? { notebookId: p.notebook_id, pageId: p.page_id } : undefined);
+  };
   const prefs = useIPadPrefs();
   const port = usePortrait();
   const pinned = prefs.studyPin && !port;
@@ -176,7 +183,7 @@ export function Study() {
 
   const body = (() => {
     switch (view) {
-      case "today": return d ? <div className="ip-s3today"><MissionPath now={d} device="desk" onStart={() => void start()} onResize={(m) => setMinutes(m)} /><p className="ip-small" style={{ marginTop: 12 }}>{budgetLine(d.budget)}</p></div> : null;
+      case "today": return d ? <div className="ip-s3today"><MissionPath now={d} device="desk" onStart={() => void start()} onResize={(m) => setMinutes(m)} onNotes={openTodaysNotes} /><p className="ip-small" style={{ marginTop: 12 }}>{budgetLine(d.budget)}</p></div> : null;
       case "notes": return sorting
         ? <Triage onDone={() => { setSorting(false); void drafts.refresh(); }} />
         : <div className="ip-col" style={{ gap: 14 }}>

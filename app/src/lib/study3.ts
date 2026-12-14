@@ -50,8 +50,18 @@ export const matchOptions = (sub: { upper?: MatchTopic[]; lower?: MatchTopic[] }
 
 export const phoneStartKind = (state: StudyNow["state"]): "" | "more" => (state === "done" ? "more" : "");
 
+/** On the phone, steps that need another device (the desk, or the iPad for handwriting) are shown as "Then, tonight". */
 export function phoneNowAndLater(steps: MissionStep[]): { now: MissionStep[]; later: MissionStep[] } {
-  return { now: steps.filter((s) => s.device !== "desk"), later: steps.filter((s) => s.device === "desk") };
+  return { now: steps.filter((s) => s.device === "any"), later: steps.filter((s) => s.device !== "any") };
+}
+
+/** Today's notes as a mission step, shown before the session's steps (it is not one of them): null when there are no pages
+ *  today, or nothing is waiting to be checked and no gaps are left to write in. */
+export function notesStep(n: StudyNow["notes"] | undefined): MissionStep | null {
+  if (!n || n.pages === 0 || (n.unchecked === 0 && n.gaps === 0)) return null;
+  const label = n.subjects.length === 1 ? `Check today's ${n.subjects[0]} notes` : "Check today's notes";
+  const sub = n.gaps ? `${n.gaps} gap${n.gaps === 1 ? "" : "s"} to write in` : "Cyph reads them after school";
+  return { kind: "notes", label, sub, min: 5, count: n.pages, device: "ipad" };
 }
 
 /** Plan reminders plus study nudges, as one list for the phone's scheduler: once per key, soonest first, at most 40. */

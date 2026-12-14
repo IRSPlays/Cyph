@@ -23,3 +23,17 @@
 .p3-cards .s3-kb{display:none}
 @media (max-width:360px){.p3-pills button{font-size:11.5px}.p3-front{font-size:21px}}
 .p3-today .s3-hd{display:none}
+/* Notes place: today's gaps (d-phones phone 3) */
+.p3-quiet{color:var(--dim);font-size:13px;padding:10px 12px;border:1px dashed var(--ln2);border-radius:14px}
+.p3-gaps{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
+.p3-page{display:flex;gap:14px;align-items:center}
+.p3-thumb{flex:none;width:62px;height:80px;border-radius:6px;transform:rotate(-3deg);background:repeating-linear-gradient(#fbfbf9 0 9px,#e6e2d4 9px 10px);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.p3-page b{display:block;font-size:22px;color:var(--tx);line-height:1.1;margin-bottom:4px}
+.p3-page small{display:block;font-size:11.5px;color:var(--dim);line-height:1.5}
+.p3-miss{border:1px dashed var(--co);border-radius:14px;padding:12px 14px;background:#1a120d}
+.p3-miss em{display:block;font-style:normal;color:var(--co);font-size:12px;margin-bottom:4px}
+.p3-miss p{margin:0;font-size:13px;line-height:1.5;color:var(--tx)}
+.p3-testme{width:100%;text-transform:uppercase;margin-top:4px}
+/* Today: "Then, tonight" rows with the device they need */
+.p3-today .s3-later li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--ln2);border-radius:14px}
+.p3-today .s3-later em{border:1px solid var(--ln2);border-radius:99px;padding:2px 9px;font-size:11px;white-space:nowrap}
