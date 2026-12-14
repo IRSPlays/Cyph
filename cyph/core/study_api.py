@@ -972,6 +972,15 @@ def add_study_routes(app, d, auth, changed):
     def backup_status(dev: dict = Depends(auth)):
         return guard(lambda: svc().backup.status())
 
+    # ---- picture cards: a pass over every imported PDF for cards that need a diagram ----------------------
+    @app.post("/study/cards/pictures")
+    def pictures_start(dev: dict = Depends(auth)):
+        return guard(lambda: svc().pictures.start())
+
+    @app.get("/study/cards/pictures")
+    def pictures_status(dev: dict = Depends(auth)):
+        return guard(lambda: svc().pictures.status())
+
     # ---- Cyph's notes: one per chapter, written from his imports; he can edit them -------------------------
     @app.get("/study/chapters")
     def chapters(subject: Optional[str] = None, dev: dict = Depends(auth)):

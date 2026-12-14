@@ -1572,6 +1572,8 @@ class StudyService:
         self.merger = CardMerger(self)                  # cards of the same fact merge into one, just after midnight
         from .chapter_notes import ChapterNotes
         self.chapters = ChapterNotes(self)              # Cyph's notes: one per chapter, from everything imported for it
+        from .picture_cards import PictureCards
+        self.pictures = PictureCards(self)              # a pass over every PDF, as pictures, for cards that need a diagram
         if background:
             self.backup.start()
             self.merger.start()

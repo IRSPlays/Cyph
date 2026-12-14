@@ -1,0 +1,117 @@
+"""A second pass over every imported PDF for the cards that need a picture: a diagram, graph, structure, apparatus or
+table. The first import sent the PDF as a file, which the free model may only read as text, so here each page goes as a
+picture the model can see. New cards are drafts for him to keep or bin; each PDF is done once; no card is repeated."""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+
+from .flow_import import crop_box, for_model, pdf_pages
+from .study import CARD_RULES, StudyError, parse_json, sysfor
+
+log = logging.getLogger(__name__)
+
+PAGES_PER_CALL = 8
+MAX_PAGES = 60
+PROMPT = ("These are pages {first}-{last} of \"{title}\", as pictures, in order. Write flashcards ONLY for what needs a "
+          "picture to learn: a labelled diagram, apparatus, graph, structure, table or flow chart on these pages. Skip pages "
+          "with none. Each card has \"image\": {{\"page\": the page number as printed above, \"box\": [ymin, xmin, ymax, xmax] on a 0..1000 "
+          "scale around the picture}}. Facts from the pages only. " + CARD_RULES.replace("{", "{{").replace("}", "}}") +
+          " He already has these cards, do not repeat them:\n{have}\n"
+          'Reply with JSON only: {{"cards": [{{"front": ..., "back": ..., "image": {{"page": ..., "box": [...]}}}}]}}.')
+
+
+class PictureCards:
+    def __init__(self, svc):
+        self.svc, self.st = svc, svc.store
+        self._lock = threading.Lock()
+        self.running = False
+
+    def _done(self) -> list[str]:
+        try:
+            return json.loads(self.st._kv("pictures:done") or "[]")
+        except ValueError:
+            return []
+
+    def status(self) -> dict:
+        try:
+            last = json.loads(self.st._kv("pictures:last") or "{}")
+        except ValueError:
+            last = {}
+        return {"running": self.running, "done": len(self._done()), "made": int(last.get("made") or 0)}
+
+    def start(self) -> dict:
+        if not self.svc.background:
+            self.run()
+            return self.status()
+        with self._lock:
+            if self.running:
+                return self.status()
+            self.running = True
+        threading.Thread(target=self.run, daemon=True, name="picture-cards").start()
+        return self.status()
+
+    def run(self) -> dict:
+        self.running = True
+        made = sources = 0
+        try:
+            done = self._done()
+            rows = self.st.q("SELECT s.* FROM sources s JOIN files f ON f.id=s.file_id WHERE s.status='ready' "
+                             "AND f.mime='application/pdf' ORDER BY s.created")
+            for src in rows:
+                if src["id"] in done:
+                    continue
+                try:
+                    made += self._one(dict(src))
+                except Exception as e:                    # one bad PDF never stops the rest
+                    log.warning("picture cards: a PDF failed (%s)", type(e).__name__)
+                    continue
+                done.append(src["id"])
+                sources += 1
+                self.st.run("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("pictures:done", json.dumps(done)))
+            self.st.run("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("pictures:last", json.dumps({"made": made, "sources": sources})))
+            if made:
+                self.svc.changed("study")
+            return {"sources": sources, "made": made}
+        finally:
+            self.running = False
+
+    def _one(self, src: dict) -> int:
+        got = self.st.get_file(src["file_id"])
+        if not got:
+            raise StudyError("the original is gone")
+        pages = pdf_pages(got[1], MAX_PAGES)["pages"]
+        note = self.st.one("SELECT id, topic_id FROM notes WHERE source_id=? ORDER BY created LIMIT 1", (src["id"],))
+        topic_id = src.get("topic_id") or (note["topic_id"] if note else None)
+        subj = self.st.one("SELECT name FROM subjects WHERE id=?", (src["subject_id"],))
+        made = 0
+        for at in range(0, len(pages), PAGES_PER_CALL):
+            batch = pages[at:at + PAGES_PER_CALL]
+            have = [r["front"] for r in self.st.q("SELECT front FROM cards WHERE subject_id=? AND state<>'suspended'", (src["subject_id"],))]
+            have_set = {h.strip().lower() for h in have}
+            prompt = PROMPT.format(first=at + 1, last=at + len(batch), title=src["title"], have="\n".join(f"- {h}" for h in have[-150:]) or "(none)")
+            reply = parse_json(self.svc.ai.generate(sysfor(subj["name"] if subj else ""), prompt,
+                                                    [{"mime": "image/jpeg", "data": for_model(p)} for p in batch]))
+            cards = reply.get("cards") if isinstance(reply, dict) else reply
+            for c in cards if isinstance(cards, list) else []:
+                if not isinstance(c, dict) or not isinstance(c.get("image"), dict):
+                    continue                              # this pass adds picture cards only
+                front, back = str(c.get("front") or "").strip(), str(c.get("back") or "").strip()
+                if not front or not back or front.lower() in have_set:
+                    continue
+                try:
+                    page = int(c["image"].get("page") or 0)
+                    if not at + 1 <= page <= at + len(batch):
+                        continue
+                    crop = crop_box(pages[page - 1], c["image"].get("box"))
+                except (StudyError, TypeError, ValueError):
+                    continue                              # a picture card without its picture is no use
+                fid = self.st.put_file(f"card-p{page}.png", "image/png", crop)
+                card = self.st.add_card(src["subject_id"], front, back, "draft", None, note["id"] if note else None,
+                                        image_id=fid, source_id=src["id"])
+                if topic_id:
+                    self.st.run("UPDATE cards SET topic_id=? WHERE id=?", (topic_id, card["id"]))
+                have_set.add(front.lower())
+                made += 1
+        return made
