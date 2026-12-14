@@ -204,6 +204,15 @@ export function markBox(chars: number, pxW: number, cqw: number, floorPx: number
   return { w: chars * 0.62 * font + 2 * cqw * 10 + 6, h: font * 1.4 + 12 };
 }
 
+/** The fonts of the "did you mean" chip and the fix, as their CSS `max(floor px, cqw)`. */
+export const CHIP = { cqw: 1.9, floor: 10 }, FIX = { cqw: 4, floor: 13 };
+/** The one layout of a checked page drawn `px` CSS pixels wide over his ink: the page's ticks, marks and gap boxes and the
+ *  "Also missing" list all come from it, so every missing point shows exactly once. */
+export function checkLayout(c: PageCheck, px: number, ink: Box[] = []): Layout {
+  return layoutMarks(c, PAGE_H, ink, (l) => l.mark === "wrong" ? markBox(l.fix.length, px, FIX.cqw, FIX.floor)
+    : markBox(`did you mean ${l.guess}?`.length, px, CHIP.cqw, CHIP.floor));
+}
+
 /** Every line Cyph says in the notebook offers 2 or 3 replies: a shorter list is padded with ones that just dismiss him. */
 export function padReplies(labels: string[]): string[] {
   if (!labels.length) return ["Okay", "Not now"];

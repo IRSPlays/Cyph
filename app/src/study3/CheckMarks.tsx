@@ -1,7 +1,7 @@
 import "./study3.css";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { MARGIN_X, PAGE_H, PAGE_W } from "../lib/ink";
-import { coverageLine, fixWord, layoutMarks, markBox, ringBox } from "../lib/notesCheck";
+import { checkLayout, coverageLine, fixWord, ringBox, type Layout } from "../lib/notesCheck";
 import type { CheckLine, PageCheck } from "../lib/types";
 
 const X = (x: number) => `${(x / PAGE_W) * 100}%`;
@@ -12,7 +12,6 @@ const GLYPH = { ok: "✓", unsure: "?", wrong: "✗" } as const;
 const SAYS = { ok: "read and counted", unsure: "not sure how this reads", wrong: "this looks wrong" } as const;
 const GAP_X0 = MARGIN_X + 14, GAP_X1 = 950, GAP_SPACE = 12;
 // the CSS fonts of the chip and the fix (study3.css): max(floor px, n cqw)
-const CHIP = { cqw: 1.9, floor: 10 }, FIX = { cqw: 4, floor: 13 };
 
 type Box = [number, number, number, number];
 
@@ -31,8 +30,10 @@ function unsureSpan(l: CheckLine): { x0: number; x1: number } {
  *  placeMark finds space no line or gap box takes; the missing points are red dashed boxes under the last line, stacked
  *  so a box that grows pushes the next one down. Tapping the chip confirms the line as the guess. Draws nothing unless
  *  the check is done. */
-export function CheckMarks({ check, onConfirm, ink = [] }: {
+export function CheckMarks({ check, onConfirm, ink = [], layout }: {
   check: PageCheck; onConfirm: (n: number, text: string) => void;
+  /** The page's layout (checkLayout) when the caller also lists the overflow (CoverageRow): one result for both. */
+  layout?: Layout;
   /** His strokes' bounds (inkBoxes), so no gap box or chip lands on ink that no read line covers. */
   ink?: Box[];
 }) {
@@ -49,11 +50,8 @@ export function CheckMarks({ check, onConfirm, ink = [] }: {
   }, [check.state]);
   if (check.state !== "done") return null;
 
-  // a fix or chip sized for the page as drawn; layoutMarks puts each beside its own line (a fix by its ring) and the gap
-  // boxes under all of them
-  const size = (l: CheckLine) => l.mark === "wrong" ? markBox(l.fix.length, px, FIX.cqw, FIX.floor)
-    : markBox(`did you mean ${l.guess}?`.length, px, CHIP.cqw, CHIP.floor);
-  const { ticks, gaps, marks } = layoutMarks(check, PAGE_H, ink, size);
+  // each fix or chip beside its own line (a fix by its ring) and the gap boxes under all of them
+  const { ticks, gaps, marks } = layout ?? checkLayout(check, px, ink);
   const place = (l: CheckLine) => {
     const at = marks.find((m) => m.n === l.n) ?? { x: l.box[0], y: l.box[3] + 4 };
     return { left: X(at.x), top: Y(at.y) };
@@ -101,11 +99,11 @@ export function CheckMarks({ check, onConfirm, ink = [] }: {
 
 /** The row under a checked page: `Covered n of m syllabus points`, an amber bar and the percent; missing points that did
  *  not fit on the page are listed under it. */
-export function CoverageRow({ check }: { check: PageCheck }) {
+export function CoverageRow({ check, layout }: { check: PageCheck; layout: Layout }) {
   const line = coverageLine(check);
   if (!line) return null;
   const pct = Math.round((check.covered / check.total) * 100);
-  const { overflow } = layoutMarks(check);
+  const { overflow } = layout;                              // the same layout the page's gap boxes came from
   return (
     <div className="s3-coverwrap">
       <div className="s3-cover">

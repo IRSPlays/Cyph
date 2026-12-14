@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { QUIET, eyebrow, localDay, rowLabel, shelf } from "../../lib/notesCheck";
+import { QUIET, checkLayout, eyebrow, inkBoxes, localDay, rowLabel, shelf } from "../../lib/notesCheck";
 import { inboxCurrent, studyChecks, studyDrafts, studyLibrary, studyMatches, studyPageRes } from "../../lib/resources";
 import { matchOptions } from "../../lib/study3";
 import { invalidate, resource, useResource } from "../../lib/store";
@@ -101,6 +101,9 @@ function PageView({ p, quiet }: { p: NotesPage; quiet: boolean }) {
     return () => ro.disconnect();
   }, []);
   const c = check.data;
+  // one layout for the page's boxes and the "Also missing" list, over his ink as it was checked, so no point is lost
+  const strokes = ink.data?.strokes;
+  const lay = useMemo(() => (c ? checkLayout(c, w, c.changed ? [] : inkBoxes(strokes ?? [])) : null), [c, w, strokes]);
   return (
     <div className="s3-wide">
       {check.error && !c ? <div className="s3-fail">Could not load Cyph's check. <button className="s3-btn" onClick={() => void check.refresh()}>Retry</button></div>
@@ -109,12 +112,12 @@ function PageView({ p, quiet }: { p: NotesPage; quiet: boolean }) {
         {w > 0 && (
           <div className="s3-pagebox">
             <PageCanvas strokes={ink.data?.strokes ?? []} background={ink.data?.background ?? "lined"} width={w} />
-            {c && <CheckMarks check={c} onConfirm={(n, text) => void confirmLine(p.page_id, n, text)} />}
+            {c && lay && <CheckMarks check={c} layout={lay} onConfirm={(n, text) => void confirmLine(p.page_id, n, text)} />}
           </div>
         )}
         {ink.error && !ink.data && <div className="s3-fail s3-sheetfail">Could not load this page. <button className="s3-btn" onClick={() => void ink.refresh()}>Retry</button></div>}
       </div>
-      {c && <CoverageRow check={c} />}
+      {c && lay && <CoverageRow check={c} layout={lay} />}
     </div>
   );
 }
