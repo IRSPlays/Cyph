@@ -968,6 +968,23 @@ def add_study_routes(app, d, auth, changed):
     def backup_status(dev: dict = Depends(auth)):
         return guard(lambda: svc().backup.status())
 
+    # ---- cards merged in the night: what merged, and an undo for each ------------------------------------
+    @app.get("/study/merges")
+    def merges(dev: dict = Depends(auth)):
+        return {"merges": guard(lambda: svc().merger.recent())}
+
+    @app.post("/study/merges/run")
+    def merges_run(dev: dict = Depends(auth)):
+        got = guard(lambda: svc().merger.run())
+        changed("study")
+        return got
+
+    @app.post("/study/merges/{mid}/undo")
+    def merge_undo(mid: str, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().merger.undo(mid))
+        changed("study")
+        return got
+
     @app.post("/study/backup")
     def backup_now(dev: dict = Depends(auth)):
         return guard(lambda: svc().backup.run_once(force=True))

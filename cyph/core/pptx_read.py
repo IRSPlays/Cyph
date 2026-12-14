@@ -12,7 +12,7 @@ IMAGE_OK = {"image/png", "image/jpeg"}
 BAD = "that PowerPoint could not be opened"
 
 
-def read_pptx(data: bytes, max_images: int = 8) -> dict:
+def read_pptx(data: bytes, max_images: int = 16) -> dict:
     try:
         from pptx import Presentation
         from pptx.enum.shapes import MSO_SHAPE_TYPE
@@ -62,6 +62,7 @@ def read_pptx(data: bytes, max_images: int = 8) -> dict:
                 if mime in IMAGE_OK:
                     if len(images) < max_images:
                         images.append({"mime": mime, "data": blob})
+                        out.append(f"[Picture {len(images)}]")   # where it sits, so a card can point at it by its number
                     elif n not in over:
                         over.append(n)
                 else:

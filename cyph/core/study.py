@@ -1535,6 +1535,10 @@ QUESTION_SHAPE = """{"ref": its number as printed ("Q4", "2(b)") or "", "text": 
    "quick": {"ask": the same question cut down so it can be answered by tapping, "options": 3 or 4 short options, "correct": index of the
    right option, "final_label": what the numeric answer is called ("Mass of hydrogen") or "", "explain": one sentence on why}}"""
 
+CARD_RULES = ("Card wording: every keyword, scientific name, value and unit stays EXACTLY as the material words it "
+              "(\"dynamic equilibrium\", \"aqueous sodium chloride\", \"concentration\"), never a looser or shorter word, and no qualifier "
+              "is dropped (\"concentrated\", \"dilute\", \"excess\"). Write maths as LaTeX between $...$ and chemistry with \\ce{...}.")
+
 IMPORT_PROMPT = """Turn the attached study material into revision material. Reply with ONE JSON object:
 {"title": short title, "kind": "notes", "worksheet" or "paper", "subject": the school subject it belongs to,
  "topic": the single syllabus topic it belongs to,
@@ -1542,7 +1546,7 @@ IMPORT_PROMPT = """Turn the attached study material into revision material. Repl
  "summary": five sentences at most,
  "key_terms": [{"term": ..., "definition": ...}],
  "study_guide": a short step by step plan to learn it,
- "cards": as many cards as the material needs (at most 40) [{"front": a question testing ONE fact or step, "back": the short answer, "image": optional {"page": 1-based page number, "box": [ymin, xmin, ymax, xmax]} on 0..1000 scale ONLY if a diagram, chemical structure, or graph in the source is essential to the card}], facts from the material only,
+ "cards": as many cards as the material needs (at most 40) [{"front": a question testing ONE fact or step, "back": the short answer, "image": optional {"page": 1-based page number, "box": [ymin, xmin, ymax, xmax]} on 0..1000 scale ONLY if a diagram, chemical structure, or graph in the source is essential to the card}], facts from the material only, """ + CARD_RULES + """
  "questions": every question PRINTED in the material (at most 20), copied word for word, never invented, each as
   """ + QUESTION_SHAPE + """}
 If the material prints no questions, "questions" is []. Never make up a source, a quotation or a case study."""
@@ -1563,8 +1567,11 @@ class StudyService:
         self.inkcards = InkCards(self)
         from .backup import StudyBackup
         self.backup = StudyBackup(store)
+        from .card_merge import CardMerger
+        self.merger = CardMerger(self)                  # cards of the same fact merge into one, just after midnight
         if background:
             self.backup.start()
+            self.merger.start()
         self._active: set[str] = set()                  # sources being read right now: one read at a time per source
         self._pool = ThreadPoolExecutor(max_workers=2)  # at most two model reads at once, the rest wait
 
@@ -1771,7 +1778,9 @@ class StudyService:
                 deck = read_pptx(data)
                 parts, text = deck["images"], deck["text"]
                 st.set_output(sid, "missing", json.dumps(deck["missing"]))
-                prompt = IMPORT_PROMPT + ("\n\nMaterial:\n" + text[:30000] if text else "")
+                prompt = IMPORT_PROMPT + ("\n\nThe attached pictures are the deck's pictures in order, each marked [Picture N] on its slide "
+                                          'below. For a card image, "page" is the picture number N and "box" is within that picture.'
+                                          + ("\n\nMaterial:\n" + text[:30000] if text else ""))
             elif meta["mime"] == "text/plain":
                 parts, text = [], data.decode("utf-8", "replace")
                 prompt = IMPORT_PROMPT + ("\n\nMaterial:\n" + text[:30000] if text else "")
@@ -1904,7 +1913,7 @@ class StudyService:
                 raise StudyError("give a note or some text")
             subject_id = subj["id"]
         prompt = (f"Write flashcards from this material: as many cards as the material needs, at most {n}. Each tests ONE fact or step, front is a question, back is "
-                  'the short answer. Reply with a JSON array of {"front": ..., "back": ...}.\n\nMaterial:\n' + str(text)[:12000])
+                  'the short answer. ' + CARD_RULES + ' Reply with a JSON array of {"front": ..., "back": ...}.\n\nMaterial:\n' + str(text)[:12000])
         got = parse_json(self.ai.generate(SYSTEM, prompt))
         if not isinstance(got, list):
             raise StudyError("I could not make cards from that")

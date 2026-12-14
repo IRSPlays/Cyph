@@ -91,7 +91,25 @@ class TestRead(unittest.TestCase):
             self.assertEqual(str(e.exception), "that PowerPoint could not be opened")
 
 
+class TestPictureNumbers(unittest.TestCase):
+    def test_each_picture_is_numbered_on_its_slide(self):
+        got = read_pptx(deck(slides=[("Moles", "n = m/M", "")], pictures=2))
+        self.assertIn("Slide 2:", got["text"])
+        self.assertLess(got["text"].index("Slide 2:"), got["text"].index("[Picture 1]"))
+        self.assertLess(got["text"].index("[Picture 1]"), got["text"].index("Slide 3:"))
+        self.assertLess(got["text"].index("Slide 3:"), got["text"].index("[Picture 2]"))
+
+    def test_a_long_deck_keeps_sixteen_pictures(self):
+        self.assertEqual(len(read_pptx(deck(pictures=12))["images"]), 12)
+
+
 class TestImport(Base):
+    def test_cards_point_at_slide_pictures_by_their_number(self):
+        self.svc.import_source("Chemistry", "L1", PPTX, deck(slides=[("Moles", "A mole is 6.02e23", "")], pictures=1))
+        prompt = next(p for p, n in self.ai.calls if "Turn the attached study material" in p)
+        self.assertIn("[Picture N]", prompt)
+        self.assertIn('"page" is the picture number', prompt)
+
     def test_import_reads_a_deck_into_drafts(self):
         src = self.svc.import_source("Chemistry", "L1", PPTX, deck(slides=[("Moles", "A mole is 6.02e23", "")], pictures=1))
         self.assertEqual((src["status"], src["kind"]), ("ready", "slides"))
