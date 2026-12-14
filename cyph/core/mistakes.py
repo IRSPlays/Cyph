@@ -29,7 +29,6 @@ class Mistakes:
 
     def __init__(self, engine):
         self.engine, self.st = engine, engine.st
-        self._failed: dict[str, str] = {}          # pattern id -> the day its drill could not be written (memory only)
 
     def patterns(self, subject_id: str | None = None, on: datetime | None = None) -> list[dict]:
         """Every pattern with at least one counted mistake (in `subject_id`, when given), still-happening ones first."""
@@ -97,7 +96,7 @@ class Mistakes:
         return {"state": "done" if self._drill_done(d) else "ready", "id": d["id"]}
 
     def _fail(self, pattern_id: str):
-        self._failed[pattern_id] = today().isoformat()
+        self.st.run("UPDATE patterns SET drill_failed=? WHERE id=?", (today().isoformat(), pattern_id))   # kept across restarts
         raise StudyError("I couldn't write a fix-it drill right now. Try again in a bit.", 502)
 
     def make_drill(self, pattern_id: str) -> dict:
@@ -149,7 +148,7 @@ class Mistakes:
         did = new_id("d")
         self.st.run("INSERT INTO drills(id, pattern_id, questions, cards, created) VALUES(?,?,?,?,?)",
                     (did, pattern_id, json.dumps(kept), json.dumps(cards), now_iso()))
-        self._failed.pop(pattern_id, None)
+        self.st.run("UPDATE patterns SET drill_failed='' WHERE id=?", (pattern_id,))
         return {"id": did, "pattern_id": pattern_id, "questions": kept, "cards": cards}
 
     def due_pattern(self, on: datetime | None = None) -> dict | None:
@@ -157,7 +156,9 @@ class Mistakes:
         day = today().isoformat()
         best = None
         for p in self.patterns(on=on):
-            if p["recent"] < DRILL_DUE or self._failed.get(p["id"]) == day:
+            if p["recent"] < DRILL_DUE:
+                continue
+            if (self.st.one("SELECT drill_failed FROM patterns WHERE id=?", (p["id"],)) or {}).get("drill_failed") == day:
                 continue
             last = self.st.one(f"SELECT MAX(at) AS at FROM mistakes WHERE pattern_id=? AND state IN ({_IN})", (p["id"], *COUNTED))["at"]
             if self.st.one("SELECT 1 FROM drills WHERE pattern_id=? AND created>?", (p["id"], last or "")):
@@ -165,6 +166,27 @@ class Mistakes:
             if best is None or p["recent"] > best["recent"]:
                 best = p
         return best
+
+    def warm(self):
+        """Write the due pattern's drill now, off his clock, so Start does not wait on the model. Never raises."""
+        try:
+            p = self.due_pattern()
+        except Exception as e:
+            log.warning("drill warm-up failed: %s", type(e).__name__)
+            return
+        if not p:
+            return
+
+        def go():
+            try:
+                self.make_drill(p["id"])
+            except Exception as e:                     # recorded by _fail; Start will not offer it again today
+                log.info("drill warm-up: %s", type(e).__name__)
+        svc = self.engine.svc
+        if svc.background:
+            svc._pool.submit(go)
+        else:
+            go()
 
     # ------------------------------------------------------------------------------------------- mistake-led lessons
     LESSON_PROMPT = ("Teach from his mistake. He is a Secondary 3 student in Singapore. Explain why his step is wrong and the idea that "
@@ -195,8 +217,16 @@ class Mistakes:
                 self.st.run("INSERT OR REPLACE INTO mistake_lessons(topic_id, etype, body, created) VALUES(?,?,?,?)",
                             (tid, etype, json.dumps(body), now_iso()))
         why = (m["why"] or body.get("why") or "").strip()
-        scenes = [{"type": "compare", "say": "Here's what you wrote, next to what it should be.",
-                   "left": {"title": "What you wrote", "items": [m["his"] or ""]}, "right": {"title": "What it should be", "items": [m["right"] or ""]}}]
+        right = (m["right"] or "").strip()
+        if not right:                                  # code moved the break: his own fixed line, when he has one
+            rows = json.loads(m["lines"] or "[]")
+            n = int(m["line"] or 0)
+            right = str(rows[n - 1].get("fix") or "").strip() if 1 <= n <= len(rows) and isinstance(rows[n - 1], dict) else ""
+        if right:
+            scenes = [{"type": "compare", "say": "Here's what you wrote, next to what it should be.",
+                       "left": {"title": "What you wrote", "items": [m["his"] or ""]}, "right": {"title": "What it should be", "items": [right]}}]
+        else:
+            scenes = [{"type": "callout", "tone": "warn", "say": "Here's the line that went wrong.", "text": f"You wrote: {m['his'] or ''}"}]
         if why:
             scenes.append({"type": "callout", "tone": "warn", "say": why, "text": why})
         taught = list(body["scenes"])

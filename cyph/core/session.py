@@ -842,7 +842,11 @@ class Engine:
             if p.get("topic"):
                 steps += self._topic_steps(p["topic"], DRILL if p["kind"] == "topic" else DEVICES[device]["questions"], device)
             if drill:
-                steps += self._drill_steps(drill, device)
+                ds = self._drill_steps(drill, device)
+                steps += ds
+                if not ds:                               # none fit this device: no promise of a drill that never comes
+                    p = {**p, "drill": None, "steps": [s for s in p["steps"] if s["kind"] != "drill"]}
+                    p["minutes"] = sum(s["min"] for s in p["steps"])
             if p.get("paragraph"):
                 steps.append({"type": "paragraph", "question": p["paragraph"]})
             if p.get("retry"):
@@ -1243,6 +1247,9 @@ class Engine:
                 return {"changed": True, "score": a["max"], "max": a["max"], "points": [], "headline": "You were right: my answer key was wrong. Mark given, and that question is binned.", "again": True}
             return {"changed": False, "score": was, "max": a["max"], "points": _j(a["detail"], []),
                     "headline": "I solved it again and my key holds. If you still disagree, ask me in chat.", "again": True}
+        if a["answer"] == "(picture)":                   # I never read it into lines: re-marking the word would be noise
+            return {"changed": False, "score": was, "max": a["max"], "points": _j(a["detail"], []), "again": True,
+                    "headline": "I can't see your picture again from here. Send it to me in chat and we'll settle it."}
         t = self._topic(q["topic_id"]) or {"name": "General"}
         res = self._mark_full(q, t, a["answer"], [], a["hints"], recheck=True)
         self.st.run("DELETE FROM attempts WHERE id=?", (res["attempt"],))
@@ -1289,7 +1296,7 @@ class Engine:
         if not self._rule(q["topic_id"], reason):
             self.st.run("INSERT INTO rules VALUES(?,?,?,?,?,?)", (new_id("u"), q["subject_id"], q["topic_id"], reason, rule, now_iso()))
         if reason == "not_in_notes":                     # and the other ones Cyph wrote for this topic go too
-            self.st.run("UPDATE questions SET state='binned' WHERE topic_id=? AND origin='cyph'", (q["topic_id"],))
+            self.st.run("UPDATE questions SET state='binned' WHERE topic_id=? AND origin IN ('cyph', 'drill')", (q["topic_id"],))
         self.svc.changed("study")
         return {"binned": qid, "rule": rule, "topic": t["name"]}
 

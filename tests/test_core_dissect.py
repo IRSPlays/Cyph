@@ -263,6 +263,13 @@ class TestConfirmFix(DissectBase):
         self.assertEqual(self.store.one("SELECT COUNT(*) n FROM mistakes")["n"], 0)
         self.assertEqual(self.ai.dissects, 1)                           # the re-mark itself was not dissected
 
+    def test_disputing_an_unread_picture_does_not_remark_the_word_picture(self):   # review M4
+        self.ai.dissect = "not json"; r0 = self.picture_mistake()               # dissect failed: the answer is still "(picture)"
+        n = len(self.ai.calls)
+        r = self.eng.dispute(r0["attempt"])
+        self.assertFalse(r["changed"]); self.assertIn("chat", r["headline"])
+        self.assertEqual(len(self.ai.calls), n)                                # no re-mark of "(picture)"
+
     def test_confirm_without_text_is_refused(self):
         self.ai.dissect = PIC; d = self.picture_mistake()["dissect"]
         with self.assertRaises(StudyError): self.eng.dissect.confirm(d["mistake"], False, "")

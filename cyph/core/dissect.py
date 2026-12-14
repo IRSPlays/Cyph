@@ -386,6 +386,8 @@ class Dissector:
                      v["why"], q["text"], json.dumps(rows), flagged["text"], flagged["conf"], "open" if picture else "confirmed", v["checked"], now_iso()))
         if picture:                                            # rule 10: a dispute re-marks what he wrote, not "(picture)"
             self.st.run("UPDATE attempts SET answer=? WHERE id=?", ("\n".join(r["text"] for r in rows), attempt_id))
+        else:
+            self.eng.mistakes.warm()                           # a counted mistake may make a drill due
         return self.view(mid)                                  # rule 11
 
     def _verdict(self, q, answer, images, marked) -> dict | None:
@@ -488,6 +490,7 @@ class Dissector:
             raise StudyError("that line is already settled", 409)
         if ok:
             self.st.run("UPDATE mistakes SET state='confirmed' WHERE id=?", (mid,))
+            self.eng.mistakes.warm()
             return {"dissect": self.view(mid)}
         text = self._line_text(text)
         old = json.loads(m["lines"] or "[]")
@@ -519,6 +522,7 @@ class Dissector:
         self.st.run("UPDATE mistakes SET pattern_id=?, etype=?, skill=?, line=?, his=?, right=?, why=?, lines=?, read=?, conf=?, state='confirmed', "
                     "checked=? WHERE id=?", (v["pattern"], v["etype"], v["skill"], v["line"], v["his"], v["right"], v["why"], json.dumps(rows),
                                              flagged["text"], flagged["conf"], v["checked"], mid))
+        self.eng.mistakes.warm()
         return {"dissect": self.view(mid)}
 
     JUDGE = ("Is his corrected line right? He rewrote the line of his working that was wrong. Say whether the new line is a correct step from "

@@ -1,3 +1,4 @@
+import json
 import unittest
 from datetime import datetime
 
@@ -106,6 +107,36 @@ class TestDrills(DissectBase):
         self.assertIsNone(self.eng.mistakes.due_pattern())
         self.assertNotIn("drill", [s["kind"] for s in self.eng.plan("desk", minutes=30)["steps"]])
 
+    def test_a_failed_drill_is_still_not_offered_after_a_restart(self):      # review M9
+        self.ai.drill = "not json"
+        with self.assertRaises(StudyError): self.eng.mistakes.make_drill(self.pid)
+        from cyph.core.mistakes import Mistakes
+        self.assertIsNone(Mistakes(self.eng).due_pattern())
+
+    def test_a_drill_step_with_no_questions_is_dropped_from_the_mission(self):   # review M7
+        self.ask()                                                       # one ordinary question that fits the phone
+        self.eng._ensure_quick = lambda q: q["origin"] != "drill"       # no drill question can be cut down to taps
+        self.eng.writing = lambda sid: False
+        self.eng.start("phone", minutes=30)
+        row = self.store.one("SELECT steps, info FROM sessions WHERE state='open'")
+        self.assertTrue(any(x["type"] == "question" for x in json.loads(row["steps"])))
+        self.assertNotIn("drill", [x["kind"] for x in json.loads(row["info"])["steps"]])
+
+    def test_a_due_pattern_gets_its_drill_written_ahead_of_start(self):      # review M6
+        self.store.run("DELETE FROM mistakes"); self.store.run("DELETE FROM patterns")
+        self.ai.dissect = SIGN
+        for _ in range(3):
+            self.typed_mistake()
+        self.assertEqual(self.store.one("SELECT COUNT(*) n FROM drills")["n"], 1)
+        n = self.ai.drills
+        self.eng.start("desk", minutes=30)
+        self.assertEqual(self.ai.drills, n)                              # Start reused it: no model call while he waits
+
+    def test_flagging_not_in_notes_bins_the_drill_questions_too(self):       # review M12
+        d = self.eng.mistakes.make_drill(self.pid)
+        self.eng.flag_question(d["questions"][0], "not_in_notes")
+        self.assertEqual({self.store.one("SELECT state FROM questions WHERE id=?", (q,))["state"] for q in d["questions"]}, {"binned"})
+
     def test_a_done_drill_reads_done_and_is_not_due(self):
         d = self.eng.mistakes.make_drill(self.pid)
         for qid in d["questions"]:
@@ -212,6 +243,17 @@ class TestLessons(DissectBase):
             self.eng.mistakes.lesson(self.mid)
         self.assertIn("ValueError", "\n".join(logs.output))
         self.assertNotIn("(x+2)", "\n".join(logs.output))
+
+    def test_no_known_right_step_uses_his_fix_or_leaves_the_side_out(self):   # review M2
+        self.ai.mlesson = LESSON
+        self.store.run("UPDATE mistakes SET right='' WHERE id=?", (self.mid,))
+        first = self.eng.mistakes.lesson(self.mid)["scenes"][0]
+        self.assertNotIn("", first.get("right", {}).get("items", ["x"]))
+        self.assertFalse(first["type"] == "compare" and not first["right"]["items"])
+        self.ai.judge = {"ok": True}
+        self.eng.dissect.fix(self.mid, "(x-2)(x-3) = 0")
+        first = self.eng.mistakes.lesson(self.mid)["scenes"][0]
+        self.assertEqual(first["right"]["items"], ["(x-2)(x-3) = 0"])
 
     def test_a_made_up_source_is_not_cited(self):
         self.ai.mlesson = {**LESSON, "source": "Chapter 9 of a book"}
