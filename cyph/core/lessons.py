@@ -38,6 +38,8 @@ def _lst(v, n: int) -> list:
 # --------------------------------------------------------------------------------------------- cleaning
 
 def _clean_scene(sc) -> dict | None:
+    if isinstance(sc, dict) and "type" not in sc and "kind" in sc:   # models often name the field "kind"
+        sc = {**sc, "type": sc["kind"]}
     if not isinstance(sc, dict) or sc.get("type") not in SCENES:
         return None
     t = sc["type"]

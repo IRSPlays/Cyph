@@ -173,7 +173,7 @@ class Mistakes:
     LESSON_SHAPE = ('Reply JSON {"title", "hook", "why": one sentence on why his step is wrong, "scenes": 2-4 scenes (the idea, then a '
                     'picture or memory hook, then an "expand" worked example), "analogy": {"text", "exact": true only if it is exactly '
                     'right} or null, "memory": {"mnemonic", "tips"}, "check": {"ask", "options", "answer": index, "why"}, '
-                    '"source": the title of the note you used, or ""}. Scene kinds: ')
+                    '"source": the title of the note you used, or ""}. Each scene is an object whose "type" field is one of these: ')
 
     def lesson(self, mid: str, fresh: bool = False) -> dict:
         """A lesson that starts from what he wrote: his line beside the right one and why it is wrong (built here from this

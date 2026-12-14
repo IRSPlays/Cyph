@@ -193,6 +193,18 @@ class TestLessons(DissectBase):
         with self.assertRaises(StudyError) as e: self.eng.mistakes.lesson(self.mid)
         self.assertEqual(e.exception.code, 502)
 
+    def test_scenes_named_by_kind_still_build(self):
+        # the real model (2026-12-14) named every scene's field "kind", and every lesson failed
+        self.ai.mlesson = {**LESSON, "scenes": [{("kind" if k == "type" else k): v for k, v in s.items()} for s in LESSON["scenes"]]}
+        L = self.eng.mistakes.lesson(self.mid)
+        self.assertIn("expand", [s["type"] for s in L["scenes"]])
+
+    def test_the_prompt_names_the_type_field(self):
+        self.ai.mlesson = LESSON
+        self.eng.mistakes.lesson(self.mid)
+        sent = next(c for c in self.ai.calls if "Teach from his mistake" in c)
+        self.assertIn('"type"', sent[sent.index("scenes"):])
+
     def test_a_failed_lesson_logs_the_type_only(self):
         def boom(*a, **k): raise ValueError("his step (x+2)(x+3) and the prompt text")
         self.ai.generate = boom
