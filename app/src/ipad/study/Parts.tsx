@@ -9,6 +9,7 @@ import { toast } from "../../lib/toast";
 import { errorLine } from "../../lib/types";
 import type { InboxItem, LibSubject, Pic, StudyCard, StudyHint, StudyMarked, StudyNote, StudyOutputs, StudyQuestion, StudySource, StudyToday } from "../../lib/types";
 import { CardImage, CardImagePicker } from "../../study3/CardImage";
+import { Merged } from "./Merged";
 import { b64, errText, Failed, Icon, Rich, Seg, Sheet, Str, useTwice } from "../kit";
 import { Board, Notebooks } from "./Ink";
 import { AskCyph } from "./Lesson";
@@ -373,6 +374,7 @@ function CardList({ subject, state }: { subject?: string; state: "draft" | "all"
   if (res.error && !res.data) return <Failed res={res} />;
   return (
     <div className="ip-col">
+      <Merged />
       {state === "draft" && cards.length > 1 && <button className="ip-chip go" style={{ alignSelf: "flex-start" }} onClick={() => void act(async () => { for (const c of cards) await api.studyApprove(c.id); }, `${cards.length} cards approved.`)}>Approve all {cards.length}</button>}
       {!cards.length && <p className="ip-small">{state === "draft" ? "No drafts waiting. Make cards from a note." : "No cards here."}</p>}
       <div className="ip-cardgrid ip-rows">

@@ -3,6 +3,7 @@
 import { ipc } from "./ipc";
 import type { CyphReply, Lesson } from "./lesson";
 import type {
+  CardMerge,
   BrainStatus,
   ImportMode,
   NotesPages,
@@ -91,6 +92,8 @@ export const api = {
   studyTopics: (subject?: string) => ipc.api<{ topics: StudyTopic[]; weak: { id: string; name: string; weakness: number }[] }>("GET", `/study/topics${subject ? "?" + q({ subject }) : ""}`),
   studyRenameTopic: (id: string, name: string) => ipc.api<unknown>("PATCH", `/study/topics/${id}`, { name }),
   studyMergeTopic: (id: string, into: string) => ipc.api<unknown>("PATCH", `/study/topics/${id}`, { merge_into: into }),
+  studyMerges: () => ipc.api<{ merges: CardMerge[] }>("GET", "/study/merges"),
+  studyMergeUndo: (id: string) => ipc.api<{ ok: boolean }>("POST", `/study/merges/${id}/undo`),
   studyCards: (subject?: string, state?: string) => ipc.api<{ cards: StudyCard[] }>("GET", `/study/cards?${q({ ...(subject ? { subject } : {}), ...(state ? { state } : {}) })}`),
   studyDraftCards: (b: { note_id?: string; subject?: string; text?: string; n?: number }) => ipc.api<{ cards: StudyCard[] }>("POST", "/study/cards/draft", b),
   studyEditCard: (id: string, p: Partial<{ front: string; back: string; topic: string; state: string; image_id: string | null }>) => ipc.api<StudyCard>("PATCH", `/study/cards/${id}`, p),

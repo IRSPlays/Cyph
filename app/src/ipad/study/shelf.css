@@ -49,3 +49,9 @@
 .ip .ip-chip.danger{background:#3a0f0c;border-color:#6a2018;color:#ff9b8a}
 @keyframes shf-in{from{opacity:0;transform:translateY(14px)}}
 @media (prefers-reduced-motion:reduce){.shf-subj,.shf-empty{animation:none}}
+
+/* cards Cyph merged in the night, with an undo each */
+.ip-merged{display:flex;flex-direction:column;gap:10px;border-color:rgba(93,255,122,.3)}
+.ip-mergerow{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:start;padding-top:10px;border-top:1px solid var(--ln)}
+.ip-mergerow small{display:block;font:11px "DM Mono",monospace;color:var(--dim);margin-bottom:4px}
+.ip-mergerow .ip-chip{min-height:40px}

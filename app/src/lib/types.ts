@@ -501,3 +501,6 @@ export interface PageCheck {
 export interface CheckSummary { state: CheckState; topic: string; covered: number; total: number; gaps: number; unsure: number; changed: boolean }
 export interface NotesPage { page_id: string; notebook_id: string; notebook: string; subject_id: string | null; subject: string; short: string; idx: number; kind: "notes" | "blurt"; updated: string; check: CheckSummary | null }
 export interface NotesPages { quiet: boolean; pages: NotesPage[] }
+
+/** A pair of cards Cyph merged in the night: the card kept (now holding both), and the one merged into it. */
+export interface CardMerge { id: string; at: string; kept: { id: string; front: string; back: string } | null; gone: { front: string; back: string } }
