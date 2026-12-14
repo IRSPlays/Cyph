@@ -162,6 +162,12 @@ export const api = {
       "GET", `/study/real-marks${subject ? "?" + q({ subject }) : ""}`),
   studyAddRealMark: (subject: string, title: string, score: number, max: number) =>
     ipc.api<unknown>("POST", "/study/real-marks", { subject, title, score, max }),
+  studyListenGenerate: (subject: string, topic_id?: string) =>
+    ipc.api<{ id: string; subject: string; topic: string; title: string; chapters: { title: string; script: string }[]; created: string }>(
+      "POST", "/study/listen", { subject, ...(topic_id ? { topic_id } : {}) }),
+  studyListenList: (subject?: string) =>
+    ipc.api<{ runthroughs: { id: string; subject: string; topic: string; title: string; chapters: { title: string; script: string }[]; created: string }[] }>(
+      "GET", `/study/listen${subject ? "?" + q({ subject }) : ""}`),
   // the session engine
   studyNow: (device: string, minutes?: number) => ipc.api<StudyNow>("GET", `/study/now?${q({ device, ...(minutes ? { minutes } : {}) })}`),
   studyStart: (device: string, kind = "", topic?: string, minutes?: number, pattern?: string) => ipc.api<SessionView>("POST", "/study/session", { device, kind, topic, minutes, pattern }),

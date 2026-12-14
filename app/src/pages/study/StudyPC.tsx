@@ -10,6 +10,7 @@ import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { DebriefOut } from "../../lib/types";
 import { CyphSays, setStudyVoice, useStudyVoice, type Reply } from "../../study3/CyphSays";
+import { Listen } from "../../study3/Listen";
 import { Mistakes } from "../../study3/Mistakes";
 import { WeakSpots } from "../../study3/WeakSpots";
 import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
@@ -22,7 +23,7 @@ import { Questions, type Live } from "./Questions";
 import { RealMarks } from "./RealMarks";
 import { Today } from "./Today";
 
-type Place = "today" | "notes" | "boards" | "pen" | "exams" | "questions" | "weak";
+type Place = "today" | "notes" | "boards" | "pen" | "exams" | "listen" | "questions" | "weak";
 interface Said { text: string; mood: string; replies?: Reply[]; hot?: string[]; bold?: string[] }
 interface Talk { turns: DebriefOut["turns"]; ask: string; done: boolean; receipt: DebriefOut["receipt"] | null; cards: number; busy: boolean }
 
@@ -34,10 +35,11 @@ const ICONS: Record<Place, string> = {
   boards: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm4 4h4v4H7V9zm6 0h4v7h-4V9z",
   pen: "M12 19l7-7 3 3-7 7-3-3zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z",
   exams: "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 12h6M9 16h4",
+  listen: "M3 18v-6a9 9 0 0 1 18 0v6M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z",
   questions: "M12 18h.01M9.1 9a3 3 0 1 1 4.2 2.8c-.8.4-1.3 1.1-1.3 2v.7M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
   weak: "M4 20V10M10 20V4M16 20v-7M22 20H2",
 };
-const NAMES: [Place, string][] = [["today", "Today"], ["notes", "My notes"], ["boards", "Boards"], ["pen", "Pen to PC"], ["exams", "Exams"], ["questions", "Questions"], ["weak", "Weak spots"]];
+const NAMES: [Place, string][] = [["today", "Today"], ["notes", "My notes"], ["boards", "Boards"], ["pen", "Pen to PC"], ["exams", "Exams"], ["listen", "Listen"], ["questions", "Questions"], ["weak", "Weak spots"]];
 
 /** The PC's Study: four places on the left, the place in the middle, and Cyph in the same column on every place. */
 export function StudyPC() {
@@ -229,6 +231,7 @@ export function StudyPC() {
           {place === "boards" && <BoardPC />}
           {place === "pen" && <PenPC />}
           {place === "exams" && <ExamsHub />}
+          {place === "listen" && <Listen />}
           {place === "questions" && <Questions sid={sid} onLive={onLive} onPractise={(t) => void start(undefined, "topic", t)} onEnd={() => { setSid(null); setMinutes(undefined); invalidate("study"); go("today"); }} />}
           {place === "weak" && <><div className="pc-hd"><p>From your notes, your answers and your tests</p><h2>Where you're <i>weak</i></h2></div>
             <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} roots={now.data?.roots ?? []} />

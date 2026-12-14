@@ -669,6 +669,12 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       if (method === "POST") return { id: id("a"), subject: String(b.subject), title: String(b.title), score: Number(b.score), max: Number(b.max) };
       return { avg_pct: 78, marks: [{ id: "a1", subject: "Chemistry", topic: "Mole concept", title: "WA2", score: 31, max: 40, at: today() }] };
     }
+    if (route === "/study/listen") {
+      if (method === "POST") {
+        return { id: id("rt"), subject: String(b.subject), topic: "", title: "Quick Audio Briefing", chapters: [{ title: "Core Concept", script: "A mole is 6.02 times ten to the twenty-three particles." }, { title: "Exam Trap", script: "Always convert grams to moles using molar mass first." }], created: today() };
+      }
+      return { runthroughs: [] };
+    }
     if ((m = route.match(/^\/study\/boards\/([^/]+)\/items(?:\/([^/]+))?$/))) {
       const bd = boards.find((x) => x.id === m![1]);
       if (!bd) return fail(404, "no such board");

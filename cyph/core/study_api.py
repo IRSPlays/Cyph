@@ -945,6 +945,9 @@ def add_study_routes(app, d, auth, changed):
     from .exam_api import mount_exam_routes
     mount_exam_routes(app, svc, auth, guard, sid)
 
+    from .listen_api import mount_listen_routes
+    mount_listen_routes(app, svc, auth, guard, sid)
+
     from .pen import PenRelay
     from .graphs import plot_svg
     _pen = [None]
