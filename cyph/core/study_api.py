@@ -938,3 +938,6 @@ def add_study_routes(app, d, auth, changed):
         got = guard(go)
         changed("study")
         return got
+
+    from .board_api import mount_board_routes
+    mount_board_routes(app, svc, auth, guard, changed)

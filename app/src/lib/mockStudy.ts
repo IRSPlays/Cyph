@@ -624,6 +624,34 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     if (route === "/study/boards" && method === "GET") return { boards: boards.map(({ items, ...r }) => (void items, r)) };
     if (route === "/study/boards" && method === "POST") { const bd = { id: id("d"), subject_id: sub(b.subject as string)?.id ?? null, title: String(b.title || "Board"), updated: new Date().toISOString(), items: [] }; boards.unshift(bd); changed("study"); return bd; }
     if ((m = route.match(/^\/study\/boards\/([^/]+)$/))) { const i = boards.findIndex((x) => x.id === m![1]); if (i < 0) return fail(404, "no such board"); if (method === "DELETE") { boards.splice(i, 1); changed("study"); return { ok: true }; } return boards[i]; }
+    if ((m = route.match(/^\/study\/boards\/([^/]+)\/ask$/)) && method === "POST") {
+      const bd = boards.find((x) => x.id === m![1]);
+      if (!bd) return fail(404, "no such board");
+      let sticky: BoardItem | null = null;
+      if (b.add_sticky) {
+        sticky = { id: id("i"), kind: "sticky", x: 120, y: 120, w: 200, h: 140, data: { text: "Check ion charges and state symbols.", color: "#c9f2c4", from: "cyph" } };
+        bd.items.push(sticky);
+      }
+      changed("study");
+      return { reply: "Your board looks well structured. Double-check the ion charges.", sticky };
+    }
+    if ((m = route.match(/^\/study\/boards\/([^/]+)\/items\/batch$/)) && method === "POST") {
+      const bd = boards.find((x) => x.id === m![1]);
+      if (!bd) return fail(404, "no such board");
+      const dels = (b.deletes as string[]) ?? [];
+      bd.items = bd.items.filter((x) => !dels.includes(x.id));
+      const ups = (b.upserts as Rec[]) ?? [];
+      for (const u of ups) {
+        const it = { id: (u.id as string) || id("i"), kind: u.kind, x: Number(u.x ?? 0), y: Number(u.y ?? 0), w: Number(u.w ?? 0), h: Number(u.h ?? 0), data: (u.data as Rec) ?? {} } as BoardItem;
+        const idx = bd.items.findIndex((x) => x.id === it.id);
+        if (idx >= 0) bd.items[idx] = it; else bd.items.push(it);
+      }
+      bd.updated = new Date().toISOString();
+      changed("study");
+      return { board: bd, upserted: ups.length, deleted: dels.length };
+    }
+    if (route === "/study/presence") return method === "POST" ? { ok: true } : { devices: [] };
+    if (route.startsWith("/study/live-ink")) return method === "POST" ? { seq: 1 } : { packets: [] };
     if ((m = route.match(/^\/study\/boards\/([^/]+)\/items(?:\/([^/]+))?$/))) {
       const bd = boards.find((x) => x.id === m![1]);
       if (!bd) return fail(404, "no such board");

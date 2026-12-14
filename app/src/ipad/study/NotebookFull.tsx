@@ -13,6 +13,7 @@ import { studyChecks, studyLibrary, studyNotebooks, studyToday } from "../../lib
 import { go } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
 import { matchOptions } from "../../lib/study3";
+import { getPencilOnly, setPencilOnly } from "../../lib/pencil";
 import { cardBox } from "../../lib/inkCard";
 import { toast } from "../../lib/toast";
 import type { PageCheck, StudyCard, StudyNotebook, StudyPage } from "../../lib/types";
@@ -52,6 +53,8 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   const n = cur && nb ? nb.pages.indexOf(cur) + 1 : 0;
   const [page, setPage] = useState<StudyPage | null>(null);
   const [said, setSaid] = useState<StudyLine | null>(null);
+  const [pencilOnly, setPO] = useState(() => getPencilOnly());
+  const togglePencil = () => { const next = !pencilOnly; setPO(next); setPencilOnly(next); toast(next ? "Pencil only: fingers scroll." : "Touch + Pencil can draw."); };
   const check = useCheck(cur?.id ?? null);
   const c = check.data && check.data.page_id === cur?.id ? check.data : null;
   const row = checks.data?.pages.find((p) => p.page_id === cur?.id);
@@ -239,6 +242,9 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
           <button role="tab" aria-selected="true" className="on">Notebook</button>
           <button role="tab" aria-selected="false" onClick={onBoards}>Boards</button>
         </div>
+        <button className={"nbf-btn" + (pencilOnly ? " go" : "")} aria-pressed={pencilOnly} onClick={togglePencil} title="Apple Pencil only mode">
+          {pencilOnly ? "Pencil only" : "Touch + Pencil"}
+        </button>
         {blurt && (
           <div className="nbf-blz">
             {timing && left != null && <span className={"nbf-timer" + (left <= 0 ? " up" : "")} role="timer" aria-live={left <= 0 ? "polite" : "off"}>{blurtClock(left)}</span>}

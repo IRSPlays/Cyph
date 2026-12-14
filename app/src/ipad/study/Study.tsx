@@ -20,7 +20,8 @@ import { RootBox } from "../../study3/RootBox";
 import { WeakSpots } from "../../study3/WeakSpots";
 import { errText, openNotebook, Sheet, useIPadPrefs, usePortrait } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
-import { Board, Notebooks } from "./Ink";
+import { Notebooks } from "./Ink";
+import { BoardFull } from "./BoardFull";
 import { BlurtStart } from "./Blurt";
 import { AskCyph } from "./Lesson";
 import { Cards, Inbox, Library, Notes, Practice, Side, Tutor } from "./Parts";
@@ -210,7 +211,7 @@ export function Study() {
         ? <Runner view={sess} onView={setSess} onExit={leave} onMore={() => void start("more")} onPractise={(t) => void start("topic", t)} go={go} />
         : <div className="ip-card" style={{ maxWidth: 520 }}><p className="ip-small" style={{ marginBottom: 12 }}>Today's questions, solved by hand or typed, marked by Cyph point by point.</p><button className="ip-chip go" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button></div>;
       case "weak": return <><WeakSpots onPractise={(t) => void start("topic", t)} onBlurt={(t) => setBlurt({ topic: t })} flagged={(d?.flags ?? []).map((f) => f.topic_id)} roots={d?.roots ?? []} /><Mistakes onDrill={(p) => void start("drill", undefined, p)} onPractise={(t) => void start("topic", t)} lessonClass="ip-sheet center ip-mlesson" /></>;
-      case "boards": return <Board key={subj ?? "all"} subject={subj} />;
+      case "boards": return <BoardFull key={subj ?? "all"} subject={subj} onClose={() => setView("today")} onNotebook={() => openNotebook({ subject: subj })} />;
       case "debrief": return <Debrief done={() => setView("today")} />;
       case "inbox": return <Inbox subjects={subjects} />;
       case "library": return <Library open={topic} setOpen={setTopic} start={(k, t) => void start(k, t)} subject={subj} />;

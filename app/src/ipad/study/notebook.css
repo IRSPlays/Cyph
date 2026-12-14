@@ -19,10 +19,10 @@
 .nbf .nbf-scroll::-webkit-scrollbar{display:none}
 .nbf-pagebox{position:relative;width:var(--sw);container-type:inline-size}
 .nbf-loading{aspect-ratio:1000/1414;background:#fff;box-shadow:0 0 0 1px #ececec;display:grid;place-items:center}
-.nbf .ip-sheetpg{margin:0;max-width:none;border-radius:0;background-color:#fff;box-shadow:0 0 0 1px #ececec,0 10px 30px rgba(0,0,0,.06)}
+.nbf .ip-sheetpg{margin:0;max-width:none;border-radius:0;background-color:#fff;box-shadow:0 0 0 1px #ececec,0 10px 30px rgba(0,0,0,.06);-webkit-touch-callout:none;user-select:none}
 /* Cyph's marks sit between the paper and the ink, so what he writes into a red box shows on top of it; only the
    "did you mean" chip rises above the ink, to be tapped */
-.nbf .ip-sheetpg canvas{position:relative;z-index:2}
+.nbf .ip-sheetpg canvas{position:relative;z-index:2;touch-action:none;-webkit-touch-callout:none;user-select:none}
 .nbf .s3-marks{z-index:auto}
 .nbf .s3-marks>*{z-index:1}
 .nbf .s3-marks .s3-mean{z-index:3}

@@ -9,6 +9,7 @@ import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { BoardItem, InkStroke, StudyBoard, StudyPage } from "../../lib/types";
 import { errText, Icon, Sheet, useIPadPrefs, useTwice } from "../kit";
+import { getPencilOnly, shouldIgnoreTouch } from "../../lib/pencil";
 import { PageBg } from "../../study3/PageCanvas";
 
 /** The shared palette, as ink on cream paper. */
@@ -80,6 +81,9 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   const moveBase = useRef<InkStroke[] | null>(null);
   const sawPen = useRef(false);
   const penId = useRef<number | null>(null);
+  const lastPenUp = useRef(0);
+  const rectRef = useRef<DOMRect | null>(null);
+  const rafRef = useRef<number | null>(null);
   const pan = useRef<{ id: number; x: number; y: number; l: number; t: number } | null>(null);
   const latest = useRef(strokes);
   latest.current = strokes;
@@ -90,7 +94,24 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     const ctx = cv.current?.getContext("2d");
     if (ctx) paint(ctx, W, H, latest.current, sel, live.current, tool === "lasso" ? lasso.current : undefined);
   }, [sel, tool, W, H]);
+  const scheduleRedraw = useCallback(() => {
+    if (rafRef.current != null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      redraw();
+    });
+  }, [redraw]);
   useEffect(() => { redraw(); }, [strokes, redraw]);
+  useEffect(() => {
+    const invalidateRect = () => { rectRef.current = null; };
+    addEventListener("resize", invalidateRect);
+    addEventListener("scroll", invalidateRect, true);
+    return () => {
+      removeEventListener("resize", invalidateRect);
+      removeEventListener("scroll", invalidateRect, true);
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   const change = (next: InkStroke[], keepRedo = false, base: InkStroke[] | null = latest.current) => {
     if (base) undo.current.push(base);
@@ -100,13 +121,19 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     setStrokes(next);
     onChange.current?.(next);
   };
-  const at = (x: number, y: number) => { const r = cv.current!.getBoundingClientRect(); return [Math.round(((x - r.left) / r.width) * W * 10) / 10, Math.round(((y - r.top) / r.height) * H * 10) / 10]; };
+  const at = (x: number, y: number) => {
+    const r = rectRef.current ?? (rectRef.current = cv.current!.getBoundingClientRect());
+    return [Math.round(((x - r.left) / r.width) * W * 10) / 10, Math.round(((y - r.top) / r.height) * H * 10) / 10];
+  };
   const scroller = () => cv.current?.closest(".ip-paper") as HTMLElement | null;
 
   const down = (e: React.PointerEvent) => {
     if (opts.disabled) return;
+    rectRef.current = cv.current?.getBoundingClientRect() ?? null;
+    const pencilOnly = getPencilOnly();
     if (e.pointerType === "pen") sawPen.current = true;
-    else if (e.pointerType === "touch" && sawPen.current && prefs.palm) {          // palm rejection: a finger scrolls instead
+    else if (shouldIgnoreTouch(lastPenUp.current, performance.now(), e.pointerType, pencilOnly || (sawPen.current && prefs.palm))) {
+      // palm rejection / no-lift guard: a finger scrolls instead of drawing
       const sc = scroller();
       if (sc && penId.current == null) { pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; (e.target as Element).setPointerCapture(e.pointerId); }
       return;
@@ -154,16 +181,17 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
         drag.current = { x: p[0], y: p[1] };
         latest.current = moveStrokes(latest.current, [...sel], dx, dy);
         setStrokes(latest.current);
-      } else if (lasso.current.length) { lasso.current.push(p); redraw(); }
+      } else if (lasso.current.length) { lasso.current.push(p); scheduleRedraw(); }
       return;
     }
     const s = live.current;
     if (!s) return;
     if (t === "line" || t === "rect" || t === "ellipse") s.pts = shapePoints(t, s.pts[0], p);
     else for (const ev of coalesced(e)) s.pts.push(at(ev.clientX, ev.clientY));
-    redraw();
+    scheduleRedraw();
   };
   const up = (e: React.PointerEvent) => {
+    if (e.pointerType === "pen") lastPenUp.current = performance.now();
     if (pan.current) { if (e.pointerId === pan.current.id) pan.current = null; return; }
     if (e.pointerId !== penId.current) return;
     penId.current = null;
@@ -196,7 +224,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   const clear = () => { if (latest.current.length) change([]); setLoop(null); };
   const pick = (t: Tool) => { setTool(t); setSel(new Set()); setLoop(null); lasso.current = []; redraw(); };
   const clearLoop = () => setLoop(null);
-  return { strokes, cv, tool, pick, color, setColor, width, setWidth, ruler, setRuler, sel, loop, clearLoop, delSel, doUndo, doRedo, clear, canUndo: undo.current.length > 0, canRedo: redo.current.length > 0, handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up } };
+  return { strokes, cv, tool, pick, color, setColor, width, setWidth, ruler, setRuler, sel, loop, clearLoop, delSel, doUndo, doRedo, clear, canUndo: undo.current.length > 0, canRedo: redo.current.length > 0, handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, onTouchStart: (e: React.TouchEvent) => { if (e.touches.length <= 1) e.preventDefault(); }, onContextMenu: (e: React.MouseEvent) => e.preventDefault() } };
 }
 
 export type Ink = ReturnType<typeof useInk>;

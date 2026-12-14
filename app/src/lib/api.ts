@@ -133,6 +133,15 @@ export const api = {
   studyPutItem: (bid: string, it: Partial<BoardItem> & { kind: BoardItem["kind"] }) => ipc.api<BoardItem>("PUT", `/study/boards/${bid}/items`, it),
   studyDeleteItem: (bid: string, iid: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/boards/${bid}/items/${iid}`),
   studyDeleteBoard: (id: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/boards/${id}`),
+  studyBoardBatch: (bid: string, upserts: Partial<BoardItem>[], deletes: string[] = []) =>
+    ipc.api<{ board: StudyBoard; upserted: number; deleted: number }>("POST", `/study/boards/${bid}/items/batch`, { upserts, deletes }),
+  studyBoardAsk: (bid: string, question: string, add_sticky = false) =>
+    ipc.api<{ reply: string; sticky: BoardItem | null }>("POST", `/study/boards/${bid}/ask`, { question, add_sticky }),
+  studyPresence: (view: string, ref = "") => ipc.api<{ ok: boolean }>("POST", "/study/presence", { view, ref }),
+  studyLiveInkPush: (channel: string, kind: string, payload: Record<string, unknown>) =>
+    ipc.api<{ seq: number }>("POST", "/study/live-ink", { channel, kind, payload }),
+  studyLiveInkPull: (channel: string, after = 0) =>
+    ipc.api<{ packets: { seq: number; device: string; kind: string; payload: Record<string, unknown> }[] }>("GET", `/study/live-ink/${encodeURIComponent(channel)}?after=${after}`),
   // the session engine
   studyNow: (device: string, minutes?: number) => ipc.api<StudyNow>("GET", `/study/now?${q({ device, ...(minutes ? { minutes } : {}) })}`),
   studyStart: (device: string, kind = "", topic?: string, minutes?: number, pattern?: string) => ipc.api<SessionView>("POST", "/study/session", { device, kind, topic, minutes, pattern }),
