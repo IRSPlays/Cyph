@@ -942,6 +942,9 @@ def add_study_routes(app, d, auth, changed):
     from .board_api import mount_board_routes
     mount_board_routes(app, svc, auth, guard, changed)
 
+    from .exam_api import mount_exam_routes
+    mount_exam_routes(app, svc, auth, guard, sid)
+
     from .pen import PenRelay
     from .graphs import plot_svg
     _pen = [None]

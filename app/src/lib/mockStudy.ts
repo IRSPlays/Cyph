@@ -655,6 +655,20 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     if (route === "/study/pen/recent") return { items: [] };
     if (route === "/study/pen/graph" && method === "POST") return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="#10150e"/></svg>' };
     if (route === "/study/pen/recognise" && method === "POST") return { text: "y = x^2", latex: "y = x^2", graph: "x**2", svg: "" };
+    if (route === "/study/exams/start" && method === "POST") {
+      const sj = sub(String(b.subject));
+      return { id: id("ex"), subject: sj?.name ?? "Chemistry", minutes: Number(b.minutes ?? 45), total_marks: 2, questions: [{ id: "q1", ref: "Q1", topic: "Mole concept", text: "Calculate moles in 36 g of H2O.", marks: 2 }] };
+    }
+    if ((m = route.match(/^\/study\/exams\/([^/]+)\/submit$/)) && method === "POST") {
+      return { id: m[1], score: 2, max: 2, items: [{ id: "q1", ref: "Q1", score: 2, max: 2, yours: "2 mol", key: "2 mol" }] };
+    }
+    if (route === "/study/coverage") {
+      return { covered: 2, total: topics.length, pct: Math.round((2 / Math.max(1, topics.length)) * 100), topics: topics.slice(0, 8).map((t, i) => ({ id: t.id, name: t.name, level: "upper", cards: i < 2 ? 4 : 0, notes: i < 2 ? 1 : 0, questions: i < 2 ? 2 : 0, mastery: i < 2 ? 78 : null, covered: i < 2 })) };
+    }
+    if (route === "/study/real-marks") {
+      if (method === "POST") return { id: id("a"), subject: String(b.subject), title: String(b.title), score: Number(b.score), max: Number(b.max) };
+      return { avg_pct: 78, marks: [{ id: "a1", subject: "Chemistry", topic: "Mole concept", title: "WA2", score: 31, max: 40, at: today() }] };
+    }
     if ((m = route.match(/^\/study\/boards\/([^/]+)\/items(?:\/([^/]+))?$/))) {
       const bd = boards.find((x) => x.id === m![1]);
       if (!bd) return fail(404, "no such board");

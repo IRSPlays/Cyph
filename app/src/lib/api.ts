@@ -148,6 +148,20 @@ export const api = {
     ipc.api<{ items: { text: string; latex: string; graph: string; svg: string; device: string; at: number }[] }>("GET", "/study/pen/recent"),
   studyPenGraph: (expr: string, x_min = -10, x_max = 10, title = "") =>
     ipc.api<{ svg: string }>("POST", "/study/pen/graph", { expr, x_min, x_max, title }),
+  studyExamStart: (subject: string, minutes = 45, limit = 10, topic_id?: string) =>
+    ipc.api<{ id: string; subject: string; minutes: number; total_marks: number; questions: { id: string; ref: string; topic: string; text: string; marks: number }[] }>(
+      "POST", "/study/exams/start", { subject, minutes, limit, ...(topic_id ? { topic_id } : {}) }),
+  studyExamSubmit: (pid: string, answers: Record<string, string>) =>
+    ipc.api<{ id: string; score: number; max: number; items: { id: string; ref: string; score: number; max: number; yours: string; key: string }[] }>(
+      "POST", `/study/exams/${pid}/submit`, { answers }),
+  studyCoverage: (subject?: string) =>
+    ipc.api<{ covered: number; total: number; pct: number; topics: { id: string; name: string; level: string; cards: number; notes: number; questions: number; mastery: number | null; covered: boolean }[] }>(
+      "GET", `/study/coverage${subject ? "?" + q({ subject }) : ""}`),
+  studyRealMarks: (subject?: string) =>
+    ipc.api<{ avg_pct: number | null; marks: { id: string; subject: string; topic: string | null; title: string; score: number; max: number; at: string }[] }>(
+      "GET", `/study/real-marks${subject ? "?" + q({ subject }) : ""}`),
+  studyAddRealMark: (subject: string, title: string, score: number, max: number) =>
+    ipc.api<unknown>("POST", "/study/real-marks", { subject, title, score, max }),
   // the session engine
   studyNow: (device: string, minutes?: number) => ipc.api<StudyNow>("GET", `/study/now?${q({ device, ...(minutes ? { minutes } : {}) })}`),
   studyStart: (device: string, kind = "", topic?: string, minutes?: number, pattern?: string) => ipc.api<SessionView>("POST", "/study/session", { device, kind, topic, minutes, pattern }),
