@@ -162,6 +162,13 @@ CREATE TABLE IF NOT EXISTS pages(id TEXT PRIMARY KEY, notebook_id TEXT, idx INTE
 CREATE TABLE IF NOT EXISTS page_checks(page_id TEXT PRIMARY KEY, state TEXT, topic_id TEXT, hash TEXT, result TEXT, error TEXT,
   created TEXT, updated TEXT, fed TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS topic_points(topic_id TEXT PRIMARY KEY, key TEXT, points TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS mistakes(id TEXT PRIMARY KEY, attempt_id TEXT, question_id TEXT, subject_id TEXT, topic_id TEXT,
+  pattern_id TEXT, etype TEXT, skill TEXT, line INTEGER, his TEXT, right TEXT, why TEXT, question TEXT, lines TEXT, read TEXT,
+  conf REAL, state TEXT, checked TEXT, at TEXT);
+CREATE INDEX IF NOT EXISTS mistakes_pattern_at ON mistakes(pattern_id, at);
+CREATE TABLE IF NOT EXISTS patterns(id TEXT PRIMARY KEY, name TEXT, etype TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS drills(id TEXT PRIMARY KEY, pattern_id TEXT, questions TEXT, cards TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS mistake_lessons(topic_id TEXT, etype TEXT, body TEXT, created TEXT, PRIMARY KEY(topic_id, etype));
 CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY, subject_id TEXT, title TEXT, created TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS board_items(id TEXT PRIMARY KEY, board_id TEXT, kind TEXT, x REAL, y REAL, w REAL, h REAL,
   data TEXT, updated TEXT);

@@ -6,3 +6,4 @@ fastapi
 uvicorn
 cryptography
 python-pptx
+sympy
