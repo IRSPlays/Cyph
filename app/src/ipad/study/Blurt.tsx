@@ -2,10 +2,10 @@
    way he marks notes. No v3 mockup covers it, so both sheets are drawn in the light paper style of d-ipad-check: the start
    sheet over whatever is open, and "What you left out", which slides in from the right where Cyph's panel would float. */
 import "./notebook.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
-import { blurtLine } from "../../lib/notesCheck";
+import { blurtLine, blurtPick } from "../../lib/notesCheck";
 import { studyLibrary } from "../../lib/resources";
 import { useResource } from "../../lib/store";
 import { matchOptions } from "../../lib/study3";
@@ -23,14 +23,20 @@ export function BlurtStart({ subject, topic, onGo, onClose }: {
 }) {
   const lib = useResource(studyLibrary());
   const subs = useMemo(() => (lib.data ?? []).filter((s) => matchOptions(s, "").length), [lib.data]);
-  const home = (lib.data ?? []).find((s) => s.topics.some((t) => t.id === topic) || (s.upper ?? []).some((t) => t.id === topic) || (s.lower ?? []).some((t) => t.id === topic));
-  const [sid, setSid] = useState(subject ?? "");
-  const [tid, setTid] = useState(topic ?? "");
+  // a preset topic counts only if it is on the syllabus (blurtPick); the first pick waits for the library
+  const [sid, setSid] = useState("");
+  const [tid, setTid] = useState("");
   const [mins, setMins] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  // the subject follows the chosen topic once the library is in; else the first subject with topics
-  useEffect(() => { if (home) setSid(home.id); else if (!sid && subs[0]) setSid(subs[0].id); }, [home?.id, subs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const picked = useRef(false);
+  useEffect(() => {
+    if (picked.current || !lib.data) return;
+    picked.current = true;
+    const p = blurtPick(subs, subject, topic);
+    setSid(p.sid); setTid(p.tid);
+  }, [lib.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const opts = matchOptions(subs.find((s) => s.id === sid), "");
+  const ready = opts.some((o) => o.id === tid);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     addEventListener("keydown", k);
@@ -38,6 +44,7 @@ export function BlurtStart({ subject, topic, onGo, onClose }: {
   }, [onClose]);
 
   const go = async () => {
+    if (!ready) return;
     setBusy(true);
     try { const r = await api.studyBlurt(tid); onGo(r.page.id, r.notebook_id, mins); }
     catch (e) { toast(errText(e)); setBusy(false); }
@@ -71,7 +78,7 @@ export function BlurtStart({ subject, topic, onGo, onClose }: {
         )}
         <div className="blz-acts">
           <button className="nbf-btn" onClick={onClose}>Cancel</button>
-          <button className="nbf-btn go" disabled={!tid || busy} onClick={() => void go()}>{busy ? "Starting…" : "Start blurting"}</button>
+          <button className="nbf-btn go" disabled={!ready || busy} onClick={() => void go()}>{busy ? "Starting…" : "Start blurting"}</button>
         </div>
       </div>
     </div>,

@@ -8,7 +8,7 @@ import "./notebook.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { MARGIN_X, PAGE_H, PAGE_W, RULE } from "../../lib/ink";
-import { QUIET, blurtClock, checkLine, fixWord, leaveCheck, nbMode, padReplies, replyAction } from "../../lib/notesCheck";
+import { QUIET, blurtClock, blurtSays, checkLine, fixWord, inkBoxes, leaveCheck, nbMode, padReplies, pickNotebook, replyAction } from "../../lib/notesCheck";
 import { studyChecks, studyLibrary, studyNotebooks, studyToday } from "../../lib/resources";
 import { go } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
@@ -23,14 +23,6 @@ import { setOverStudy, type StudyLine } from "../Over";
 import { BlurtResult, BlurtStart, explainPrompt } from "./Blurt";
 import { Tools, usePage } from "./Ink";
 import { DEVICE } from "./Session";
-
-/** The notebook to open: the one asked for, else the newest of the subject, else the newest of all. */
-function pickNotebook(nbs: StudyNotebook[], id?: string, subject?: string): StudyNotebook | undefined {
-  const byId = id ? nbs.find((n) => n.id === id) : undefined;
-  if (byId) return byId;
-  const newest = [...nbs].sort((a, b) => b.updated.localeCompare(a.updated));
-  return (subject ? newest.find((n) => n.subject_id === subject) : undefined) ?? newest[0];
-}
 
 const PAPER = { "--rule": `${(RULE / PAGE_H) * 100}%`, "--margin": `${(MARGIN_X / PAGE_W) * 100}%`, "--col": `${(RULE / PAGE_W) * 100}%` } as React.CSSProperties;
 const NOT_NOW = (label = "Not now") => ({ label, onPick: () => closeCyph() });
@@ -68,7 +60,8 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   const lib = useResource(studyLibrary());
 
   // ---- blurt mode: a blank page from memory, a timer that never cuts him off, Done, then "What you left out"
-  const blurt = !!page && page.id === cur?.id && page.kind === "blurt";
+  // from the page, or before it loads from its check or its row, so the quiet chip, thumbnails and Cyph never flicker
+  const blurt = !!cur && ((!!page && page.id === cur.id && page.kind === "blurt") || c?.kind === "blurt" || row?.kind === "blurt");
   const blurtTopic = useMemo(() => {
     const tid = page?.topic_id || c?.topic_id;
     for (const s of lib.data ?? []) { const t = [...s.topics, ...(s.upper ?? []), ...(s.lower ?? [])].find((x) => x.id === tid); if (t) return t.name; }
@@ -92,15 +85,20 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   }, [timing]); // eslint-disable-line react-hooks/exhaustive-deps
   // the sheet belongs to one page; it slides in by itself once when that page's marks land
   useEffect(() => { setResOpen(false); setAgain(false); }, [cur?.id]);
+  // and again on every new marking (Done after more writing): it re-arms whenever the page is not marked
   const shownRes = useRef("");
   useEffect(() => {
-    if (!marked || !cur || shownRes.current === cur.id) return;
+    if (!cur) return;
+    if (!marked) { if (shownRes.current === cur.id) shownRes.current = ""; return; }
+    if (shownRes.current === cur.id) return;
     shownRes.current = cur.id;
     closeCyph();
     setResOpen(true);
   }, [marked, cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const busy = useRef(false);                           // a second tap lands before the state does
   const finish = async () => {
-    if (!cur || finishing) return;
+    if (!cur || busy.current) return;
+    busy.current = true;
     setFinishing(true);
     try {
       if (flush.current && !(await flush.current())) { toast("Your page hasn't reached Cyph yet. Press Done again once you're back online."); return; }
@@ -108,7 +106,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
       await api.studyCheckPage(cur.id);                  // he asked, so it runs at once, in class too
       invalidate("study");
       await check.refresh();
-    } catch (e) { toast(errText(e)); } finally { setFinishing(false); }
+    } catch (e) { toast(errText(e)); } finally { busy.current = false; setFinishing(false); }
   };
   const toStudy = (hand: () => void) => { hand(); onClose(); go("study"); };
   const sortCards = () => toStudy(() => studyHandoff("sort"));
@@ -154,8 +152,10 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   useEffect(() => { closeCyph(); return () => closeCyph(); }, []);
   const opened = useRef("");
   useEffect(() => {
-    if (quiet || !cur || !c || blurt) return;
-    const want = mode === "marks" || c.state === "needs_topic" || c.state === "needs_subject" || c.state === "failed";
+    if (!cur || !c) return;
+    // a blurt he pressed Done on: he only floats in to say it could not be marked (the result sheet says the rest), in class too
+    const want = blurt ? c.state === "failed" || c.state === "empty"
+      : !quiet && (mode === "marks" || c.state === "needs_topic" || c.state === "needs_subject" || c.state === "failed");
     const key = `${cur.id}:${c.state}`;
     if (want && opened.current !== key) { opened.current = key; openCyph(); }
   }, [quiet, cur?.id, c?.state, mode, blurt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -182,6 +182,11 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
     if (said) return said;
     if (blurt) {
       if (finishing || mode === "reading") return { text: "Reading your page…", mood: "think", status: "reading your page", replies: [] };
+      const says = c ? blurtSays(c.state) : null;
+      if (says) {
+        const act: Record<string, () => void> = { "Try again": () => { closeCyph(); void finish(); }, "Keep writing": () => closeCyph() };
+        return { text: says.text, mood: says.mood, status: c?.state === "failed" ? "couldn't read it" : "waiting for your writing", replies: says.replies.map((label) => act[label] ? { label, onPick: act[label] } : NOT_NOW(label)) };
+      }
       if (marked) return { text: "I put what you left out in the sheet on the right.", mood: "curious", status: "marked your blurt", replies: [{ label: "Show me", onPick: () => { closeCyph(); setResOpen(true); } }] };
       return { text: `Write everything you remember about ${blurtTopic || "this topic"}. No notes, no slides. Press Done when you run dry.`, mood: "curious", status: "blurting", replies: [{ label: "Done", onPick: () => { closeCyph(); void finish(); } }, NOT_NOW("Keep writing")] };
     }
@@ -281,12 +286,16 @@ function Sheet({ page, n, onSaved, check, hidePal, flush }: {
 }) {
   const pg = usePage({ page, onSaved, n });
   useEffect(() => { if (flush) flush.current = pg.flush; });
+  // the marks keep off his ink as it was checked; once he writes again (changed) a gap box may sit under new writing on purpose
+  // frozen per marking, so a box does not jump while his new writing is still saving
+  const marking = check ? `${check.page_id}:${check.state}:${check.changed}:${check.lines.length}` : "";
+  const ink = useMemo(() => (check && !check.changed ? inkBoxes(pg.strokes) : []), [marking]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <div className="nbf-scroll ip-paper">
         <div className="nbf-pagebox">
           {pg.node}
-          {check && <CheckMarks check={check} onConfirm={(ln, text) => void confirmLine(page.id, ln, text)} />}
+          {check && <CheckMarks check={check} ink={ink} onConfirm={(ln, text) => void confirmLine(page.id, ln, text)} />}
         </div>
       </div>
       {pg.saved !== "saved" && <span className="nbf-save" role="status">{pg.saved === "saving" ? "saving…" : "on this iPad, sends when back online"}</span>}

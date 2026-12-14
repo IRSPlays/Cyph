@@ -1,6 +1,7 @@
 /** Notes check helpers, free of the DOM so they can be tested: where Cyph's marks sit on a page, and what he says about it. */
 import { MARGIN_X, PAGE_H, PAGE_W } from "./ink";
-import type { CheckMissing, CheckSummary, NotesPage, PageCheck } from "./types";
+import { matchOptions } from "./study3";
+import type { CheckMissing, CheckState, CheckSummary, InkStroke, NotesPage, PageCheck, StudyNotebook } from "./types";
 
 export const QUIET = "Quiet in class. I'll check after school.";
 
@@ -16,13 +17,20 @@ export interface Layout {
   overflow: CheckMissing[];
 }
 
-/** Ticks sit at each line's vertical centre in the left margin; missing points become boxes stacked under the lowest line. */
-export function layoutMarks(c: PageCheck, pageH = PAGE_H): Layout {
+/** Each stroke's bounds in page units, padded by half its width (what the marks must keep off). */
+export const inkBoxes = (strokes: InkStroke[]): [number, number, number, number][] => strokes.filter((st) => st.pts.length).map((st) => {
+  const xs = st.pts.map((p) => p[0]), ys = st.pts.map((p) => p[1]), h = (st.w ?? 0) / 2;
+  return [Math.min(...xs) - h, Math.min(...ys) - h, Math.max(...xs) + h, Math.max(...ys) + h];
+});
+
+/** Ticks sit at each line's vertical centre in the left margin; missing points become boxes stacked under the lowest line,
+ *  and under any of his ink (`ink`, from inkBoxes) that no line covers, so a box never lands on his writing. */
+export function layoutMarks(c: PageCheck, pageH = PAGE_H, ink: [number, number, number, number][] = []): Layout {
   const ticks: Layout["ticks"] = [];
   for (const l of c.lines) if (l.mark !== "none") ticks.push({ y: (l.box[1] + l.box[3]) / 2, kind: l.mark, n: l.n });
   const gaps: Layout["gaps"] = [];
   const overflow: CheckMissing[] = [];
-  let y = Math.max(0, ...c.lines.map((l) => l.box[3])) + 20;
+  let y = Math.max(0, ...c.lines.map((l) => l.box[3]), ...ink.map((b) => b[3])) + 20;
   c.missing.forEach((m, k) => {
     if (y + GAP_H > pageH - 40) { overflow.push(m); return; }
     const text = `Missing: ${m.point}${m.slide == null ? "" : ` (Slide ${m.slide})`}.${k === 0 ? " Write it in here." : ""}`;
@@ -206,4 +214,40 @@ export function blurtClock(left: number): string {
   if (left <= 0) return TIME_UP;
   const s = Math.ceil(left);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** What Cyph says on a blurt page whose check did not mark it; null when blurtLine (or "Reading your page…") covers it. */
+export function blurtSays(state: CheckState): { text: string; mood: string; replies: string[] } | null {
+  if (state === "failed") return { text: "I couldn't read that page.", mood: "confused", replies: ["Try again", "Not now"] };
+  if (state === "empty") return { text: "Nothing on the page yet.", mood: "curious", replies: ["Keep writing", "Not now"] };
+  return null;
+}
+
+/** The notebook to open: the one asked for, else the newest of the subject, else the newest of all. With no id the
+ *  "Blurts" notebook is skipped: blurt pages open only on purpose. */
+export function pickNotebook(nbs: StudyNotebook[], id?: string, subject?: string): StudyNotebook | undefined {
+  const byId = id ? nbs.find((n) => n.id === id) : undefined;
+  if (byId) return byId;
+  const newest = nbs.filter((n) => n.title !== "Blurts").sort((a, b) => b.updated.localeCompare(a.updated));
+  return (subject ? newest.find((n) => n.subject_id === subject) : undefined) ?? newest[0];
+}
+
+type PickSub = { id: string; upper?: { id: string; name: string; code?: string | null }[]; lower?: { id: string; name: string; code?: string | null }[] };
+/** The start sheet's first subject and topic: a preset topic counts only if it is on a subject's syllabus (then that is the
+ *  subject); else no topic, on the given subject if it has syllabus topics, else the first that does. */
+export function blurtPick(subs: PickSub[], subject?: string, topic?: string): { sid: string; tid: string } {
+  const withTopics = subs.filter((s) => matchOptions(s, "").length);
+  const home = topic ? withTopics.find((s) => matchOptions(s, "").some((o) => o.id === topic)) : undefined;
+  if (home) return { sid: home.id, tid: topic! };
+  return { sid: (withTopics.find((s) => s.id === subject) ?? withTopics[0])?.id ?? "", tid: "" };
+}
+
+/** The red ring round a wrong line, in page units: a rounded rectangle (corner radius r) that holds the whole line box,
+ *  corners included, so a slanted stroke never pokes through it, and that stays right of the margin where the ticks sit.
+ *  Where the margin leaves little room on the left, the ring grows taller instead so the corners still fit. */
+export function ringBox(b: [number, number, number, number]): { x: number; y: number; w: number; h: number; r: number } {
+  const r = 12;
+  const left = Math.max(0, Math.min(r, b[0] - MARGIN_X));
+  const q = Math.max(6, r - Math.sqrt(r * r - (r - left) * (r - left)));
+  return { x: b[0] - left, y: b[1] - q, w: b[2] - b[0] + left + r, h: b[3] - b[1] + 2 * q, r };
 }

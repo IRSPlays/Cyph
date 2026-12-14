@@ -3,6 +3,7 @@
  *  answers, so Study can be built and clicked through in a plain browser. */
 import { createMockSession } from "./mockSession";
 import { writeLine } from "./mockInk";
+import { inkBoxes } from "./notesCheck";
 import { mockCyph } from "./mockLesson";
 import type { BoardItem, CheckLine, InkStroke, NotesPage, PageCheck, StudyCard } from "./types";
 
@@ -43,12 +44,13 @@ const MOCK_POINTS: { i: number; point: string; slide: number | null }[] = [
 
 /** Marks the way the server does: a point is solid only when an ok line points at it, missing when no line does at all
  *  (a point on an unsure line is neither, until he confirms the line). Solid and missing come out in point order. */
-export function recount(v: PageCheck): PageCheck {
+type Point = { i: number; point: string; slide: number | null };
+export function recount(v: PageCheck, points: Point[] = MOCK_POINTS): PageCheck {
   const okAt = new Set(v.lines.filter((l) => l.mark === "ok" && l.point != null).map((l) => l.point));
   const anyAt = new Set(v.lines.filter((l) => l.mark !== "none" && l.point != null).map((l) => l.point));
-  const solid = MOCK_POINTS.filter((p) => okAt.has(p.i)).map((p) => ({ i: p.i, point: p.point }));
-  const missing = MOCK_POINTS.filter((p) => !anyAt.has(p.i)).map((p) => ({ i: p.i, point: p.point, slide: p.slide }));
-  return { ...v, solid, missing, covered: solid.length, total: MOCK_POINTS.length };
+  const solid = points.filter((p) => okAt.has(p.i)).map((p) => ({ i: p.i, point: p.point }));
+  const missing = points.filter((p) => !anyAt.has(p.i)).map((p) => ({ i: p.i, point: p.point, slide: p.slide }));
+  return { ...v, solid, missing, covered: solid.length, total: points.length };
 }
 
 export const mockupPage: PageCheck = recount({
@@ -63,17 +65,42 @@ export const mockupPage: PageCheck = recount({
   ],
   missing: [], solid: [], covered: 0, total: 8, cards: 2, subject: "Chemistry", short: "Chem",
 });
-/** A blurt page from memory on the same eight points: five solid, one wrong (fixed beside it), points 4 and 8 missing. Its
- *  lines sit on the ruled lines like mockupPage's; the mock does not write this ink onto his page. */
-const blurtLines = (): CheckLine[] => [
-  ["metal + non-metal", { point: 5 }], ["metal gives electrons to a non-metal", { point: 2 }],
-  ["dot and cross diagram", { point: 1 }], ["opposite charges attract", { point: 3 }], ["giant lattice of ions", { point: 7 }],
-  ["conducts when solid", { mark: "wrong" as const, fix: "only when molten or dissolved", point: 6 }],
-].map(([text, p], k) => {
-  const w = writeLine(text as string, 96, 136 + k * 68);
-  return { n: k + 1, text: text as string, box: w.box, conf: 0.9, mark: "ok" as const, guess: "", fix: "", point: null, ...(p as Partial<CheckLine>) };
-});
-export const mockupBlurt = (): PageCheck => recount({ ...mockupPage, kind: "blurt", lines: blurtLines(), cards: 3 });
+/** A blurt's sample points: the ionic bonding eight for that topic, else a small generic set named after the topic, so a
+ *  lesson on the gaps never lists another topic's points. */
+export function blurtPoints(topic: string): Point[] {
+  if (topic.toLowerCase() === "ionic bonding") return MOCK_POINTS;
+  const n = topic.toLowerCase();
+  return [`what ${n} means`, `the key formula for ${n}`, `a worked example of ${n}`, `${n} in a diagram`, `the units in ${n}`, `a common mistake with ${n}`]
+    .map((point, k) => ({ i: k + 1, point, slide: 3 + k }));
+}
+/** His ink in horizontal bands (strokes whose heights overlap or nearly touch), top to bottom: one read line each. */
+function bands(strokes: InkStroke[]): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (const b of inkBoxes(strokes).sort((a, z) => a[1] - z[1])) {
+    const cur = out[out.length - 1];
+    if (cur && b[1] <= cur[3] + 8) { cur[0] = Math.min(cur[0], b[0]); cur[2] = Math.max(cur[2], b[2]); cur[3] = Math.max(cur[3], b[3]); }
+    else out.push([...b]);
+  }
+  return out.map(([x0, y0, x1, y1]) => [Math.floor(x0 - 4), Math.floor(y0 - 4), Math.ceil(x1 + 4), Math.ceil(y1 + 4)]);
+}
+/** A blurt page marked the way the model would read it: one line per band of his real ink, so every mark sits beside it.
+ *  All but the last band are solid points; the last (when there are two or more) is wrong, with its fix. */
+export function mockupBlurt(strokes: InkStroke[], topic: string): PageCheck {
+  const points = blurtPoints(topic);
+  const ionic = points === MOCK_POINTS;
+  const ok = ionic ? [5, 2, 1, 3, 7] : [1, 2, 3, 4];
+  const reads = ionic ? ["metal + non-metal", "metal gives electrons to a non-metal", "dot and cross diagram", "opposite charges attract", "giant lattice of ions"] : points.map((p) => p.point);
+  const wrong = ionic ? { point: 6, text: "conducts when solid", fix: "only when molten or dissolved" } : { point: 5, text: "units don't matter", fix: "always give the units" };
+  const bs = bands(strokes);
+  const lines: CheckLine[] = bs.map((box, k) => {
+    const base = { n: k + 1, box, conf: 0.9, guess: "", fix: "" };
+    if (bs.length >= 2 && k === bs.length - 1) return { ...base, text: wrong.text, mark: "wrong", fix: wrong.fix, point: wrong.point };
+    if (k < ok.length) return { ...base, text: reads[ionic ? k : ok[k] - 1], mark: "ok", point: ok[k] };
+    return { ...base, text: "", mark: "none", point: null };
+  });
+  const v = recount({ ...mockupPage, kind: "blurt", lines, cards: 0 }, points);
+  return { ...v, cards: v.missing.length + lines.filter((l) => l.mark === "wrong").length };
+}
 /** The ink of mockupPage, stroke for stroke. */
 export const mockupInk: InkStroke[] = mockInk;
 
@@ -121,6 +148,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   const notebooks: Rec[] = [];
   const pages: Record<string, { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string; updated?: string }> = {};
   const checks: Record<string, PageCheck> = {};
+  const pointsOf: Record<string, Point[]> = {};       // a blurt page's sample points (notes pages use the ionic eight)
   let seeded = false;
   const boards: { id: string; subject_id: string | null; title: string; updated: string; items: BoardItem[] }[] = [];
 
@@ -413,12 +441,16 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     const runCheck = (pid: string): PageCheck => {
       const p = pages[pid];
       const cur = checks[pid];
-      if (cur?.state === "done") return cur;
-      if (!p.strokes.length && p.kind !== "blurt") return (checks[pid] = { ...checkView(pid), state: "empty" });
+      if (cur?.state === "done" && !cur.changed) return cur;
+      if (!p.strokes.length) return (checks[pid] = { ...checkView(pid), state: "empty" });
       const sid = nbSubject(p.notebook_id);
       if (!sid) return (checks[pid] = { ...checkView(pid), state: "needs_subject" });
       const tid = p.topic_id || topicOf(sid, "Ionic bonding") || "";
-      if (p.kind === "blurt") return (checks[pid] = { ...mockupBlurt(), page_id: pid, topic_id: tid, topic: topicName(tid) ?? "", subject: sub(sid)?.name ?? "", short: sub(sid)?.name ?? "" });
+      if (p.kind === "blurt") {
+        const name = topicName(tid) ?? "";
+        pointsOf[pid] = blurtPoints(name);
+        return (checks[pid] = { ...mockupBlurt(p.strokes, name), page_id: pid, topic_id: tid, topic: name, subject: sub(sid)?.name ?? "", short: sub(sid)?.name ?? "" });
+      }
       return (checks[pid] = { ...mockupPage, lines: mockupPage.lines.map((l) => ({ ...l })), page_id: pid, topic_id: tid, kind: p.kind, subject: sub(sid)?.name ?? "", short: sub(sid)?.name === "Chemistry" ? "Chem" : sub(sid)?.name ?? "" });
     };
     if (!seeded) {
@@ -446,7 +478,11 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       const p = pages[m[1]];
       if (!p) return fail(404, "no such page");
       if (method === "DELETE") { if (Object.values(pages).filter((x) => x.notebook_id === p.notebook_id).length <= 1) return fail(409, "a notebook keeps at least one page"); delete pages[m[1]]; changed("study"); return { ok: true }; }
-      if (method === "PUT") { p.strokes = ((b.strokes as InkStroke[]) ?? []).filter((s) => s.pts?.length); if (b.background) p.background = String(b.background); changed("study"); }
+      if (method === "PUT") {
+        p.strokes = ((b.strokes as InkStroke[]) ?? []).filter((s) => s.pts?.length); if (b.background) p.background = String(b.background);
+        if (checks[p.id]?.state === "done") checks[p.id] = { ...checks[p.id], changed: true };   // like the server: stale until checked again
+        changed("study");
+      }
       return p;
     }
     if (route === "/study/checks" && method === "GET") {
@@ -471,7 +507,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     if ((m = route.match(/^\/study\/checks\/([^/]+)\/confirm$/)) && method === "POST") {
       const v = checks[m[1]]; if (!v) return fail(404, "no such check");
       const l = v.lines.find((x) => x.n === Number(b.n)); if (!l) return fail(404, "no such line");
-      l.text = String(b.text ?? l.text); l.mark = "ok"; l.guess = ""; l.conf = 1; const nv = (checks[m[1]] = recount(v)); changed("study"); return nv;
+      l.text = String(b.text ?? l.text); l.mark = "ok"; l.guess = ""; l.conf = 1; const nv = (checks[m[1]] = recount(v, pointsOf[m[1]])); changed("study"); return nv;
     }
     if (route === "/study/blurts" && method === "POST") {
       const t = topics.find((x) => x.id === b.topic_id);

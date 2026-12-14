@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { QUIET, TIME_UP, blurtClock, blurtLine, checkLine, nbMode, leaveCheck, padReplies, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
+import { QUIET, TIME_UP, blurtClock, blurtLine, blurtPick, blurtSays, inkBoxes, pickNotebook, ringBox, checkLine, nbMode, leaveCheck, padReplies, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
 import { MARGIN_X, PAGE_H, PAGE_W } from "./ink";
 import { createMockStudy, mockupPage, recount } from "./mockStudy";
-import type { CheckLine, CheckSummary, NotesPage, PageCheck } from "./types";
+import type { CheckLine, CheckSummary, InkStroke, NotesPage, PageCheck, StudyNotebook } from "./types";
+import { writeLine } from "./mockInk";
 
 const line = (n: number, y0: number, y1: number, p: Partial<CheckLine> = {}): CheckLine =>
   ({ n, text: "x", box: [100, y0, 600, y1], conf: 0.9, mark: "ok", guess: "", fix: "", point: null, ...p });
@@ -336,19 +337,127 @@ describe("blurtClock", () => {
 });
 
 describe("the mock's blurt page", () => {
-  it("comes back with wrong, missing and solid points", async () => {
+  const q = new URLSearchParams();
+  type Lib = { subjects: { id: string; topics: { id: string; name: string }[] }[] };
+  const setup = async (topicName: string) => {
     const h = createMockStudy(() => {}, () => "2026-12-14");
-    const q = new URLSearchParams();
-    const lib = (await h("GET", "/study/library", q, {})) as { subjects: { topics: { id: string; name: string }[] }[] };
-    const t = lib.subjects.flatMap((s) => s.topics)[0];
+    const lib = (await h("GET", "/study/library", q, {})) as Lib;
+    const t = lib.subjects.flatMap((s) => s.topics).find((x) => x.name === topicName)!;
     const r = (await h("POST", "/study/blurts", q, { topic_id: t.id })) as { page: { id: string; kind: string } };
-    expect(r.page.kind).toBe("blurt");
-    const v = (await h("POST", `/study/pages/${r.page.id}/check`, q, {})) as PageCheck;
+    return { h, t, pid: r.page.id, kind: r.page.kind };
+  };
+  const write = (texts: string[]) => texts.flatMap((x, i) => writeLine(x, 96, 150 + i * 90, 22, "#1d2a6b").strokes);
+  const six = ["metal plus non-metal", "electrons go across", "dot and cross", "charges attract", "giant lattice", "conducts when solid"];
+
+  it("is empty with no ink, as the server says", async () => {
+    const { h, pid, kind } = await setup("Ionic bonding");
+    expect(kind).toBe("blurt");
+    expect(((await h("POST", `/study/pages/${pid}/check`, q, {})) as PageCheck).state).toBe("empty");
+  });
+  it("marks the ionic topic against its points, one line per band of his ink", async () => {
+    const { h, t, pid } = await setup("Ionic bonding");
+    const strokes = write(six);
+    await h("PUT", `/study/pages/${pid}`, q, { strokes });
+    const v = (await h("POST", `/study/pages/${pid}/check`, q, {})) as PageCheck;
     expect(v.state).toBe("done");
     expect(v.kind).toBe("blurt");
     expect(v.topic).toBe(t.name);
-    expect(v.lines.filter((l) => l.mark === "wrong").map((l) => l.fix)).toEqual(["only when molten or dissolved"]);
-    expect(v.missing.length).toBeGreaterThan(0);
     expect(blurtLine(v).text).toBe("You got 5 of 8 from memory. 1 wrong, fixed beside your writing.");
+    expect(v.lines.filter((l) => l.mark === "wrong").map((l) => l.fix)).toEqual(["only when molten or dissolved"]);
+    // each line's box is the bounds of the ink on that band
+    six.forEach((x, i) => {
+      const w = writeLine(x, 96, 150 + i * 90, 22).box;
+      const b = v.lines[i].box;
+      expect(b[1]).toBeLessThanOrEqual(w[1] + 6); expect(b[3]).toBeGreaterThanOrEqual(w[3] - 6);
+      expect(b[3]).toBeLessThan(150 + (i + 1) * 90 - 40);
+    });
+  });
+  it("uses points from the chosen topic, never ionic ones for another topic", async () => {
+    const { h, t, pid } = await setup("Moments");
+    await h("PUT", `/study/pages/${pid}`, q, { strokes: write(["one", "two"]) });
+    const v = (await h("POST", `/study/pages/${pid}/check`, q, {})) as PageCheck;
+    const all = [...v.missing.map((m) => m.point), ...v.solid.map((m) => m.point)];
+    expect(all.length).toBeGreaterThan(2);
+    expect(all.every((p) => p.includes(t.name.toLowerCase()) || p.includes(t.name))).toBe(true);
+    expect(all.join(" ")).not.toMatch(/ion|lattice|molten/);
+    expect(v.lines).toHaveLength(2);
+  });
+  it("marks again after more writing (the check goes stale on save)", async () => {
+    const { h, pid } = await setup("Ionic bonding");
+    await h("PUT", `/study/pages/${pid}`, q, { strokes: write(six.slice(0, 2)) });
+    const a = (await h("POST", `/study/pages/${pid}/check`, q, {})) as PageCheck;
+    await h("PUT", `/study/pages/${pid}`, q, { strokes: write(six) });
+    expect(((await h("GET", `/study/checks/${pid}`, q, {})) as PageCheck).changed).toBe(true);
+    const b = (await h("POST", `/study/pages/${pid}/check`, q, {})) as PageCheck;
+    expect(b.changed).toBe(false);
+    expect(b.lines.length).toBeGreaterThan(a.lines.length);
+  });
+});
+
+describe("blurtSays", () => {
+  it("tells him when the page could not be read", () => {
+    expect(blurtSays("failed")).toEqual({ text: "I couldn't read that page.", mood: "confused", replies: ["Try again", "Not now"] });
+  });
+  it("tells him when there is nothing on the page", () => {
+    expect(blurtSays("empty")).toEqual({ text: "Nothing on the page yet.", mood: "curious", replies: ["Keep writing", "Not now"] });
+  });
+  it("has nothing to add otherwise", () => { expect(blurtSays("done")).toBeNull(); });
+});
+
+describe("pickNotebook", () => {
+  const nb = (id: string, title: string, updated: string, subject_id: string | null = "s1"): StudyNotebook => ({ id, title, updated, subject_id, pages: [] });
+  const list = [nb("a", "Chem notes", "2026-12-10"), nb("z", "Blurts", "2026-12-14"), nb("p", "Kinematics", "2026-12-12", "s2")];
+  it("never opens the Blurts notebook by default, even when it is newest", () => {
+    expect(pickNotebook(list)?.id).toBe("p");
+    expect(pickNotebook(list, undefined, "s1")?.id).toBe("a");
+  });
+  it("opens it when asked for by id", () => { expect(pickNotebook(list, "z")?.id).toBe("z"); });
+  it("has nothing to open when only blurts exist", () => { expect(pickNotebook([nb("z", "Blurts", "2026-12-14")])).toBeUndefined(); });
+});
+
+describe("blurtPick", () => {
+  const subs = [
+    { id: "s1", upper: [{ id: "ion", name: "Ionic bonding", code: "s1.ion" }, { id: "mine", name: "moles stuff", code: "u.moles" }], lower: [] },
+    { id: "s2", upper: [{ id: "mom", name: "Moments", code: "s2.mom" }], lower: [] },
+  ];
+  it("takes a preset syllabus topic and its subject", () => {
+    expect(blurtPick(subs, "s1", "mom")).toEqual({ sid: "s2", tid: "mom" });
+  });
+  it("refuses a preset topic that is not on the syllabus", () => {
+    expect(blurtPick(subs, "s1", "mine")).toEqual({ sid: "s1", tid: "" });
+    expect(blurtPick(subs, undefined, "nope")).toEqual({ sid: "s1", tid: "" });
+  });
+  it("falls back to the first subject when the given one has no syllabus topics", () => {
+    expect(blurtPick(subs, "s9")).toEqual({ sid: "s1", tid: "" });
+  });
+});
+
+describe("marks keep off his ink", () => {
+  const ink: InkStroke[] = [{ c: "#000", w: 4, pts: [[100, 900], [500, 960]] }];
+  it("inkBoxes bounds each stroke with half its width", () => {
+    expect(inkBoxes(ink)).toEqual([[98, 898, 502, 962]]);
+  });
+  it("puts the gap boxes under ink that no line covers", () => {
+    const c = mk({ lines: [line(1, 100, 140)], missing: [{ i: 6, point: "p", slide: 1 }] });
+    expect(layoutMarks(c).gaps[0].y).toBe(160);
+    expect(layoutMarks(c, PAGE_H, inkBoxes(ink)).gaps[0].y).toBe(982);
+  });
+});
+
+describe("ringBox", () => {
+  // inside a rounded rectangle: clamp to the inner rectangle, then within r of it
+  const inside = (r: ReturnType<typeof ringBox>, x: number, y: number) => {
+    const cx = Math.max(r.x + r.r, Math.min(x, r.x + r.w - r.r)), cy = Math.max(r.y + r.r, Math.min(y, r.y + r.h - r.r));
+    return Math.hypot(x - cx, y - cy) <= r.r;
+  };
+  it("rings the whole line, corners too, so a slanted stroke never pokes through", () => {
+    for (const b of [[96, 300, 560, 340], [96, 300, 900, 312], [200, 500, 260, 600]] as [number, number, number, number][]) {
+      const r = ringBox(b);
+      for (const [x, y] of [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]) expect(inside(r, x, y)).toBe(true);
+    }
+  });
+  it("stays out of the margin, where the ticks sit", () => {
+    expect(ringBox([MARGIN_X + 2, 300, 500, 340]).x).toBeGreaterThanOrEqual(MARGIN_X);
+    expect(inside(ringBox([MARGIN_X + 2, 300, 500, 340]), MARGIN_X + 2, 300)).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import "./study3.css";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { MARGIN_X, PAGE_H, PAGE_W } from "../lib/ink";
-import { coverageLine, fixWord, layoutMarks, markBox, placeMark } from "../lib/notesCheck";
+import { coverageLine, fixWord, layoutMarks, markBox, placeMark, ringBox } from "../lib/notesCheck";
 import type { CheckLine, PageCheck } from "../lib/types";
 
 const X = (x: number) => `${(x / PAGE_W) * 100}%`;
@@ -31,7 +31,11 @@ function unsureSpan(l: CheckLine): { x0: number; x1: number } {
  *  placeMark finds space no line or gap box takes; the missing points are red dashed boxes under the last line, stacked
  *  so a box that grows pushes the next one down. Tapping the chip confirms the line as the guess. Draws nothing unless
  *  the check is done. */
-export function CheckMarks({ check, onConfirm }: { check: PageCheck; onConfirm: (n: number, text: string) => void }) {
+export function CheckMarks({ check, onConfirm, ink = [] }: {
+  check: PageCheck; onConfirm: (n: number, text: string) => void;
+  /** His strokes' bounds (inkBoxes), so no gap box or chip lands on ink that no read line covers. */
+  ink?: Box[];
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [px, setPx] = useState(0);
   useLayoutEffect(() => {
@@ -45,9 +49,10 @@ export function CheckMarks({ check, onConfirm }: { check: PageCheck; onConfirm: 
   }, [check.state]);
   if (check.state !== "done") return null;
 
-  const { ticks, gaps } = layoutMarks(check);
-  const avoid: Box[] = [...check.lines.map((l) => l.box),
+  const { ticks, gaps } = layoutMarks(check, PAGE_H, ink);
+  const avoid: Box[] = [...check.lines.map((l) => l.box), ...ink,
     ...(gaps.length ? [[GAP_X0, gaps[0].y, GAP_X1, gaps[gaps.length - 1].y + gaps[gaps.length - 1].h] as Box] : [])];
+  for (const l of check.lines) if (l.mark === "wrong") { const rg = ringBox(l.box); avoid.push([rg.x, rg.y, rg.x + rg.w, rg.y + rg.h]); }
   const place = (l: CheckLine, chars: number, f: { cqw: number; floor: number }) => {
     const b = markBox(chars, px, f.cqw, f.floor);
     const at = placeMark(l.box, b.w, b.h, avoid);
@@ -75,10 +80,10 @@ export function CheckMarks({ check, onConfirm }: { check: PageCheck; onConfirm: 
         );
       })}
       {check.lines.filter((l) => l.mark === "wrong").map((l) => {
-        const [x0, y0, x1, y1] = l.box;
+        const rg = ringBox(l.box);
         return (
           <Fragment key={`w${l.n}`}>
-            <span className="s3-ring" style={{ left: X(x0 - 12), width: X(x1 - x0 + 26), top: Y(y0 - 4), height: Y(y1 - y0 + 8) }} />
+            <span className="s3-ring" style={{ left: X(rg.x), width: X(rg.w), top: Y(rg.y), height: Y(rg.h), borderRadius: U(rg.r) }} />
             {l.fix && <span className="s3-fix" style={place(l, l.fix.length, FIX)}>{l.fix}</span>}
           </Fragment>
         );

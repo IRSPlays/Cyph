@@ -207,7 +207,8 @@
 .s3-marks .s3-mean:hover { background: #fbe9c8; }
 .s3-marks .s3-mean:active { scale: .96; }
 .s3-marks .s3-mean:focus-visible { outline: 2px solid #c07a1c; outline-offset: 2px; }
-.s3-ring { border: 2.5px solid #e2553f; border-radius: 50%; transform: rotate(-2deg); }
+/* the wrong ring: a rounded rectangle round the whole line (ringBox), never tilted, so no stroke pokes through it */
+.s3-marks .s3-ring { box-sizing: border-box; border: 2.5px solid #e2553f; }
 .s3-fix { transform: rotate(-3deg); color: #e2553f; font: 500 max(13px, 4cqw) "Segoe Print", "Bradley Hand", cursive; white-space: nowrap; }
 .s3-gapbox { box-sizing: border-box; padding: .6cqw 2.6cqw; border: 2px dashed #e2553f; border-radius: 2.2cqw;
   color: #a8402c; background: rgba(255, 240, 235, .9); font: max(11px, 2.25cqw)/1.4 "DM Mono", monospace; }

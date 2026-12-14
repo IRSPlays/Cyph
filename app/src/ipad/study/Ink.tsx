@@ -270,6 +270,7 @@ export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSav
   const [saved, setSaved] = useState<"saved" | "saving" | "waiting">(waiting ? "waiting" : "saved");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef({ strokes: waiting?.strokes ?? page.strokes, bg });
+  const [strokes, setStrokes] = useState(latest.current.strokes);
   const send = useCallback(async () => {
     const { strokes, bg: b } = latest.current;
     setSaved("saving");
@@ -278,7 +279,7 @@ export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSav
   }, [page.id, onSaved]);
   const k = useInk({
     W: PAGE_W, H: PAGE_H, initial: latest.current.strokes,
-    onChange: (s) => { latest.current = { ...latest.current, strokes: s }; queuePage(page.id, s, latest.current.bg); setSaved("saving"); clearTimeout(timer.current); timer.current = setTimeout(() => void send(), 700); },
+    onChange: (s) => { latest.current = { ...latest.current, strokes: s }; setStrokes(s); queuePage(page.id, s, latest.current.bg); setSaved("saving"); clearTimeout(timer.current); timer.current = setTimeout(() => void send(), 700); },
   });
   useEffect(() => {
     if (pendingPage(page.id)) void send();
@@ -290,7 +291,7 @@ export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSav
   const setBackground = (b: string) => { setBg(b); latest.current = { ...latest.current, bg: b }; queuePage(page.id, latest.current.strokes, b); void send(); };
   /** Send what is waiting now (Done on a blurt reads the page straight after). True once the server has the page. */
   const flush = useCallback(async () => { clearTimeout(timer.current); if (pendingPage(page.id)) await send(); return !pendingPage(page.id); }, [page.id, send]);
-  return { k, bg, setBackground, saved, flush, node: (
+  return { k, bg, setBackground, saved, flush, strokes, node: (
     <div className={"ip-sheetpg " + bg}>
       <canvas ref={k.cv} width={PAGE_W} height={PAGE_H} style={{ aspectRatio: `${PAGE_W}/${PAGE_H}` }} {...k.handlers} aria-label={`page ${n}`} />
       <span className="ip-pgn">{n}</span>
