@@ -251,6 +251,7 @@ class StepIn(BaseModel):
     had: Optional[bool] = None
     ticks: list[bool] = []
     images: list[dict] = []
+    work: Optional[int] = None                           # which picture is his written working, kept with the attempt
 
 
 class HintIn(BaseModel):

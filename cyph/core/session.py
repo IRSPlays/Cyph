@@ -950,6 +950,8 @@ class Engine:
         out = {"id": q["id"], "text": q["text"], "marks": q["marks"], "origin": q["origin"], "ref": q["ref"], "source": src["title"] if src else "",
                "key": q["key"], "figure": q["figure"] or None, "topic": t.get("name", ""), "topic_id": q["topic_id"],
                "subject": self._subj(q["subject_id"])["name"], "mode": mode, "why": t.get("why") or ""}
+        last = self.st.one("SELECT work_id FROM attempts WHERE question_id=? AND work_id!='' ORDER BY at DESC LIMIT 1", (q["id"],))
+        out["last_work"] = last["work_id"] if last else ""                 # his working from last time, to look back at on a redo
         if mode == "quick":
             out.update(ask=quick.get("ask") or q["text"], options=quick.get("options", []),
                        final_label=(quick.get("final_label") or "Final answer") if q["numeric"] is not None else "", unit=q["unit"] or "")
@@ -1123,7 +1125,18 @@ class Engine:
             return {"attempt": att["id"], "mode": "plan", "had": had}
         if mode == "quick":
             return self._mark_quick(q, t, body, hints)
-        return self._mark_full(q, t, str(body.get("answer") or "").strip(), list(images), hints)
+        res = self._mark_full(q, t, str(body.get("answer") or "").strip(), list(images), hints)
+        res["work_id"] = self._keep_working(res["attempt"], body.get("work"), images)
+        return res
+
+    def _keep_working(self, aid, work, images) -> str:
+        """The board he wrote his working on is kept with the attempt, to see again in Mistakes and on a redo."""
+        if isinstance(work, bool) or not isinstance(work, int) or not 0 <= work < len(images):
+            return ""
+        pic = images[work]
+        fid = self.st.put_file("working.jpg", pic["mime"], pic["data"])
+        self.st.run("UPDATE attempts SET work_id=? WHERE id=?", (fid, aid))
+        return fid
 
     def _mark_quick(self, q, t, body, hints):
         quick = quick_of(_j(q["quick"], None))
@@ -1280,11 +1293,13 @@ class Engine:
                 return {"changed": True, "score": a["max"], "max": a["max"], "points": [], "headline": "You were right: my answer key was wrong. Mark given, and that question is binned.", "again": True}
             return {"changed": False, "score": was, "max": a["max"], "points": _j(a["detail"], []),
                     "headline": "I solved it again and my key holds. If you still disagree, ask me in chat.", "again": True}
-        if a["answer"] == "(picture)":                   # I never read it into lines: re-marking the word would be noise
+        kept = self.st.get_file(a["work_id"]) if a["work_id"] else None   # the working he wrote on the board, kept with the attempt
+        pics = [{"mime": kept[0]["mime"], "data": kept[1]}] if kept else []
+        if a["answer"] == "(picture)" and not pics:      # I never read it into lines: re-marking the word would be noise
             return {"changed": False, "score": was, "max": a["max"], "points": _j(a["detail"], []), "again": True,
                     "headline": "I can't see your picture again from here. Send it to me in chat and we'll settle it."}
         t = self._topic(q["topic_id"]) or {"name": "General"}
-        res = self._mark_full(q, t, a["answer"], [], a["hints"], recheck=True)
+        res = self._mark_full(q, t, "" if a["answer"] == "(picture)" else a["answer"], pics, a["hints"], recheck=True)
         self.st.run("DELETE FROM attempts WHERE id=?", (res["attempt"],))
         score = res["score"]
         self.st.run("UPDATE attempts SET score=?, disputed=1, detail=? WHERE id=?", (max(was, score), json.dumps(res["points"]), aid))

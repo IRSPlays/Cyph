@@ -303,7 +303,7 @@ class StudyStore:
                                      ("pages", "kind", "TEXT DEFAULT 'notes'"), ("pages", "topic_id", "TEXT DEFAULT ''"),
                                      ("pages", "image_id", "TEXT DEFAULT ''"),
                                      ("page_checks", "fed", "TEXT DEFAULT '[]'"), ("patterns", "drill_failed", "TEXT DEFAULT ''"),
-                                     ("notebooks", "topic_id", "TEXT DEFAULT ''"), ("boards", "topic_id", "TEXT DEFAULT ''"),
+                                     ("notebooks", "topic_id", "TEXT DEFAULT ''"), ("boards", "topic_id", "TEXT DEFAULT ''"), ("attempts", "work_id", "TEXT DEFAULT ''"),
                                      ("mistakes", "root", "TEXT DEFAULT ''"), ("mistakes", "root_state", "TEXT DEFAULT ''"),
                                      ("mistakes", "root_q", "INTEGER DEFAULT -1"), ("mistakes", "root_at", "TEXT DEFAULT ''")):
                 if not any(r[1] == col for r in self.db.execute(f"PRAGMA table_info({table})")):
