@@ -496,3 +496,21 @@ describe("layoutMarks places each fix beside its own ring", () => {
     expect(layoutMarks(c, PAGE_H, ink).marks).toEqual([]);
   });
 });
+
+describe("an unreadable page (done, nothing read)", () => {
+  const blank = () => mk({ state: "done", lines: [], missing: [], solid: [], covered: 0, total: 8 });
+  it("is never praised and gets no coverage line", () => {
+    expect(coverageLine(blank())).toBe("");
+    for (const d of ["pc", "ipad", "phone"] as const) {
+      const l = checkLine(blank(), d);
+      expect(l.lines).toEqual(["I couldn't make out any of this page. Write a bit bigger, or check it again."]);
+      expect(l.mood).toBe("confused");
+      expect(l.replies).toEqual(["Try again", "Not now"]);
+    }
+  });
+  it("is not scored as a blurt from memory", () => {
+    expect(blurtLine(blank())).toEqual({ text: "I couldn't make out any of that page. Write a bit bigger, then press Done again.", mood: "confused", replies: ["Try again", "Not now"] });
+    expect(blurtSays("done", true, 0)).toEqual(blurtLine(blank()));
+    expect(blurtSays("done", true, 3)).toBeNull();
+  });
+});

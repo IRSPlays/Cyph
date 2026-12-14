@@ -8,8 +8,13 @@ export const QUIET = "Quiet in class. I'll check after school.";
 const GAP_H = 84;
 const GAP_SPACE = 12;
 
+/** A check that finished but could read nothing on the page: never praise, never a "0 of 8". */
+export const unreadable = (c: Pick<PageCheck, "state" | "lines" | "missing">) => c.state === "done" && c.lines.length === 0 && c.missing.length === 0;
+const UNREADABLE = "I couldn't make out any of this page. Write a bit bigger, or check it again.";
+const UNREADABLE_BLURT = { text: "I couldn't make out any of that page. Write a bit bigger, then press Done again.", mood: "confused", replies: ["Try again", "Not now"] };
+
 export const coverageLine = (c: PageCheck): string =>
-  c.state === "done" && c.total > 0 ? `Covered ${c.covered} of ${c.total} syllabus points` : "";
+  c.state === "done" && c.total > 0 && !unreadable(c) ? `Covered ${c.covered} of ${c.total} syllabus points` : "";
 
 export interface Layout {
   ticks: { y: number; kind: "ok" | "unsure" | "wrong"; n: number }[];
@@ -73,6 +78,7 @@ export function checkLine(c: PageCheck, device: "ipad" | "pc" | "phone"): { line
   if (c.state === "failed") return { lines: ["I couldn't read that page just now."], mood: "confused", replies: ["Try again"] };
   if (c.state === "reading" || c.state === "queued") return { lines: ["Reading your page…"], mood: "think", replies: [] };
   if (c.state !== "done" || c.total <= 0) return { lines: [], mood: "rest", replies: [] };
+  if (unreadable(c)) return { lines: [UNREADABLE], mood: "confused", replies: ["Try again", "Not now"] };
 
   const k = c.missing.length;
   if (k === 0) return { lines: [`All ${c.total} points are in your notes. Nice.`], mood: "proud", replies: ["Test me"] };
@@ -232,6 +238,7 @@ export function leaveCheck(id: string, dirty: Set<string>, snap: { id: string; q
 export const BLURT_REPLIES = ["Sort the cards", "Explain the gaps", "Blurt again"];
 /** What Cyph says about a marked blurt page: how much came from memory, and how many lines were wrong (fixed beside them). */
 export function blurtLine(c: PageCheck): { text: string; mood: string; replies: string[] } {
+  if (unreadable(c)) return { ...UNREADABLE_BLURT, replies: [...UNREADABLE_BLURT.replies] };
   const wrong = c.lines.filter((l) => l.mark === "wrong").length;
   let text = `You got ${c.solid.length} of ${c.total} from memory.`;
   if (wrong) text += ` ${wrong} wrong, fixed beside your writing.`;
@@ -249,7 +256,8 @@ export function blurtClock(left: number): string {
 }
 
 /** What Cyph says on a blurt page whose check did not mark it; null when blurtLine (or "Reading your page…") covers it. */
-export function blurtSays(state: CheckState, inked = false): { text: string; mood: string; replies: string[] } | null {
+export function blurtSays(state: CheckState, inked = false, read = -1): { text: string; mood: string; replies: string[] } | null {
+  if (state === "done" && read === 0) return { ...UNREADABLE_BLURT, replies: [...UNREADABLE_BLURT.replies] };
   if (state === "failed") return { text: "I couldn't read that page.", mood: "confused", replies: ["Try again", "Not now"] };
   if (state === "empty" && !inked) return { text: "Nothing on the page yet.", mood: "curious", replies: ["Keep writing", "Not now"] };
   return null;

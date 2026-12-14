@@ -67,7 +67,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
     for (const s of lib.data ?? []) { const t = [...s.topics, ...(s.upper ?? []), ...(s.lower ?? [])].find((x) => x.id === tid); if (t) return t.name; }
     return c?.topic || "";
   }, [lib.data, page?.topic_id, c?.topic_id, c?.topic]);
-  const marked = blurt && c?.state === "done" && !c.changed;
+  const marked = blurt && c?.state === "done" && !c.changed && c.lines.length > 0;   // nothing read is not a mark: Done and Try again stay
   const [finishing, setFinishing] = useState(false);
   const [resOpen, setResOpen] = useState(false);
   const [again, setAgain] = useState(false);
@@ -183,7 +183,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
     if (said) return said;
     if (blurt) {
       if (finishing || mode === "reading") return { text: "Reading your page…", mood: "think", status: "reading your page", replies: [] };
-      const says = c ? blurtSays(c.state, wrote === cur?.id || !!page?.strokes.length) : null;
+      const says = c ? blurtSays(c.state, wrote === cur?.id || !!page?.strokes.length, c.lines.length) : null;
       if (says) {
         const act: Record<string, () => void> = { "Try again": () => { closeCyph(); void finish(); }, "Keep writing": () => closeCyph() };
         return { text: says.text, mood: says.mood, status: c?.state === "failed" ? "couldn't read it" : "waiting for your writing", replies: says.replies.map((label) => act[label] ? { label, onPick: act[label] } : NOT_NOW(label)) };
