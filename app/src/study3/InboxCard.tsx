@@ -28,7 +28,7 @@ async function b64(f: File): Promise<string> {
   return btoa(s);
 }
 
-/** Every dropped file goes up as waiting, in order, one request at a time, with no subject: he picks that per file. */
+/** Every dropped file goes up as waiting, in order, one request at a time, with no subject: he picks that once for all, or per file. */
 export async function uploadAll(files: File[]): Promise<void> {
   for (const f of files) {
     const mime = mimeOf(f);
@@ -64,7 +64,8 @@ export function InboxCard({ showCyph = true }: { showCyph?: boolean }) {
   const more = q && q.queued > 0 ? <p className="s3-dim s3-more">{q.queued} more waiting</p> : null;
   let body;
   if (!cur) body = <Drop busy={busy} onFiles={(fs) => run(() => uploadAll(fs))} doneToday={q?.done_today ?? 0} />;
-  else if (cur.status === "waiting") body = <Waiting key={cur.id} f={cur} subjects={lib.data ?? []} busy={busy} onFile={(s, t) => run(() => api.sourceFile(cur.id, s, t))} onUndo={() => run(() => api.sourceDelete(cur.id))} />;
+  else if (cur.status === "waiting") body = <Waiting key={cur.id} f={cur} more={q?.queued ?? 0} subjects={lib.data ?? []} busy={busy} onFile={(s, t) => run(() => api.sourceFile(cur.id, s, t))}
+    onFileAll={(s, t) => run(async () => { const r = await api.inboxFileAll(s, t); toast(`Reading ${r.filed} file${r.filed === 1 ? "" : "s"} as ${lib.data?.find((x) => x.id === s)?.name ?? s}.`); })} onUndo={() => run(() => api.sourceDelete(cur.id))} />;
   else if (cur.status === "processing") body = (
     <div className="s3-card s3-inbox">
       <p className="s3-dim">{cur.title} · {cur.subject}</p>
@@ -78,7 +79,7 @@ export function InboxCard({ showCyph = true }: { showCyph?: boolean }) {
       <div className="s3-row"><button className="s3-btn s3-main" disabled={busy} onClick={() => run(() => api.studyRetry(cur.id))}>Retry</button><button className="s3-btn" disabled={busy} onClick={() => run(() => api.sourceDelete(cur.id))}>Remove it</button></div>
     </div>
   );
-  else body = <Receipt f={cur} busy={busy} onSort={() => setSorting(cur.subject_id ?? "")} onDone={() => run(() => api.sourceDone(cur.id))} />;
+  else body = <Receipt f={cur} more={q?.queued ?? 0} busy={busy} onSort={() => setSorting(cur.subject_id ?? "")} onDone={() => run(() => api.sourceDone(cur.id))} onDoneAll={() => run(() => api.inboxDoneAll())} />;
   return <div className="s3-inboxwrap">{body}{more}</div>;
 }
 
@@ -93,14 +94,14 @@ function Drop({ busy, onFiles, doneToday }: { busy: boolean; onFiles: (f: File[]
       onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}
     >
       <p className="s3-h3">Add slides, PDF or a Flow export</p>
-      <p className="s3-dim">Drop them here, as many as you like. You pick the subject for each one.{doneToday ? ` ${doneToday} done today.` : ""}</p>
+      <p className="s3-dim">Drop them here, as many as you like. Pick one subject for all of them, or go one at a time.{doneToday ? ` ${doneToday} done today.` : ""}</p>
       <button className="s3-btn s3-main" disabled={busy} onClick={() => pick.current?.click()}>{busy ? "Uploading…" : "Choose files"}</button>
       <input ref={pick} type="file" multiple accept={ACCEPT} hidden aria-label="Choose files to add" onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
     </div>
   );
 }
 
-function Waiting({ f, subjects, busy, onFile, onUndo }: { f: InboxFile; subjects: LibSubject[]; busy: boolean; onFile: (subject: string, topic?: string) => void; onUndo: () => void }) {
+function Waiting({ f, more, subjects, busy, onFile, onFileAll, onUndo }: { f: InboxFile; more: number; subjects: LibSubject[]; busy: boolean; onFile: (subject: string, topic?: string) => void; onFileAll: (subject: string, topic?: string) => void; onUndo: () => void }) {
   const [sid, setSid] = useState<string>("");
   const [tid, setTid] = useState<string>("");
   const s = subjects.find((x) => x.id === sid);
@@ -123,12 +124,16 @@ function Waiting({ f, subjects, busy, onFile, onUndo }: { f: InboxFile; subjects
           </select>
         </label>
       )}
-      <div className="s3-row"><button className="s3-go" disabled={!sid || busy} onClick={() => onFile(sid, tid || undefined)}>Read it</button>{!sid && <span className="s3-dim">Pick a subject first</span>}</div>
+      <div className="s3-row">
+        <button className="s3-go" disabled={!sid || busy} onClick={() => onFile(sid, tid || undefined)}>Read it</button>
+        {more > 0 && <button className="s3-btn" disabled={!sid || busy} onClick={() => onFileAll(sid, tid || undefined)}>Read all {more + 1}{s ? ` as ${s.name}` : ""}</button>}
+        {!sid && <span className="s3-dim">Pick a subject first</span>}
+      </div>
     </div>
   );
 }
 
-function Receipt({ f, busy, onSort, onDone }: { f: InboxFile; busy: boolean; onSort: () => void; onDone: () => void }) {
+function Receipt({ f, more, busy, onSort, onDone, onDoneAll }: { f: InboxFile; more: number; busy: boolean; onSort: () => void; onDone: () => void; onDoneAll: () => void }) {
   const r = f.receipt ?? { summary: "", drafts: 0, questions: 0, topic: "", missing: [] };
   const line = [r.topic || f.subject, `${r.drafts} draft card${r.drafts === 1 ? "" : "s"}`, `${r.questions} question${r.questions === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   return (
@@ -142,6 +147,7 @@ function Receipt({ f, busy, onSort, onDone }: { f: InboxFile; busy: boolean; onS
       <div className="s3-row">
         {r.drafts > 0 && <button className="s3-go" disabled={busy} onClick={onSort}>Sort the {r.drafts} card{r.drafts === 1 ? "" : "s"}</button>}
         <button className={"s3-btn" + (r.drafts ? "" : " s3-main")} disabled={busy} onClick={onDone}>Done, next file</button>
+        {more > 0 && <button className="s3-btn" disabled={busy} onClick={onDoneAll} title="Their draft cards wait in Drafts">Done with every read file</button>}
       </div>
     </div>
   );

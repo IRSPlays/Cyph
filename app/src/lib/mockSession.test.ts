@@ -61,6 +61,17 @@ describe("mock v3 routes", () => {
     const filed = await api("POST", `/study/sources/${q.current.id}/file`, { subject: "Physics", topic: "Moments" });
     expect(filed.status).toBe("processing");
   });
+  it("files every waiting upload with one pick, and clears every read one at once", async () => {
+    const api = make();
+    await api("POST", "/study/inbox", { title: "new.pdf", mime: "application/pdf", data: "" });
+    const before = await api("GET", "/study/inbox/current");
+    const r = await api("POST", "/study/inbox/file-all", { subject: "Physics" });
+    expect(r.filed).toBe(before.queued + 1);
+    expect(r.current.status).toBe("processing");
+    await expect(api("POST", "/study/inbox/file-all", { subject: "Nope" })).rejects.toMatchObject({ status: 404 });
+    const left = await api("POST", "/study/inbox/done-all");
+    expect(left.current?.status).not.toBe("ready");               // nothing was ready yet: still reading
+  });
   it("swipes drafts and reviews with four ratings", async () => {
     const api = make();
     const d = await api("GET", "/study/drafts");

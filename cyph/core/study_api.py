@@ -761,6 +761,18 @@ def add_study_routes(app, d, auth, changed):
     def inbox_current(dev: dict = Depends(auth)):
         return guard(lambda: svc().inbox_view())
 
+    @app.post("/study/inbox/file-all")
+    def inbox_file_all(body: FileIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().file_waiting(body.subject, body.topic))
+        changed("study")
+        return got
+
+    @app.post("/study/inbox/done-all")
+    def inbox_done_all(dev: dict = Depends(auth)):
+        got = guard(lambda: svc().finish_read())
+        changed("study")
+        return got
+
     @app.post("/study/sources/{rid}/file")
     def source_file(rid: str, body: FileIn, dev: dict = Depends(auth)):
         got = guard(lambda: svc().file_source(rid, body.subject, body.topic))

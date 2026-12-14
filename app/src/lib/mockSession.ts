@@ -176,7 +176,7 @@ export function createMockSession(c: Ctx) {
         flags: [], minutes_default: device === "phone" ? 15 : 35 };
     }
     if (route === "/study/goal" && method === "POST") { goalTarget = Math.max(5, Math.min(200, Number(b.target) || 30)); c.changed("study"); return goal(); }
-    if (route === "/study/inbox/current") {
+    const inboxView = () => {
       const todo = c.sources.filter((s) => !s.reviewed).sort((a, z) => Number(a.status === "waiting") - Number(z.status === "waiting") || String(a.created).localeCompare(String(z.created)));
       const done = c.sources.filter((s) => s.reviewed && String(s.created).slice(0, 10) === c.today()).length;
       const s = todo[0];
@@ -185,6 +185,32 @@ export function createMockSession(c: Ctx) {
       if (s.status === "ready") { const n = c.notes.find((x) => x.source_id === s.id); cur.receipt = { summary: `Read ${s.title}: the main ideas, worked examples and the questions at the end.`, drafts: c.cards.filter((k) => (k as unknown as Rec).source_id === s.id && k.state === "draft").length,
         questions: qs.filter((q) => q.source_id === s.id && q.state === "active").length, topic: topic((n?.topic_id as string) ?? null)?.name ?? "", missing: ["Why the turning effect grows with distance"] }; }
       return { current: cur, queued: todo.length - 1, done_today: done };
+    };
+    const fileOne = (s: Rec, to: { id: string; name: string }, tname: string) => {
+      Object.assign(s, { subject_id: to.id, topic_id: c.topicOf(to.id, tname), status: "processing", error: "" });
+      setTimeout(() => {
+        s.status = "ready";
+        c.addNote(to.id, String(s.title), "Notes read from " + s.title, tname, "import", s.id as string);
+        for (const [f, k] of [["What is the SI unit of moment?", "Newton metre, N m"], ["What does a moment depend on?", "The force and its perpendicular distance from the pivot."]]) (c.addCard(to.id, f, k, "draft", tname) as unknown as Rec).source_id = s.id;
+        addQ(to.name, tname, { ref: "Q1", source_id: s.id as string, text: "A 20 N force acts 0.30 m from a pivot. Find its moment.", scheme: [{ point: "moment = F × d" }, { point: "6.0 N m", final: true }], answer: "6.0 N m", numeric: 6, unit: "N m",
+          quick: { ask: "A 20 N force acts 0.30 m from a pivot. Which formula gives its moment?", options: ["F × d", "F ÷ d", "F + d"], correct: 0, final_label: "Moment", explain: "Moment is force times perpendicular distance." } });
+        c.changed("study");
+      }, 1500);
+    };
+    if (route === "/study/inbox/current") return inboxView();
+    if (route === "/study/inbox/file-all" && method === "POST") {      // server: StudyService.file_waiting
+      const to = subByName(String(b.subject ?? ""));
+      if (!to) return fail(404, "no such subject");
+      const tname = c.topics.find((x) => x.id === b.topic)?.name ?? "Moments";
+      const waiting = c.sources.filter((s) => !s.reviewed && s.status === "waiting");
+      for (const s of waiting) fileOne(s, to, tname);
+      c.changed("study");
+      return { ...inboxView(), filed: waiting.length };
+    }
+    if (route === "/study/inbox/done-all" && method === "POST") {      // server: StudyService.finish_read
+      for (const s of c.sources) if (!s.reviewed && s.status === "ready") s.reviewed = 1;
+      c.changed("study");
+      return inboxView();
     }
     if ((m = route.match(/^\/study\/sources\/([^/]+)\/(file|done)$/)) && method === "POST") {
       const s = c.sources.find((x) => x.id === m![1]);
@@ -194,16 +220,8 @@ export function createMockSession(c: Ctx) {
       if (!to) return fail(404, "no such subject");
       if (s.status !== "waiting" && s.status !== "failed") return fail(409, "that file is already filed");
       const tname = c.topics.find((x) => x.id === b.topic)?.name ?? (String(b.topic ?? "").trim() || "Moments");
-      Object.assign(s, { subject_id: to.id, topic_id: c.topicOf(to.id, tname), status: "processing", error: "" });
+      fileOne(s, to, tname);
       c.changed("study");
-      setTimeout(() => {
-        s.status = "ready";
-        c.addNote(to.id, String(s.title), "Notes read from " + s.title, tname, "import", s.id as string);
-        for (const [f, k] of [["What is the SI unit of moment?", "Newton metre, N m"], ["What does a moment depend on?", "The force and its perpendicular distance from the pivot."]]) (c.addCard(to.id, f, k, "draft", tname) as unknown as Rec).source_id = s.id;
-        addQ(to.name, tname, { ref: "Q1", source_id: s.id as string, text: "A 20 N force acts 0.30 m from a pivot. Find its moment.", scheme: [{ point: "moment = F × d" }, { point: "6.0 N m", final: true }], answer: "6.0 N m", numeric: 6, unit: "N m",
-          quick: { ask: "A 20 N force acts 0.30 m from a pivot. Which formula gives its moment?", options: ["F × d", "F ÷ d", "F + d"], correct: 0, final_label: "Moment", explain: "Moment is force times perpendicular distance." } });
-        c.changed("study");
-      }, 1500);
       return s;
     }
     if (route === "/study/session" && method === "POST") {

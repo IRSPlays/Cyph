@@ -110,6 +110,35 @@ class TestFiling(Base):
         self.assertIn("topic_id", row)
 
 
+class TestFileAll(Base):
+    """Ten files from one subject are one pick, not ten (he asked: "don't let me choose one by one")."""
+    def test_one_pick_files_every_waiting_upload(self):
+        ids = [self.svc.import_source(None, f"{n}.txt", "text/plain", text=f"limiting reagent {n}")["id"] for n in "abc"]
+        v = self.svc.file_waiting("Chemistry")
+        self.assertEqual(v["filed"], 3)
+        self.assertEqual({self.store.source(i)["subject_id"] for i in ids}, {self.chem})
+        self.assertEqual({self.store.source(i)["status"] for i in ids}, {"ready"})
+        self.assertEqual(sum(1 for c in self.ai.calls if "Turn the attached study material" in str(c)), 3)
+
+    def test_it_leaves_filed_and_failed_files_alone(self):
+        done = self.svc.import_source(None, "done.txt", "text/plain", text="one")
+        self.svc.file_source(done["id"], "Physics")
+        wait = self.svc.import_source(None, "wait.txt", "text/plain", text="two")
+        self.svc.file_waiting("Chemistry")
+        self.assertEqual(self.store.source(done["id"])["subject_id"], self.store.subject("Physics")["id"])
+        self.assertEqual(self.store.source(wait["id"])["subject_id"], self.chem)
+        self.assertEqual(self.svc.file_waiting("Chemistry")["filed"], 0)
+
+    def test_done_with_everything_read_approves_nothing(self):
+        for n in "ab":
+            self.svc.import_source(None, f"{n}.txt", "text/plain", text=f"limiting reagent {n}")
+        self.svc.file_waiting("Chemistry")
+        later = self.svc.import_source(None, "later.txt", "text/plain", text="three")                     # still to pick
+        v = self.svc.finish_read()
+        self.assertEqual((v["current"]["id"], v["queued"], v["done_today"]), (later["id"], 0, 2))
+        self.assertEqual(self.store.stats()["drafts"], 4)                 # every draft still waits for his swipe
+
+
 class TestRoutes(Base):
     def tearDown(self):
         if getattr(self, "devices", None):
@@ -131,6 +160,10 @@ class TestRoutes(Base):
         self.assertEqual((f["status"], f["topic_id"]), ("ready", tid))
         self.assertEqual(c.post(f"/study/sources/{s['id']}/file", headers=h, json={"subject": "Chemistry"}).status_code, 409)
         self.assertIsNone(c.post(f"/study/sources/{s['id']}/done", headers=h).json()["current"])
+        c.post("/study/inbox", headers=h, json={"title": "b.txt", "mime": "text/plain", "text": "two"})
+        c.post("/study/inbox", headers=h, json={"title": "c.txt", "mime": "text/plain", "text": "three"})
+        self.assertEqual(c.post("/study/inbox/file-all", headers=h, json={"subject": "Chemistry"}).json()["filed"], 2)
+        self.assertIsNone(c.post("/study/inbox/done-all", headers=h).json()["current"])
 
 
 if __name__ == "__main__":

@@ -1457,6 +1457,27 @@ class StudyService:
         self._start(sid)
         return self.store.source(sid)
 
+    def file_waiting(self, subject_ref: str, topic_id: str | None = None) -> dict:
+        """One pick for every upload still waiting: each gets this subject (and topic) and is read, two at a time in the
+        background. Files already filed, reading, read or failed keep what they have."""
+        subj = self._his_choice(subject_ref, topic_id)
+        with self.store.lock:
+            ids = [r[0] for r in self.store.db.execute("SELECT id FROM sources WHERE status='waiting' AND reviewed=0 ORDER BY created, rowid")]
+            for sid in ids:
+                self.store.db.execute("UPDATE sources SET subject_id=?, topic_id=?, status='processing', error='' WHERE id=? AND status='waiting'",
+                                      (subj["id"], topic_id or "", sid))
+            self.store.db.commit()
+        self.changed("study")
+        for sid in ids:
+            self._start(sid)
+        return {**self.inbox_view(), "filed": len(ids)}
+
+    def finish_read(self) -> dict:
+        """He is done with every file Cyph has read. Their drafts stay in Drafts; failed and unread files stay in the inbox."""
+        self.store.run("UPDATE sources SET reviewed=1 WHERE status='ready' AND reviewed=0")
+        self.changed("study")
+        return self.inbox_view()
+
     def _receipt(self, s: dict) -> dict:
         st = self.store
         out = st.outputs(s["id"])
