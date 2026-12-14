@@ -109,7 +109,7 @@ export function nbMode(check: Pick<CheckSummary, "state"> | null, quiet: boolean
   return quiet ? "quiet" : "plain";
 }
 
-export type ReplyAction = "confirm" | "test" | "explain" | "queue" | "pick";
+export type ReplyAction = "confirm" | "test" | "explain" | "queue" | "pick" | "fix" | "hint";
 /** What one of Cyph's notes-check reply labels does, so every device maps them the same way. */
 export function replyAction(label: string): ReplyAction | null {
   if (/^Yes, \S/.test(label)) return "confirm";
@@ -117,6 +117,9 @@ export function replyAction(label: string): ReplyAction | null {
   if (label === "Explain the gaps" || label === "Explain the gaps to me") return "explain";
   if (label === "Try again") return "queue";
   if (label === "Pick the topic" || label === "Pick the subject") return "pick";
+  if (/^Fix line \d+$/.test(label)) return "fix";          // a dissected answer (lib/mistakes.ts replyLabel)
+  if (label === "Hint") return "hint";
+  if (label === "Explain it") return "explain";
   return null;
 }
 

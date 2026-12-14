@@ -1,3 +1,4 @@
+import "./study3.css";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { ringBox } from "../lib/mistakes";

@@ -6,7 +6,11 @@ import { MAX_PICS, toPic } from "../../lib/pics";
 import { studyInbox, studyNow } from "../../lib/resources";
 import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
-import type { DebriefOut, MarkPoint, Pic, SessionStep, SessionView, StepResult } from "../../lib/types";
+import { dissectReplies, fixLabel, replyLabel } from "../../lib/mistakes";
+import { replyAction } from "../../lib/notesCheck";
+import type { DebriefOut, Dissect, MarkPoint, Pic, SessionStep, SessionView, StepResult } from "../../lib/types";
+import { Dissection } from "../../study3/Dissection";
+import { MistakeLesson } from "../../study3/MistakeLesson";
 import { errText, Failed, Icon, Rich, Str } from "../kit";
 import { InkPad, type PadHandle } from "./Ink";
 import { AskCyph } from "./Lesson";
@@ -186,6 +190,7 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside }: { sid
   const [sending, setSending] = useState(false);
   const [typing, setTyping] = useState(false);
   const [inked, setInked] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);     // the ink JPEG he was marked on; null when typed or photos only
   const pad = useRef<PadHandle>(null);
   const file = useRef<HTMLInputElement>(null);
   const go = async (b: Parameters<typeof api.studyStep>[1]) => { setSending(true); try { await send(b); } finally { setSending(false); } };
@@ -208,7 +213,7 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside }: { sid
       {!lastHint && hints.length < 4 && <button className="ip-chip sm am" style={{ marginTop: 8 }} onClick={() => void hint()}>{hints.length ? "Another hint" : "Stuck? Give me a hint"}</button>}
     </div>
   );
-  const after = res && <Marked res={res} q={q} setRes={setRes} next={next} busy={busy} />;
+  const after = res && <Marked res={res} q={q} setRes={setRes} next={next} busy={busy} image={sent ? "data:image/jpeg;base64," + sent : undefined} onHint={() => void hint()} />;
 
   if (q.mode === "quick") {
     const needVal = !!q.final_label;
@@ -257,6 +262,7 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside }: { sid
     try {
       const ink = !typing ? pad.current?.jpeg() : null;
       const images = [...pics.map(({ mime, data }) => ({ mime, data })), ...(ink ? [{ mime: "image/jpeg", data: ink }] : [])];
+      setSent(ink ?? null);
       await send({ answer: typing ? text : "", images });
     } finally { setSending(false); }
   };
@@ -291,8 +297,22 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside }: { sid
 }
 
 const MARK = (p: MarkPoint) => (p.got === true ? "✓" : p.got === false ? "✗" : "?");
-function Marked({ res, q, setRes, next, busy }: { res: StepResult; q: NonNullable<SessionStep["q"]>; setRes: (r: StepResult) => void; next: () => void; busy: boolean }) {
+function Marked({ res, q, setRes, next, busy, image, onHint }: {
+  res: StepResult; q: NonNullable<SessionStep["q"]>; setRes: (r: StepResult) => void; next: () => void; busy: boolean; image?: string; onHint?: () => void;
+}) {
   const [again, setAgain] = useState(false);
+  const [fixLine, setFixLine] = useState(false);
+  const [lesson, setLesson] = useState(false);
+  const d = res.dissect ?? null;
+  // a confirm or fix changes the dissection; "that line is right" (no dissect) leaves Cyph's answer as the headline
+  const onDissect = (nd: Dissect | null, said?: string) => setRes({ ...res, dissect: nd ? { ...nd, say: said ?? nd.say } : null, ...(nd || !said ? {} : { headline: said }) });
+  const pick = (label: string) => {
+    switch (replyAction(label)) {
+      case "fix": setLesson(false); setFixLine(true); break;
+      case "hint": onHint?.(); break;
+      case "explain": setLesson(true); break;
+    }
+  };
   const [given, setGiven] = useState(false);
   const [flagOpen, setFlagOpen] = useState(false);
   const [flagged, setFlagged] = useState<string | null>(null);
@@ -318,7 +338,17 @@ function Marked({ res, q, setRes, next, busy }: { res: StepResult; q: NonNullabl
           <div><Rich text={p.point} inline />{p.got === true && p.quote && <small><Rich text={`“${p.quote}”`} inline /></small>}{p.got !== true && p.why && <small><Rich text={p.why} inline /></small>}{p.checked && <small>Number checked by calculation.</small>}</div>
         </div>
       ))}
-      {res.slip && <p className="ip-small" style={{ marginTop: 8 }}>Your usual slip: {res.slip}</p>}
+      {d ? (
+        <div className="ip-dlight" style={{ marginTop: 10 }}>
+          <p className="ip-say" style={{ fontSize: 18, margin: "4px 0 8px" }}><Rich text={d.say} inline /></p>
+          <Dissection d={d} image={image} fixLine={fixLine} onChange={onDissect} onFixDone={() => setFixLine(false)} />
+          <div className="ip-row2" style={{ marginTop: 8 }}>
+            {dissectReplies(d).map((a) => { const label = replyLabel(a, d); return <button key={a} className={"ip-chip sm" + (a === "fix" ? " am" : "")} onClick={() => pick(label)}>{label}</button>; })}
+          </div>
+          {lesson && <MistakeLesson mid={d.mistake} className="ip-sheet center ip-mlesson" fixLabel={fixLabel(d)} onClose={() => setLesson(false)}
+            onFix={d.state === "fixed" ? undefined : () => { setLesson(false); setFixLine(true); }} />}
+        </div>
+      ) : res.slip && <p className="ip-small" style={{ marginTop: 8 }}>Your usual slip: {res.slip}</p>}
       {given && <p className="ip-small" style={{ color: "var(--ne)" }}>I checked again. Mark given. My bad.</p>}
       <div className="ip-row2" style={{ marginTop: 14 }}>
         <button className="ip-chip go lg" disabled={busy} onClick={next}>Next</button>

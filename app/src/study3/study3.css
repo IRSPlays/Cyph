@@ -280,3 +280,7 @@
 .s3-mlesson { position: fixed; inset: 6vh 8vw; z-index: 40; overflow: auto; padding: 22px 26px; border-radius: 22px; background: #141a10;
   border: 1px solid #3a4a2b; box-shadow: 0 30px 80px #000a; display: flex; flex-direction: column; gap: 12px; }
 @media (prefers-reduced-motion: no-preference) { .s3-dfixed .s3-dtext { transition: color .3s; } }
+/* the iPad's light paper (d-ipad-*): white card, pale rules */
+.ip-dlight .s3-paper { --paper: #fff; background-color: #fff; background-image: repeating-linear-gradient(transparent 0 37px, #e6e2d4 37px 38px); }
+.ip-dlight .s3-dpic { background: #fff; }
+.ip-mlesson { max-height: min(86vh, 760px); display: flex; flex-direction: column; gap: 12px; }

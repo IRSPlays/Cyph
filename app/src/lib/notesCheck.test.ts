@@ -109,6 +109,14 @@ describe("checkLine", () => {
   });
 });
 
+describe("replyAction on a dissected answer", () => {
+  it("maps Fix line N, Hint and Explain it", () => {
+    expect(replyAction("Fix line 3")).toBe("fix");
+    expect(replyAction("Hint")).toBe("hint");
+    expect(replyAction("Explain it")).toBe("explain");
+  });
+});
+
 describe("replyAction", () => {
   it("maps Cyph's reply labels to what they do", () => {
     expect(replyAction("Yes, lattice")).toBe("confirm");
