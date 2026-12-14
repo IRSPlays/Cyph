@@ -6,7 +6,7 @@ from pathlib import Path
 
 from cyph.clock import TZ
 from cyph.core import syllabus
-from cyph.core.dissect import balanced, first_break, ordinal, step_ok, week_count
+from cyph.core.dissect import _box, balanced, first_break, ordinal, step_ok, week_count
 from cyph.core.planner import Planner
 from cyph.core.study import StudyError, StudyService, StudyStore, new_id, now_iso
 from tests.test_core_session import QUAD, ROOTS, Base, FakeAI
@@ -147,6 +147,13 @@ class DissectBase(Base):
         return pid
 
 
+class TestBoxes(unittest.TestCase):
+    def test_a_box_must_run_top_left_to_bottom_right(self):                   # review M10
+        self.assertIsNone(_box([500, 500, 100, 100]))
+        self.assertIsNone(_box([100, 500, 100, 900]))
+        self.assertEqual(_box([100, 50, 200, 900]), [100, 50, 200, 900])
+
+
 class TestDissect(DissectBase):
     def test_a_right_answer_is_not_dissected(self):
         r = self.mark(self.ask(), "(x-2)(x-3)=0\nx = 2 or x = 3", final="x = 2 or x = 3")
@@ -259,6 +266,44 @@ class TestConfirmFix(DissectBase):
     def test_confirm_without_text_is_refused(self):
         self.ai.dissect = PIC; d = self.picture_mistake()["dissect"]
         with self.assertRaises(StudyError): self.eng.dissect.confirm(d["mistake"], False, "")
+
+    def test_copying_the_line_before_is_not_a_fix(self):                      # review M1
+        mid = self.typed_mistake()["dissect"]["mistake"]
+        r = self.eng.dissect.fix(mid, "x^2 - 5x + 6 = 0")
+        self.assertFalse(r["ok"]); self.assertIn("line 1", r["say"])
+        self.assertEqual(self.store.one("SELECT state FROM mistakes WHERE id=?", (mid,))["state"], "confirmed")
+
+    def test_a_fix_with_no_known_right_step_asks_the_judge(self):             # review M1/M2
+        mid = self.typed_mistake()["dissect"]["mistake"]
+        self.store.run("UPDATE mistakes SET right='' WHERE id=?", (mid,))
+        self.ai.judge = {"ok": True}
+        r = self.eng.dissect.fix(mid, "(x-2)(x-3) = 0")
+        self.assertEqual(self.ai.judges, 1); self.assertTrue(r["ok"])
+
+    def test_a_fixed_line_shows_what_he_wrote(self):                          # review M2
+        mid = self.typed_mistake()["dissect"]["mistake"]
+        d = self.eng.dissect.fix(mid, "(x-2)(x-3) = 0")["dissect"]
+        self.assertEqual(d["lines"][1]["fix"], "(x-2)(x-3) = 0")
+        self.assertNotIn("fix", d["lines"][0])
+
+    def test_confirm_only_works_on_an_open_reading(self):                     # review M3
+        mid = self.typed_mistake()["dissect"]["mistake"]                       # typed: already confirmed
+        for ok, text in ((True, ""), (False, "(x-2)(x-3)=0")):
+            with self.assertRaises(StudyError) as e: self.eng.dissect.confirm(mid, ok, text)
+            self.assertEqual(e.exception.code, 409)
+        self.assertEqual(self.ai.dissects, 1)
+
+    def test_a_typed_last_line_with_photos_of_the_working_reads_the_photos(self):   # review M5
+        self.ai.dissect = PIC; self.ai.marks, self.ai.final = ALL_WRONG, "x = -2 or x = -3"
+        r = self.eng._mark_full(self.ask(), {"name": "Quadratics"}, "x = -2 or x = -3", [{"mime": "image/jpeg", "data": b"ink"}], 0)
+        d = r["dissect"]
+        self.assertEqual(d["state"], "open"); self.assertEqual(d["lines"][1]["text"], "(x+2)(x+3)=0")
+        self.assertIn("x = -2 or x = -3", self.ai.calls[-1])                   # the typed line still reaches the model
+
+    def test_long_typed_working_with_a_photo_stays_typed(self):
+        self.ai.dissect = SIGN; self.ai.marks, self.ai.final = ALL_WRONG, "x = -2 or x = -3"
+        d = self.eng._mark_full(self.ask(), {"name": "Quadratics"}, WRONG, [{"mime": "image/jpeg", "data": b"ink"}], 0)["dissect"]
+        self.assertEqual(d["state"], "confirmed")
 
     def test_a_stored_step_shows_the_live_dissection(self):
         self.ai.dissect = PIC; r0 = self.picture_mistake()

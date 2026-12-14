@@ -280,6 +280,8 @@ def _box(v):
         return None
     if not all(isinstance(n, (int, float)) and not isinstance(n, bool) and 0 <= n <= 1000 for n in v):
         return None
+    if not (v[0] < v[2] and v[1] < v[3]):                     # top-left above and left of bottom-right, or the ring misdraws
+        return None
     return list(v)
 
 
@@ -350,7 +352,9 @@ class Dissector:
         except ValueError:
             scheme = []
         pts = [{"point": p.get("point"), "got": p.get("got"), **({"why": p["why"]} if p.get("why") else {})} for p in marked.get("points", [])]
-        work = "(in the attached picture)" if picture else "\n".join(f"{i}. {r['text']}" for i, r in enumerate(rows, 1))
+        typed = str(answer or "").strip()
+        work = ("(in the attached picture)" + (f"; he also typed: {typed}" if typed else "")) if picture else \
+            "\n".join(f"{i}. {r['text']}" for i, r in enumerate(rows, 1))
         prompt = (f"Question ({q['marks']} marks): {q['text']}\nScheme: {json.dumps(scheme)}\n"
                   + (f"Known answer: {q['answer']}\n" if q["answer"] else "")
                   + f"His working:\n{work}\nHow it was marked: {json.dumps(pts)}\n"
@@ -389,7 +393,7 @@ class Dissector:
         flagged step right); _Broken when the reply cannot be used. The model call itself may raise."""
         subject = self.eng._subj(q["subject_id"])["name"]
         typed = split_lines(answer)
-        picture = bool(images) and not typed
+        picture = bool(images) and len(typed) <= 2          # a typed last line with the working in photos reads the photos
         fin = next((p for p in marked.get("points", []) if p.get("final")), None)
         code_why = str(fin.get("why") or "") if fin and fin.get("checked") and fin.get("got") is False else ""
         unit_rule = "units" if code_why.startswith("The unit") else "sigfigs" if "significant" in code_why else ""
@@ -480,6 +484,8 @@ class Dissector:
     def confirm(self, mid: str, ok: bool, text: str = "") -> dict:
         """He checks how I read the flagged line of his picture: Yes, or No with the line as he wrote it."""
         m = self._row(mid)
+        if m["state"] != "open":
+            raise StudyError("that line is already settled", 409)
         if ok:
             self.st.run("UPDATE mistakes SET state='confirmed' WHERE id=?", (mid,))
             return {"dissect": self.view(mid)}
@@ -526,9 +532,11 @@ class Dissector:
         n = int(m["line"] or 0)
         prev = rows[n - 2]["text"] if 2 <= n <= len(rows) else ""
         p = step_ok(prev, text) if prev else None
-        if p is False:
+        if prev and _same(prev, text):
+            ok, why = False, f"that's line {n - 1} again. Write the next step."
+        elif p is False:
             ok, why = False, f"that line doesn't follow from line {n - 1}."
-        elif p is True and step_ok(text, m["right"] or "") is not False:
+        elif p is True and m["right"] and step_ok(text, m["right"]) is True:
             ok, why = True, ""
         else:
             subject = self.eng._subj(m["subject_id"])["name"]
@@ -556,8 +564,8 @@ class Dissector:
             return None
         rows = json.loads(m["lines"] or "[]")
         n = int(m["line"] or 0)
-        lines = [{"n": i, "text": r.get("text", ""), "ok": True if i < n else False if i == n else None, "box": r.get("box")}
-                 for i, r in enumerate(rows, 1)]
+        lines = [{"n": i, "text": r.get("text", ""), "ok": True if i < n else False if i == n else None, "box": r.get("box"),
+                  **({"fix": r["fix"]} if r.get("fix") else {})} for i, r in enumerate(rows, 1)]
         p = self.st.one("SELECT * FROM patterns WHERE id=?", (m["pattern_id"],)) or {"id": m["pattern_id"], "name": DEFAULT_NAMES.get(m["etype"], "")}
         is_open = m["state"] == "open"
         week = week_count(self.st, p["id"]) + (1 if is_open else 0)
