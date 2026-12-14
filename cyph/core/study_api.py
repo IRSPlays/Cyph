@@ -9,6 +9,7 @@ from typing import Any, Optional
 from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from .session import interleave
 from .study import RATINGS, StudyError
 
 
@@ -560,7 +561,8 @@ def add_study_routes(app, d, auth, changed):
     @app.get("/study/due")
     def due(subject: Optional[str] = None, limit: int = 30, dev: dict = Depends(auth)):
         st = svc().store
-        return {"cards": [{**c, "next": st.preview(c)} for c in st.due(guard(lambda: sid(subject)), max(1, min(limit, 200)))]}
+        cards = interleave(st.due(guard(lambda: sid(subject)), max(1, min(limit, 200))))      # mixed across topics, never a block
+        return {"cards": [{**c, "next": st.preview(c)} for c in cards]}
 
     @app.get("/study/stats")
     def stats(subject: Optional[str] = None, dev: dict = Depends(auth)):

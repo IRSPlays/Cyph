@@ -156,6 +156,19 @@ def save_questions(st, src: dict, raw: list, topic, meta: dict | None = None, da
 
 
 
+def interleave(cards: list[dict], key: str = "topic_id") -> list[dict]:
+    """Mix cards across topics: one from each topic in turn (topics in the order they first appear), each topic keeping its
+    own order. A session never hands over a whole topic's worth in a row while another topic still has cards."""
+    groups: dict = {}
+    for c in cards:
+        groups.setdefault(c.get(key) or "", []).append(c)
+    out, queues = [], list(groups.values())
+    while queues:
+        out += [q.pop(0) for q in queues]
+        queues = [q for q in queues if q]
+    return out
+
+
 def streak_of(met_days: set, on: date, freezes_per_week: int = 1) -> dict:
     """Days in a row he met the goal, walking back from today. Today counts only once met; an unmet today breaks nothing.
     A missed day is frozen when the day before it was met and its ISO week (Mon-Sun) has a freeze left; otherwise the walk stops."""
@@ -389,16 +402,17 @@ class Engine:
         return rows[:limit]
 
     def _new_cards(self, n: int, on: date | None = None) -> list[dict]:
-        """Never-reviewed approved cards, oldest first, inside today's budget (and at most LOWER_NEW_LIMIT lower secondary)."""
+        """Never-reviewed approved cards, oldest first and mixed across topics, inside today's budget (and at most LOWER_NEW_LIMIT lower secondary)."""
         on = on or today()
         left = min(n, self.budget(on)["new_left"])
         lower_left = max(0, LOWER_NEW_LIMIT - self.st.new_today(on, "lower"))
         out = []
         if left <= 0:
             return out
-        for c in self.st.q("SELECT c.*, t.name AS topic, t.level AS level FROM cards c LEFT JOIN topics t ON t.id=c.topic_id "
-                           "WHERE c.state='approved' AND c.last_review IS NULL AND NOT EXISTS(SELECT 1 FROM reviews r WHERE r.card_id=c.id) "
-                           "ORDER BY c.created, c.rowid"):
+        fresh = self.st.q("SELECT c.*, t.name AS topic, t.level AS level FROM cards c LEFT JOIN topics t ON t.id=c.topic_id "
+                          "WHERE c.state='approved' AND c.last_review IS NULL AND NOT EXISTS(SELECT 1 FROM reviews r WHERE r.card_id=c.id) "
+                          "ORDER BY c.created, c.rowid")
+        for c in interleave(fresh):                      # oldest first inside each topic, but every topic gets a turn
             if c["level"] == "lower":
                 if lower_left <= 0:
                     continue
@@ -504,7 +518,7 @@ class Engine:
         steps, out = [], {"kind": "normal" if kind in ("", "more") else kind, "cards": [], "topic": None, "retry": None, "homework": None, "paragraph": None, "subject": None, "drill": None}
         if kind == "mini":
             cards = self._due_cards(limit=3) or self.st.q("SELECT c.*, t.name AS topic FROM cards c LEFT JOIN topics t ON t.id=c.topic_id WHERE c.state='approved' ORDER BY c.due LIMIT 3")
-            out["cards"] = [c["id"] for c in cards]
+            out["cards"] = [c["id"] for c in interleave(cards)]
             return {**out, "minutes": 2, "headline": "Three cards. That is the whole deal.", "steps": [self._st(f"{len(cards)} cards", "then you are done", 2, "cards", len(cards))]}
         if kind == "topic" and topic_id:
             t = next((x for x in self.topics() if x["id"] == topic_id), None)
@@ -534,7 +548,7 @@ class Engine:
             notyet = [x["name"] for x in tt if x["label"] in ("weak", "new")]
             line = f"{name} only. Honest report: " + (", ".join(notyet[:2]) + (" is" if len(notyet[:2]) == 1 else " are") + " not ready" if notyet else "you look ready") + \
                    (", " + ready[0] + " is solid." if ready else ".")
-            out.update(kind="prep", cards=[c["id"] for c in cards], subject=sid, prep_topics=[x["id"] for x in tt[:4] if self._has_material(x)], test=t)
+            out.update(kind="prep", cards=[c["id"] for c in interleave(cards)], subject=sid, prep_topics=[x["id"] for x in tt[:4] if self._has_material(x)], test=t)
             steps = [self._st(x["name"], "questions until it sticks", 6, "questions", 2) for x in tt[:3] if self._has_material(x)]
             if cards:
                 steps.append(self._st(f"{name} cards", f"{len(cards)} to go", self._cmin(len(cards)), "cards", len(cards)))
@@ -543,12 +557,12 @@ class Engine:
         if last and (today() - last).days >= 5 and not kind:
             cards = sorted(self.st.due(None, 400), key=lambda c: -c["ease"])[:max(3, min(8, M * 60 // CARD_SECS))]
             if cards:
-                out.update(kind="comeback", cards=[c["id"] for c in cards])
+                out.update(kind="comeback", cards=[c["id"] for c in interleave(cards)])
                 return {**out, "minutes": 6, "headline": "You vanished. I napped. No lecture. Six easy minutes to warm up.",
                         "steps": [self._st("A few cards you nearly know", "the rest can wait", 6, "cards", len(cards))]}
         def take(n):
             got = self._due_cards(limit=max(0, n)) if n > 0 else []
-            return got + (self._new_cards(n - len(got)) if n > len(got) else [])
+            return interleave(got + (self._new_cards(n - len(got)) if n > len(got) else []))
 
         def card_step(cs):
             names = sorted({self._subj(c["subject_id"])["name"] for c in cs})
