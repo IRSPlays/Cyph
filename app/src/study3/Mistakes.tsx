@@ -8,7 +8,7 @@ import { MistakeLesson } from "./MistakeLesson";
 
 /** The mistake notebook under Weak spots (spec 3.5): his slips grouped into patterns across subjects, each with its
  *  8-week trend, a real example, a 3-question fix-it drill and a lesson. Still-happening patterns come first. */
-export function Mistakes({ onDrill, subject, lessonClass }: { onDrill: (patternId: string) => void; subject?: string; lessonClass?: string }) {
+export function Mistakes({ onDrill, onPractise, subject, lessonClass }: { onDrill: (patternId: string) => void; onPractise?: (topicId: string) => void; subject?: string; lessonClass?: string }) {
   const res = useResource(studyMistakes(subject));
   const [lesson, setLesson] = useState<string | null>(null);
   if (res.error && !res.data) return <div className="s3-fail">Could not load your mistakes. <button className="s3-btn" onClick={() => void res.refresh()}>Retry</button></div>;
@@ -42,7 +42,7 @@ export function Mistakes({ onDrill, subject, lessonClass }: { onDrill: (patternI
           </div>
         </article>
       ))}
-      {lesson && <MistakeLesson mid={lesson} className={lessonClass} onClose={() => setLesson(null)} />}
+      {lesson && <MistakeLesson mid={lesson} className={lessonClass} onPractise={onPractise} onClose={() => setLesson(null)} />}
     </section>
   );
 }

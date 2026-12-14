@@ -20,6 +20,7 @@ from . import answers as ans
 from .dissect import Dissector
 from .mistakes import Mistakes
 from .mastery import MARKED, topic_mastery
+from .skillmap import SkillMap
 from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
@@ -166,6 +167,7 @@ class Engine:
         self.svc, self.st, self.projects = svc, svc.store, projects or (lambda: "")
         self.dissect = Dissector(self)
         self.mistakes = Mistakes(self)
+        self.skills = SkillMap(self)
 
     @property
     def ai(self):
@@ -648,7 +650,8 @@ class Engine:
                 "inbox": {"today": len(src), "reading": sum(1 for s in src if s["status"] == "processing"), "titles": [s["title"] for s in src[:3]]},
                 "homework": [{**h, "subject": self._subj(h["subject_id"])["name"]} for h in self.st.q("SELECT * FROM homework WHERE done=0 ORDER BY due")],
                 "goal": self.goal(), "streak": self.streak(), "budget": self.budget(), "flags": self.flags(),
-                "minutes_default": DEFAULT_MINUTES["phone" if device == "phone" else "desk"], "notes": notes_line}
+                "minutes_default": DEFAULT_MINUTES["phone" if device == "phone" else "desk"], "notes": notes_line,
+                "roots": self.skills.traced(), "root_checks": self.skills.pending()}
 
     def nudge(self, device="phone") -> str | None:
         """The reminder line, or None when today is already done or there is nothing to do."""

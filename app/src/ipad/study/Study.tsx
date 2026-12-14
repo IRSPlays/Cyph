@@ -16,6 +16,7 @@ import { TopicMatches } from "../../study3/TopicMatches";
 import { Triage } from "../../study3/Triage";
 import { Unfiled } from "../../study3/Unfiled";
 import { Mistakes } from "../../study3/Mistakes";
+import { RootBox } from "../../study3/RootBox";
 import { WeakSpots } from "../../study3/WeakSpots";
 import { errText, openNotebook, Sheet, useIPadPrefs, usePortrait } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
@@ -184,7 +185,18 @@ export function Study() {
 
   const body = (() => {
     switch (view) {
-      case "today": return d ? <div className="ip-s3today"><MissionPath now={d} device="desk" onStart={() => void start()} onResize={(m) => setMinutes(m)} onNotes={openTodaysNotes} /><p className="ip-small" style={{ marginTop: 12 }}>{budgetLine(d.budget)}</p></div> : null;
+      case "today": return d ? (
+        <div className="ip-s3today">
+          <MissionPath now={d} device="desk" onStart={() => void start()} onResize={(m) => setMinutes(m)} onNotes={openTodaysNotes} />
+          <p className="ip-small" style={{ marginTop: 12 }}>{budgetLine(d.budget)}</p>
+          {(d.root_checks ?? []).slice(0, 3).length > 0 && (
+            <section className="s3-coming" aria-label="Coming up after">
+              <p className="s3-coming-h">Coming up after</p>
+              {(d.root_checks ?? []).slice(0, 3).map((c) => <RootBox key={c.mistake_id} root={c} mid={c.mistake_id} onChange={() => invalidate("study")} />)}
+            </section>
+          )}
+        </div>
+      ) : null;
       case "notes": return sorting
         ? <Triage onDone={() => { setSorting(false); void drafts.refresh(); }} />
         : <div className="ip-col" style={{ gap: 14 }}>
@@ -195,9 +207,9 @@ export function Study() {
             <TopicMatches />
           </div>;
       case "questions": return sess
-        ? <Runner view={sess} onView={setSess} onExit={leave} onMore={() => void start("more")} go={go} />
+        ? <Runner view={sess} onView={setSess} onExit={leave} onMore={() => void start("more")} onPractise={(t) => void start("topic", t)} go={go} />
         : <div className="ip-card" style={{ maxWidth: 520 }}><p className="ip-small" style={{ marginBottom: 12 }}>Today's questions, solved by hand or typed, marked by Cyph point by point.</p><button className="ip-chip go" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button></div>;
-      case "weak": return <><WeakSpots onPractise={(t) => void start("topic", t)} onBlurt={(t) => setBlurt({ topic: t })} /><Mistakes onDrill={(p) => void start("drill", undefined, p)} lessonClass="ip-sheet center ip-mlesson" /></>;
+      case "weak": return <><WeakSpots onPractise={(t) => void start("topic", t)} onBlurt={(t) => setBlurt({ topic: t })} flagged={(d?.flags ?? []).map((f) => f.topic_id)} roots={d?.roots ?? []} /><Mistakes onDrill={(p) => void start("drill", undefined, p)} onPractise={(t) => void start("topic", t)} lessonClass="ip-sheet center ip-mlesson" /></>;
       case "boards": return <Board key={subj ?? "all"} subject={subj} />;
       case "debrief": return <Debrief done={() => setView("today")} />;
       case "inbox": return <Inbox subjects={subjects} />;

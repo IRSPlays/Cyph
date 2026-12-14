@@ -3,7 +3,7 @@
 
 export type Mark = { x: number; y?: number; label: string };
 
-export type Scene = { say: string; title?: string } & (
+export type Scene = { say: string; title?: string; action?: { label: string; kind: "topic"; id: string } } & (
   | { type: "callout"; tone: "tip" | "mnemonic" | "warn" | "idea"; text: string }
   | { type: "pascal"; rows: number; highlight: number | null }
   | { type: "build"; parts: { tex: string; tag: string }[]; result: string }

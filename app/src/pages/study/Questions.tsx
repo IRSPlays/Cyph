@@ -25,10 +25,10 @@ export function Questions({ sid, onLive, onPractise, onEnd }: {
       <WeakSpots onPractise={onPractise} />
     </>
   );
-  return <Runner key={sid} sid={sid} onLive={onLive} onEnd={onEnd} />;
+  return <Runner key={sid} sid={sid} onLive={onLive} onPractise={onPractise} onEnd={onEnd} />;
 }
 
-function Runner({ sid, onLive, onEnd }: { sid: string; onLive: (l: Live | null) => void; onEnd: () => void }) {
+function Runner({ sid, onLive, onPractise, onEnd }: { sid: string; onLive: (l: Live | null) => void; onPractise: (topicId: string) => void; onEnd: () => void }) {
   const [v, setV] = useState<SessionView | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,7 +84,7 @@ function Runner({ sid, onLive, onEnd }: { sid: string; onLive: (l: Live | null) 
         : step.type === "homework" ? <HomeworkStep step={step} busy={busy} onDone={() => answer({})} onNext={next} />
         : step.type === "paragraph" ? <ParagraphStep step={step} busy={busy} onTicks={(t) => answer({ ticks: t })} onNext={next} />
         : <QuestionStep key={step.q?.id} step={step} busy={busy} onAnswer={answer} onNext={next} fixLine={fixLine} onDissect={onDissect} onFixDone={() => setFixLine(false)} />}
-      {lessonFor && result?.dissect && <MistakeLesson mid={lessonFor} fixLabel={fixLabel(result.dissect)} onClose={() => setLessonFor(null)}
+      {lessonFor && result?.dissect && <MistakeLesson mid={lessonFor} fixLabel={fixLabel(result.dissect)} onPractise={onPractise} onClose={() => setLessonFor(null)}
         onFix={result.dissect.state === "fixed" ? undefined : () => { setLessonFor(null); setFixLine(true); }} />}
       <p className="pc-end"><button onClick={end} disabled={busy}>End for now</button>, Cyph keeps what you did.</p>
     </>

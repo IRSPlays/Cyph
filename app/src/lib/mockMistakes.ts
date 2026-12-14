@@ -12,6 +12,11 @@ export function mockDissect(answer: string, score: number, picture = false): Dis
     lines: (lines.length ? lines : ["x^2 - 5x + 6 = 0", "(x+2)(x+3) = 0"]).map((text, i) => ({ n: i + 1, text, ok: i + 1 < n ? true : i + 1 === n ? false : null, box: null })),
     checked: "sympy", confirm: picture ? { text: lines[n - 1], conf: 0.7 } : null, state: picture ? "open" : "confirmed", pattern: { id: "p-sign", name: "Sign slip", week: 3, subjects: ["Math", "Physics"] },
     say: `${score > 0 ? `So close! All right except **line ${n}**: ${why}` : `Here's where it went wrong: **line ${n}**. ${why}`} That's the sign slip again, 3rd time this week. Fix it and you get x = 2 or x = 3.`,
+    root: {
+      skill: "signs", name: "Signs when expanding and dividing", subject: "Math", topic_id: "t-alg",
+      topic: "Algebraic manipulation and formulae", level: "lower", state: "asked",
+      ask: "Expand −3(x − 4). What is the constant term?", from_topic: "Kinematics",
+    },
   };
 }
 
@@ -35,6 +40,8 @@ export const mockMistakeLesson = (): Lesson & { source: string } => ({
   scenes: [
     { type: "compare", say: "Here's what you wrote, next to what it should be.", left: { title: "What you wrote", items: ["(x+2)(x+3) = 0"] }, right: { title: "What it should be", items: ["(x-2)(x-3) = 0"] } },
     { type: "callout", tone: "warn", say: "-5x needs -2 and -3, not +2 and +3.", text: "-5x needs -2 and -3, not +2 and +3." },
+    { type: "callout", tone: "idea", say: "You need Signs when expanding and dividing first. Two minutes on that, then back to this.", text: "You need Signs when expanding and dividing first. Two minutes on that, then back to this.",
+      action: { label: "Two minutes on Signs when expanding and dividing", kind: "topic", id: "t-alg" } },
     { type: "callout", tone: "idea", say: "Find two numbers that multiply to +6 and add to -5.", text: "Multiply to c, add to b. Signs follow b." },
     { type: "expand", say: "Now check it by expanding.", lines: [{ tex: "(x-2)(x-3)", note: "your fixed line" }, { tex: "x^2 - 3x - 2x + 6", note: "expand" }, { tex: "x^2 - 5x + 6", note: "matches the question" }] },
   ],

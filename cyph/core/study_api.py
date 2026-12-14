@@ -208,6 +208,11 @@ class MistakeLessonIn(BaseModel):
     fresh: bool = False
 
 
+class RootAnswerIn(BaseModel):
+    text: str = ""
+    skip: bool = False
+
+
 class GoalIn(BaseModel):
     target: int
 
@@ -717,6 +722,18 @@ def add_study_routes(app, d, auth, changed):
     def mistake_lesson(mid: str, body: MistakeLessonIn, dev: dict = Depends(auth)):
         mistake(mid)
         return guard(lambda: eng().mistakes.lesson(mid, body.fresh))   # a cached lesson shows on no other screen: no broadcast
+
+    @app.get("/study/mistakes/{mid}/root")
+    def mistake_root_get(mid: str, dev: dict = Depends(auth)):
+        mistake(mid)
+        return guard(lambda: {"root": eng().skills.view(mid)})
+
+    @app.post("/study/mistakes/{mid}/root")
+    def mistake_root_post(mid: str, body: RootAnswerIn, dev: dict = Depends(auth)):
+        mistake(mid)
+        out = guard(lambda: eng().skills.skip(mid) if body.skip else eng().skills.answer(mid, body.text))
+        changed("study")
+        return out
 
     @app.get("/study/session/{zid}")
     def session_get(zid: str, dev: dict = Depends(auth)):

@@ -7,6 +7,7 @@ import type {
   NotesPages,
   Dissect,
   MistakePattern,
+  RootView,
   PageCheck,
   DraftCard,
   DueCard,
@@ -135,7 +136,9 @@ export const api = {
   studyConfirmLine: (mid: string, ok: boolean, text = "") => ipc.api<{ dissect: Dissect | null; say?: string }>("POST", `/study/mistakes/${mid}/confirm`, { ok, text }),
   studyFixLine: (mid: string, text: string) => ipc.api<{ ok: boolean; say: string; dissect: Dissect }>("POST", `/study/mistakes/${mid}/fix`, { text }),
   studyMistakes: (subject?: string) => ipc.api<{ patterns: MistakePattern[] }>("GET", `/study/mistakes${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`),
-  studyMistakeLesson: (mid: string, fresh = false) => ipc.api<Lesson & { source: string }>("POST", `/study/mistakes/${mid}/lesson`, { fresh }),
+  studyMistakeLesson: (mid: string, fresh = false) => ipc.api<Lesson & { source: string; root?: RootView | null }>("POST", `/study/mistakes/${mid}/lesson`, { fresh }),
+  studyRootAnswer: (mid: string, text: string) => ipc.api<{ root: RootView | null }>("POST", `/study/mistakes/${mid}/root`, { text }),
+  studyRootSkip: (mid: string) => ipc.api<{ root: RootView | null }>("POST", `/study/mistakes/${mid}/root`, { skip: true }),
   studySession: (id: string) => ipc.api<SessionView>("GET", `/study/session/${id}`),
   studyStep: (id: string, b: { grade?: number; rating?: 1 | 2 | 3 | 4; option?: number; value?: string; answer?: string; had?: boolean; ticks?: boolean[]; images?: { mime: string; data: string }[] }) =>
     ipc.api<StepResult>("POST", `/study/session/${id}/answer`, b),

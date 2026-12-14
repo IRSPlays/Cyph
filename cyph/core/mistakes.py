@@ -229,6 +229,13 @@ class Mistakes:
             scenes = [{"type": "callout", "tone": "warn", "say": "Here's the line that went wrong.", "text": f"You wrote: {m['his'] or ''}"}]
         if why:
             scenes.append({"type": "callout", "tone": "warn", "say": why, "text": why})
+        root = self.engine.skills.view(mid)
+        root_action = None
+        if root and root["state"] == "confirmed":
+            msg = f"You need {root['name']} first. Two minutes on that, then back to this."
+            root_action = {"label": "Two minutes on " + root["name"], "kind": "topic", "id": root["topic_id"]}
+            scenes.append({"type": "callout", "tone": "idea", "say": msg, "text": msg})
+        root_idx = len(scenes) - 1 if root_action else -1
         taught = list(body["scenes"])
         an = body.get("analogy")
         if isinstance(an, dict) and an.get("exact") is True and str(an.get("text") or "").strip() and taught:
@@ -237,6 +244,8 @@ class Mistakes:
         out = clean_lesson({**body, "scenes": scenes + taught, "made_by": "cyph"})
         if not out or "check" not in out:
             raise StudyError("I couldn't build that lesson, try again", 502)
+        if root_action and 0 <= root_idx < len(out["scenes"]):
+            out["scenes"][root_idx]["action"] = root_action
         src = str(body.get("source") or "").strip()
         if src not in titles:
             q = self.st.one("SELECT source_id FROM questions WHERE id=?", (m["question_id"],)) if m["question_id"] else None
@@ -244,7 +253,7 @@ class Mistakes:
             src = (s["title"] if s else "") or ""
         if topic:
             out["topic"] = topic["name"]
-        return {**out, "source": src}
+        return {**out, "source": src, "root": root}
 
     def _teach(self, m, topic, notes) -> dict:
         """The model's part of a mistake lesson, checked: it must clean to a playable lesson with his turn (a check)."""

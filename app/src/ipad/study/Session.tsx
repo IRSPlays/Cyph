@@ -79,7 +79,7 @@ export function NowPane({ start, resume, go }: { start: (kind?: string, topic?: 
 }
 
 /* ------------------------------------------------------------------------------------------------ the runner */
-export function Runner({ view, onView, onExit, onMore, go }: { view: SessionView; onView: (v: SessionView) => void; onExit: () => void; onMore: () => void; go: Go }) {
+export function Runner({ view, onView, onExit, onMore, onPractise, go }: { view: SessionView; onView: (v: SessionView) => void; onExit: () => void; onMore: () => void; onPractise?: (topicId: string) => void; go: Go }) {
   const [busy, setBusy] = useState(false);
   const [cy, setCy] = useState(true);
   const act = async (f: () => Promise<SessionView>) => { if (busy) return; setBusy(true); try { onView(await f()); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
@@ -99,16 +99,16 @@ export function Runner({ view, onView, onExit, onMore, go }: { view: SessionView
         <button className="ip-chip sm co" onClick={() => void act(() => api.studyEnd(view.id))}>End</button>
       </div>
       {st && split
-        ? <Step key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} aside={aside} />
+        ? <Step key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} aside={aside} onPractise={onPractise} />
         : <div className={"ip-sgrid" + (cy ? "" : " solo")}>
-            {st ? <Step key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} /> : <div className="ip-card"><p className="ip-say">That one is gone.</p><button className="ip-chip go" onClick={next}>Next</button></div>}
+            {st ? <Step key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} onPractise={onPractise} /> : <div className="ip-card"><p className="ip-say">That one is gone.</p><button className="ip-chip go" onClick={next}>Next</button></div>}
             {aside}
           </div>}
     </div>
   );
 }
 
-function Step({ sid, step, busy, next, aside }: { sid: string; step: SessionStep; busy: boolean; next: () => void; aside?: React.ReactNode }) {
+function Step({ sid, step, busy, next, aside, onPractise }: { sid: string; step: SessionStep; busy: boolean; next: () => void; aside?: React.ReactNode; onPractise?: (topicId: string) => void }) {
   const [res, setRes] = useState<StepResult | null>(step.result);
   const send = async (b: Parameters<typeof api.studyStep>[1]) => { try { const r = await api.studyStep(sid, b); setRes(r); return r; } catch (e) { toast(errText(e)); return null; } };
   const nextBtn = <button className="ip-chip go lg" disabled={busy} onClick={next}>Next</button>;
@@ -140,7 +140,7 @@ function Step({ sid, step, busy, next, aside }: { sid: string; step: SessionStep
       </div>
     );
   }
-  if (step.q) return <QuestionStep sid={sid} step={step} res={res} setRes={setRes} send={send} next={next} busy={busy} aside={aside} />;
+  if (step.q) return <QuestionStep sid={sid} step={step} res={res} setRes={setRes} send={send} next={next} busy={busy} aside={aside} onPractise={onPractise} />;
   return <div className="ip-card"><p className="ip-say">That one is gone.</p>{nextBtn}</div>;
 }
 
@@ -178,7 +178,7 @@ function Figure({ id }: { id: string }) {
   return src ? <img className="ip-fig" src={src} alt="the diagram from your worksheet" /> : null;
 }
 
-function QuestionStep({ sid, step, res, setRes, send, next, busy, aside }: { sid: string; step: SessionStep; res: StepResult | null; setRes: (r: StepResult) => void; send: (b: Parameters<typeof api.studyStep>[1]) => Promise<StepResult | null>; next: () => void; busy: boolean; aside?: React.ReactNode }) {
+function QuestionStep({ sid, step, res, setRes, send, next, busy, aside, onPractise }: { sid: string; step: SessionStep; res: StepResult | null; setRes: (r: StepResult) => void; send: (b: Parameters<typeof api.studyStep>[1]) => Promise<StepResult | null>; next: () => void; busy: boolean; aside?: React.ReactNode; onPractise?: (topicId: string) => void }) {
   const q = step.q!;
   const [text, setText] = useState("");
   const [pics, setPics] = useState<Pic[]>([]);
@@ -213,7 +213,7 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside }: { sid
       {!lastHint && hints.length < 4 && <button className="ip-chip sm am" style={{ marginTop: 8 }} onClick={() => void hint()}>{hints.length ? "Another hint" : "Stuck? Give me a hint"}</button>}
     </div>
   );
-  const after = res && <Marked res={res} q={q} setRes={setRes} next={next} busy={busy} image={sent ? "data:image/jpeg;base64," + sent : undefined} onHint={() => void hint()} />;
+  const after = res && <Marked res={res} q={q} setRes={setRes} next={next} busy={busy} image={sent ? "data:image/jpeg;base64," + sent : undefined} onHint={() => void hint()} onPractise={onPractise} />;
 
   if (q.mode === "quick") {
     const needVal = !!q.final_label;
@@ -297,8 +297,8 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside }: { sid
 }
 
 const MARK = (p: MarkPoint) => (p.got === true ? "✓" : p.got === false ? "✗" : "?");
-function Marked({ res, q, setRes, next, busy, image, onHint }: {
-  res: StepResult; q: NonNullable<SessionStep["q"]>; setRes: (r: StepResult) => void; next: () => void; busy: boolean; image?: string; onHint?: () => void;
+function Marked({ res, q, setRes, next, busy, image, onHint, onPractise }: {
+  res: StepResult; q: NonNullable<SessionStep["q"]>; setRes: (r: StepResult) => void; next: () => void; busy: boolean; image?: string; onHint?: () => void; onPractise?: (topicId: string) => void;
 }) {
   const [again, setAgain] = useState(false);
   const [fixLine, setFixLine] = useState(false);
@@ -345,7 +345,7 @@ function Marked({ res, q, setRes, next, busy, image, onHint }: {
           <div className="ip-row2" style={{ marginTop: 8 }}>
             {dissectReplies(d).map((a) => { const label = replyLabel(a, d); return <button key={a} className={"ip-chip sm" + (a === "fix" ? " am" : "")} onClick={() => pick(label)}>{label}</button>; })}
           </div>
-          {lesson && <MistakeLesson mid={d.mistake} className="ip-sheet center ip-mlesson" fixLabel={fixLabel(d)} onClose={() => setLesson(false)}
+          {lesson && <MistakeLesson mid={d.mistake} className="ip-sheet center ip-mlesson" fixLabel={fixLabel(d)} onPractise={onPractise} onClose={() => setLesson(false)}
             onFix={d.state === "fixed" ? undefined : () => { setLesson(false); setFixLine(true); }} />}
         </div>
       ) : res.slip && <p className="ip-small" style={{ marginTop: 8 }}>Your usual slip: {res.slip}</p>}

@@ -148,6 +148,14 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   const reviews: { card: string; grade: number; at: string }[] = [];
   const notebooks: Rec[] = [];
   const pages: Record<string, { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string; updated?: string }> = {};
+  const mockRoots: { topic_id: string; name: string; skill: string; from: string; level: "lower" | "upper" }[] = [
+    { topic_id: "t-alg", name: "Algebraic manipulation and formulae", skill: "signs", from: "Physics", level: "lower" },
+  ];
+  const mockRootChecks = [
+    { mistake_id: "m-mock", skill: "signs", name: "Signs when expanding and dividing", subject: "Math", topic_id: "t-alg",
+      topic: "Algebraic manipulation and formulae", level: "lower" as const, state: "asked" as const,
+      ask: "Expand −3(x − 4). What is the constant term?", from_topic: "Kinematics" },
+  ];
   const checks: Record<string, PageCheck> = {};
   const pointsOf: Record<string, Point[]> = {};       // a blurt page's sample points (notes pages use the ionic eight)
   let seeded = false;
@@ -203,6 +211,8 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       if (route === "/study/now" && mine && typeof mine === "object") {
         const vs = Object.values(checks);
         (mine as Rec).notes = { quiet: mockQuiet(), unchecked: Object.values(pages).filter((p) => !checks[p.id]).length, gaps: vs.reduce((a, v) => a + v.missing.length, 0), pages: vs.length, subjects: [...new Set(vs.map((v) => v.short).filter(Boolean))] };
+        (mine as Rec).roots = mockRoots;
+        (mine as Rec).root_checks = mockRootChecks;
       }
       return mine;
     }
@@ -504,7 +514,27 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       const s = qs.get("subject"); const name = s ? sub(s)?.name ?? s : "";
       return { patterns: name ? pats.filter((p) => p.subjects.includes(name)) : pats };
     }
-    const mm = route.match(/^\/study\/mistakes\/([^/]+)\/(confirm|fix|lesson)$/);
+    const mm = route.match(/^\/study\/mistakes\/([^/]+)\/(confirm|fix|lesson|root)$/);
+    if (mm && mm[2] === "root") {
+      const base = { skill: "signs", name: "Signs when expanding and dividing", subject: "Math", topic_id: "t-alg",
+        topic: "Algebraic manipulation and formulae", level: "lower" as const, from_topic: "Kinematics" };
+      if (method === "GET") return { root: { ...base, state: "asked", ask: "Expand −3(x − 4). What is the constant term?" } };
+      if (b.skip) {
+        const idx = mockRootChecks.findIndex((r) => r.mistake_id === mm[1]);
+        if (idx >= 0) mockRootChecks.splice(idx, 1);
+        changed("study");
+        return { root: null };
+      }
+      const txt = String(b.text ?? "").trim();
+      const nums = txt.replace(/−/g, "-").match(/-?\d+(?:\.\d+)?/g) ?? [];
+      if (!txt || nums.length !== 1 || Number.isNaN(Number(txt.replace(/−/g, "-")))) return fail(422, "Just the number, please.");
+      const ok = Number(nums[0]) === 12;
+      const idx = mockRootChecks.findIndex((r) => r.mistake_id === mm[1]);
+      if (idx >= 0) mockRootChecks.splice(idx, 1);
+      if (!ok && !mockRoots.length) mockRoots.push({ topic_id: "t-alg", name: "Algebraic manipulation and formulae", skill: "signs", from: "Physics", level: "lower" });
+      changed("study");
+      return { root: { ...base, state: ok ? "cleared" : "confirmed", ask: null } };
+    }
     if (mm && method === "POST") {
       if (mm[2] === "lesson") return mockMistakeLesson();
       const d = mockDissect("x^2 - 5x + 6 = 0\n(x+2)(x+3) = 0\nx = -2 or x = -3", 1);

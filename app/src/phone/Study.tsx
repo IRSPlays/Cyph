@@ -16,6 +16,7 @@ import { MissionPath } from "../study3/MissionPath";
 import { Triage } from "../study3/Triage";
 import { Unfiled } from "../study3/Unfiled";
 import { Mistakes } from "../study3/Mistakes";
+import { RootBox } from "../study3/RootBox";
 import { WeakSpots } from "../study3/WeakSpots";
 import { Board, Notebooks } from "../ipad/study/Ink";
 import { AskCyph } from "../ipad/study/Lesson";
@@ -135,6 +136,12 @@ export function Study() {
             {d.state !== "open" && d.session === null && d.debrief && (
               <button className="pbtn wide" style={{ marginTop: 12 }} onClick={() => goTool("debrief")}>{d.debrief.done ? "Debrief done ✓" : "Tell Cyph about school"}</button>
             )}
+            {(d.root_checks ?? []).slice(0, 3).length > 0 && (
+              <section className="s3-coming" aria-label="Coming up after">
+                <p className="s3-coming-h">Coming up after</p>
+                {(d.root_checks ?? []).slice(0, 3).map((c) => <RootBox key={c.mistake_id} root={c} mid={c.mistake_id} onChange={() => invalidate("study")} />)}
+              </section>
+            )}
           </div>
         )}
 
@@ -156,7 +163,7 @@ export function Study() {
               <button className="pbtn go wide" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button>
             </div>)}
 
-        {place === "weak" && <><WeakSpots onPractise={(t) => void start("topic", t)} /><Mistakes onDrill={(p) => void start("drill", undefined, p)}  /></>}
+        {place === "weak" && <><WeakSpots onPractise={(t) => void start("topic", t)} flagged={(d?.flags ?? []).map((f) => f.topic_id)} roots={d?.roots ?? []} /><Mistakes onDrill={(p) => void start("drill", undefined, p)} onPractise={(t) => void start("topic", t)} /></>}
 
         <MoreTools today={today.data} />
       </div>

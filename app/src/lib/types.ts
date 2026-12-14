@@ -399,6 +399,8 @@ export interface StudyNow {
   flags: { topic_id: string; name: string; reason: string }[];
   minutes_default: number;
   notes: { quiet: boolean; unchecked: number; gaps: number; pages: number; subjects: string[] };
+  roots?: RootTrace[];
+  root_checks?: RootCheck[];
 }
 export interface MissionStep { kind: "cards" | "questions" | "homework" | "paragraph" | "retry" | "notes" | "drill"; label: string; sub: string; min: number; count: number; device: "any" | "desk" | "ipad" }
 export interface Budget { new_today: number; new_limit: number; new_left: number; due: number; overdue: number; review_minutes: number }
@@ -421,11 +423,18 @@ export interface StepResult {
 }
 // ---- study: question dissection and the mistake notebook (server: dissect.py view, mistakes.py patterns)
 export interface DissectLine { n: number; text: string; ok: boolean | null; box: [number, number, number, number] | null; fix?: string }
+export interface RootView {
+  skill: string; name: string; subject: string; topic_id: string; topic: string;
+  level: "lower" | "upper"; state: "asked" | "confirmed" | "cleared"; ask: string | null; from_topic: string;
+}
+export interface RootTrace { topic_id: string; name: string; skill: string; from: string; level: "lower" | "upper" }
+export type RootCheck = RootView & { mistake_id: string };
 export interface Dissect {
   mistake: string; line: number; lines: DissectLine[]; his: string; right: string; why: string; etype: string; label: string; skill: string;
   checked: "sympy" | "units" | "sigfigs" | "balance" | "model" | string;
   confirm: { text: string; conf: number } | null; state: "open" | "confirmed" | "fixed";
   pattern: { id: string; name: string; week: number; subjects: string[] }; say: string;
+  root?: RootView | null;
 }
 export interface MistakePattern {
   id: string; name: string; etype: string; label: string; subjects: string[]; weeks: number[]; count: number; recent: number; last: string;

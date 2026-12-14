@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { fixClosesField, ringBox } from "../lib/mistakes";
 import type { Dissect } from "../lib/types";
 import { Rich } from "../ui/Rich";
+import { RootBox } from "./RootBox";
 
 const errText = (e: unknown) => String((e as { detail?: string })?.detail ?? (e as Error)?.message ?? e);
 
@@ -82,6 +83,7 @@ export function Dissection({ d, image, fixLine, onChange, onFixDone }: {
           <span className="s3-row">{d.pattern.subjects.map((s) => <span key={s} className="s3-chip">{s}</span>)}</span>
         </div>
       )}
+      {d.root && <RootBox root={d.root} mid={d.mistake} onChange={(root) => onChange({ ...d, root })} />}
       {err && <p className="s3-fail">{err}</p>}
     </div>
   );

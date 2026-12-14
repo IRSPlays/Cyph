@@ -220,8 +220,8 @@ export function StudyPC() {
           {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} page={page} onPage={setPage} />}
           {place === "questions" && <Questions sid={sid} onLive={onLive} onPractise={(t) => void start(undefined, "topic", t)} onEnd={() => { setSid(null); setMinutes(undefined); invalidate("study"); go("today"); }} />}
           {place === "weak" && <><div className="pc-hd"><p>From your notes, your answers and your tests</p><h2>Where you're <i>weak</i></h2></div>
-            <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} />
-            <Mistakes onDrill={(p) => void drill(p)} /></>}
+            <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} roots={now.data?.roots ?? []} />
+            <Mistakes onDrill={(p) => void drill(p)} onPractise={(t) => void start(undefined, "topic", t)} /></>}
         </section>
       </main>
       <CyphSays layout="column" mood={cyph.mood} text={cyph.text} replies={cyph.replies} hot={cyph.hot} bold={cyph.bold} speak={!down}

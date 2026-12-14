@@ -1,11 +1,14 @@
+import { invalidate } from "../../lib/store";
 import { budgetLine } from "../../lib/study3";
 import type { StudyNow } from "../../lib/types";
 import { MissionPath } from "../../study3/MissionPath";
+import { RootBox } from "../../study3/RootBox";
 
 const DATE = new Intl.DateTimeFormat("en-SG", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Singapore" });
 
-/** Today: the strip (streak, next test, iPad), tonight's mission, and the card budget with the whole backlog shown. */
+/** Today: the strip (streak, next test, iPad), tonight's mission, the card budget, and any unanswered root checks. */
 export function Today({ now, ipad, onStart, onResize, onNotes }: { now: StudyNow; ipad: boolean; onStart: (minutes?: number) => void; onResize: (minutes: number) => void; onNotes?: () => void }) {
+  const checks = (now.root_checks ?? []).slice(0, 3);
   return (
     <>
       <div className="pc-strip">
@@ -16,6 +19,12 @@ export function Today({ now, ipad, onStart, onResize, onNotes }: { now: StudyNow
       </div>
       <MissionPath now={now} device="desk" onStart={onStart} onResize={onResize} onNotes={onNotes} />
       <p className="pc-budget">{budgetLine(now.budget)}</p>
+      {checks.length > 0 && (
+        <section className="s3-coming" aria-label="Coming up after">
+          <p className="s3-coming-h">Coming up after</p>
+          {checks.map((c) => <RootBox key={c.mistake_id} root={c} mid={c.mistake_id} onChange={() => invalidate("study")} />)}
+        </section>
+      )}
     </>
   );
 }

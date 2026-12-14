@@ -387,6 +387,7 @@ class Dissector:
         if picture:                                            # rule 10: a dispute re-marks what he wrote, not "(picture)"
             self.st.run("UPDATE attempts SET answer=? WHERE id=?", ("\n".join(r["text"] for r in rows), attempt_id))
         else:
+            self.eng.skills.trace(mid)
             self.eng.mistakes.warm()                           # a counted mistake may make a drill due
         return self.view(mid)                                  # rule 11
 
@@ -490,6 +491,7 @@ class Dissector:
             raise StudyError("that line is already settled", 409)
         if ok:
             self.st.run("UPDATE mistakes SET state='confirmed' WHERE id=?", (mid,))
+            self.eng.skills.trace(mid)
             self.eng.mistakes.warm()
             return {"dissect": self.view(mid)}
         text = self._line_text(text)
@@ -522,6 +524,7 @@ class Dissector:
         self.st.run("UPDATE mistakes SET pattern_id=?, etype=?, skill=?, line=?, his=?, right=?, why=?, lines=?, read=?, conf=?, state='confirmed', "
                     "checked=? WHERE id=?", (v["pattern"], v["etype"], v["skill"], v["line"], v["his"], v["right"], v["why"], json.dumps(rows),
                                              flagged["text"], flagged["conf"], v["checked"], mid))
+        self.eng.skills.trace(mid)
         self.eng.mistakes.warm()
         return {"dissect": self.view(mid)}
 
@@ -587,4 +590,4 @@ class Dissector:
                 "label": ETYPES.get(m["etype"], ""), "skill": m["skill"], "checked": m["checked"],
                 "confirm": {"text": m["read"], "conf": m["conf"]} if is_open else None,
                 "state": m["state"], "pattern": {"id": p["id"], "name": p["name"], "week": week, "subjects": [s["name"] for s in subs]},
-                "say": say}
+                "say": say, "root": self.eng.skills.view(mid)}

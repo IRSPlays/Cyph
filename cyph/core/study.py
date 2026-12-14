@@ -290,7 +290,9 @@ class StudyStore:
                                      ("topics", "code", "TEXT DEFAULT ''"), ("topics", "level", "TEXT DEFAULT 'upper'"),
                                      ("sources", "topic_id", "TEXT DEFAULT ''"), ("sources", "reviewed", "INTEGER DEFAULT 0"),
                                      ("pages", "kind", "TEXT DEFAULT 'notes'"), ("pages", "topic_id", "TEXT DEFAULT ''"),
-                                     ("page_checks", "fed", "TEXT DEFAULT '[]'"), ("patterns", "drill_failed", "TEXT DEFAULT ''")):
+                                     ("page_checks", "fed", "TEXT DEFAULT '[]'"), ("patterns", "drill_failed", "TEXT DEFAULT ''"),
+                                     ("mistakes", "root", "TEXT DEFAULT ''"), ("mistakes", "root_state", "TEXT DEFAULT ''"),
+                                     ("mistakes", "root_q", "INTEGER DEFAULT -1"), ("mistakes", "root_at", "TEXT DEFAULT ''")):
                 if not any(r[1] == col for r in self.db.execute(f"PRAGMA table_info({table})")):
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                     if (table, col) == ("sources", "reviewed"):     # imports from before the inbox queue were already seen
