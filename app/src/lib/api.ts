@@ -142,6 +142,12 @@ export const api = {
     ipc.api<{ seq: number }>("POST", "/study/live-ink", { channel, kind, payload }),
   studyLiveInkPull: (channel: string, after = 0) =>
     ipc.api<{ packets: { seq: number; device: string; kind: string; payload: Record<string, unknown> }[] }>("GET", `/study/live-ink/${encodeURIComponent(channel)}?after=${after}`),
+  studyPenRecognise: (strokes: InkStroke[]) =>
+    ipc.api<{ text: string; latex: string; graph: string; svg: string }>("POST", "/study/pen/recognise", { strokes }),
+  studyPenRecent: () =>
+    ipc.api<{ items: { text: string; latex: string; graph: string; svg: string; device: string; at: number }[] }>("GET", "/study/pen/recent"),
+  studyPenGraph: (expr: string, x_min = -10, x_max = 10, title = "") =>
+    ipc.api<{ svg: string }>("POST", "/study/pen/graph", { expr, x_min, x_max, title }),
   // the session engine
   studyNow: (device: string, minutes?: number) => ipc.api<StudyNow>("GET", `/study/now?${q({ device, ...(minutes ? { minutes } : {}) })}`),
   studyStart: (device: string, kind = "", topic?: string, minutes?: number, pattern?: string) => ipc.api<SessionView>("POST", "/study/session", { device, kind, topic, minutes, pattern }),

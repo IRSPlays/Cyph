@@ -941,3 +941,30 @@ def add_study_routes(app, d, auth, changed):
 
     from .board_api import mount_board_routes
     mount_board_routes(app, svc, auth, guard, changed)
+
+    from .pen import PenRelay
+    from .graphs import plot_svg
+    _pen = [None]
+
+    def pen_relay():
+        if _pen[0] is None:
+            _pen[0] = PenRelay(svc())
+        return _pen[0]
+
+    @app.post("/study/pen/recognise")
+    def pen_recognise(body: dict, dev: dict = Depends(auth)):
+        return guard(lambda: pen_relay().recognise(body.get("strokes") or [], dev.get("name", "iPad")))
+
+    @app.get("/study/pen/recent")
+    def pen_recent(dev: dict = Depends(auth)):
+        return {"items": pen_relay().recent()}
+
+    @app.post("/study/pen/graph")
+    def pen_graph(body: dict, dev: dict = Depends(auth)):
+        def go():
+            try:
+                svg = plot_svg(str(body.get("expr") or ""), float(body.get("x_min", -10)), float(body.get("x_max", 10)), str(body.get("title") or ""))
+            except Exception as e:
+                raise StudyError(str(e))
+            return {"svg": svg}
+        return guard(go)

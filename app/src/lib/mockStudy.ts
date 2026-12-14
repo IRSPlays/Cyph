@@ -652,6 +652,9 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     }
     if (route === "/study/presence") return method === "POST" ? { ok: true } : { devices: [] };
     if (route.startsWith("/study/live-ink")) return method === "POST" ? { seq: 1 } : { packets: [] };
+    if (route === "/study/pen/recent") return { items: [] };
+    if (route === "/study/pen/graph" && method === "POST") return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="#10150e"/></svg>' };
+    if (route === "/study/pen/recognise" && method === "POST") return { text: "y = x^2", latex: "y = x^2", graph: "x**2", svg: "" };
     if ((m = route.match(/^\/study\/boards\/([^/]+)\/items(?:\/([^/]+))?$/))) {
       const bd = boards.find((x) => x.id === m![1]);
       if (!bd) return fail(404, "no such board");

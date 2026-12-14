@@ -15,10 +15,11 @@ import { WeakSpots } from "../../study3/WeakSpots";
 import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
 import { BoardPC } from "./BoardPC";
 import { MyNotes } from "./MyNotes";
+import { PenPC } from "./PenPC";
 import { Questions, type Live } from "./Questions";
 import { Today } from "./Today";
 
-type Place = "today" | "notes" | "boards" | "questions" | "weak";
+type Place = "today" | "notes" | "boards" | "pen" | "questions" | "weak";
 interface Said { text: string; mood: string; replies?: Reply[]; hot?: string[]; bold?: string[] }
 interface Talk { turns: DebriefOut["turns"]; ask: string; done: boolean; receipt: DebriefOut["receipt"] | null; cards: number; busy: boolean }
 
@@ -28,10 +29,11 @@ const ICONS: Record<Place, string> = {
   today: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z",
   notes: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
   boards: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm4 4h4v4H7V9zm6 0h4v7h-4V9z",
+  pen: "M12 19l7-7 3 3-7 7-3-3zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z",
   questions: "M12 18h.01M9.1 9a3 3 0 1 1 4.2 2.8c-.8.4-1.3 1.1-1.3 2v.7M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
   weak: "M4 20V10M10 20V4M16 20v-7M22 20H2",
 };
-const NAMES: [Place, string][] = [["today", "Today"], ["notes", "My notes"], ["boards", "Boards"], ["questions", "Questions"], ["weak", "Weak spots"]];
+const NAMES: [Place, string][] = [["today", "Today"], ["notes", "My notes"], ["boards", "Boards"], ["pen", "Pen to PC"], ["questions", "Questions"], ["weak", "Weak spots"]];
 
 /** The PC's Study: four places on the left, the place in the middle, and Cyph in the same column on every place. */
 export function StudyPC() {
@@ -221,6 +223,7 @@ export function StudyPC() {
             : <Today now={now.data} ipad={ipad} onStart={(m) => void start(m)} onResize={(m) => setMinutes(m)} onNotes={() => go("notes")} />)}
           {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} page={page} onPage={setPage} />}
           {place === "boards" && <BoardPC />}
+          {place === "pen" && <PenPC />}
           {place === "questions" && <Questions sid={sid} onLive={onLive} onPractise={(t) => void start(undefined, "topic", t)} onEnd={() => { setSid(null); setMinutes(undefined); invalidate("study"); go("today"); }} />}
           {place === "weak" && <><div className="pc-hd"><p>From your notes, your answers and your tests</p><h2>Where you're <i>weak</i></h2></div>
             <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} roots={now.data?.roots ?? []} />
