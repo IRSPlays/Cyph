@@ -251,3 +251,32 @@
 .s3-notestep { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 16px; margin: 4px 0 10px; border: 1px dashed rgba(240, 138, 115, .55); border-radius: 16px; }
 .s3-notestep b { font-weight: 400; font-size: 14.5px; }
 .s3-notestep small { display: block; color: var(--s3-dim); font-size: 12px; }
+
+/* ---- question dissection (spec 6.2): his working on paper, the first wrong line ringed red */
+.s3-dissect { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
+.s3-paper { --paper: #f6f1e1; --ink: #1f2a44; list-style: none; margin: 0; border-radius: 16px; background: var(--paper);
+  background-image: repeating-linear-gradient(transparent 0 37px, #ddd5bc 37px 38px); padding: 10px 22px 10px 14px; color: var(--ink);
+  font: 500 21px/38px 'Segoe Print', 'Bradley Hand', cursive; }
+.s3-paper li { display: flex; align-items: center; gap: 14px; min-height: 38px; }
+.s3-dn { font: 12px 'DM Mono', monospace; color: #8b8670; width: 16px; flex: none; text-align: right; }
+.s3-dtext { position: relative; }
+.s3-dbad .s3-dtext:after { content: ""; position: absolute; left: -10px; right: -14px; top: 1px; bottom: -1px; border: 2px solid #e2553f; border-radius: 50%; transform: rotate(-2deg); pointer-events: none; }
+.s3-dright { color: #e2553f; font-size: 19px; transform: rotate(-3deg); display: inline-block; margin-left: 18px; }
+.s3-dmark { margin-left: auto; font: 600 16px 'DM Mono', monospace; color: #2f8f4f; }
+.s3-dbad .s3-dmark { color: #e2553f; }
+.s3-dfixed .s3-dtext { color: #1f7a3f; }
+.s3-dfixed .s3-dmark { color: #1f7a3f; }
+.s3-dfix { flex: 1; min-width: 0; font: inherit; color: inherit; background: #fffbe9; border: 2px solid #e2553f; border-radius: 10px; padding: 0 10px; line-height: 34px; }
+.s3-drow .s3-dfix { font-size: 15px; line-height: 32px; color: #1f2a44; }
+.s3-drow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.s3-dtag { padding: 4px 11px; border-radius: 99px; background: rgba(240, 138, 115, .14); color: #f08a73; font-size: 12.5px; }
+.s3-dsame { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px;
+  border: 1px dashed rgba(240, 138, 115, .45); font-size: 13.5px; }
+.s3-dpic { position: relative; border-radius: 16px; overflow: hidden; background: #f6f1e1; }
+.s3-dpic img { display: block; width: 100%; }
+.s3-dring { position: absolute; border: 2px solid #e2553f; border-radius: 50%; transform: rotate(-2deg); pointer-events: none; }
+.s3-dring.s3-dok { border-color: #2f8f4f; }
+.s3-dpic .s3-dright { position: absolute; margin: 4px 0 0; }
+.s3-mlesson { position: fixed; inset: 6vh 8vw; z-index: 40; overflow: auto; padding: 22px 26px; border-radius: 22px; background: #141a10;
+  border: 1px solid #3a4a2b; box-shadow: 0 30px 80px #000a; display: flex; flex-direction: column; gap: 12px; }
+@media (prefers-reduced-motion: no-preference) { .s3-dfixed .s3-dtext { transition: color .3s; } }

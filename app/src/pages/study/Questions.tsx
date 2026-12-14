@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { toast } from "../../lib/toast";
-import type { DueCard, SessionStep, SessionView, StepResult } from "../../lib/types";
+import { fixLabel } from "../../lib/mistakes";
+import type { Dissect, DueCard, SessionStep, SessionView, StepResult } from "../../lib/types";
+import { Dissection } from "../../study3/Dissection";
 import { Grades } from "../../study3/Grades";
+import { MistakeLesson } from "../../study3/MistakeLesson";
 import { WeakSpots } from "../../study3/WeakSpots";
 import { Rich } from "../../ui/Rich";
 
 const errText = (e: unknown) => String((e as { detail?: string })?.detail ?? (e as Error)?.message ?? e);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
-export interface Live { sid: string; step: SessionStep | null; result: StepResult | null }
+/** What Cyph's column needs from the running step. `act` drives a dissected answer's replies (the dissect itself is result.dissect). */
+export interface Live { sid: string; step: SessionStep | null; result: StepResult | null; act?: (a: "fix" | "hint" | "explain") => void }
 
 /** Questions: the session runs here, one step at a time. With no session open, he picks a topic to practise. */
 export function Questions({ sid, onLive, onPractise, onEnd }: {
@@ -32,7 +36,23 @@ function Runner({ sid, onLive, onEnd }: { sid: string; onLive: (l: Live | null) 
   useEffect(load, [load]);
   const step = v?.step ?? null;
   const result = step?.result ?? null;
-  useEffect(() => { onLive(v && v.state === "open" ? { sid, step, result } : null); }, [v, sid, step, result, onLive]);
+  const [fixLine, setFixLine] = useState(false);
+  const [lessonFor, setLessonFor] = useState<string | null>(null);
+  const cur = useRef(result);
+  cur.current = result;
+  useEffect(() => { setFixLine(false); setLessonFor(null); }, [step?.q?.id, step?.card?.id, v?.pos]);
+  // hint lives in Cyph's column (StudyPC), which owns the hint ladder; fix and explain act on this card
+  const act = useCallback((a: "fix" | "hint" | "explain") => {
+    const d = cur.current?.dissect;
+    if (!d) return;
+    if (a === "fix") { setLessonFor(null); setFixLine(true); }
+    else if (a === "explain") setLessonFor(d.mistake);
+  }, []);
+  useEffect(() => { onLive(v && v.state === "open" ? { sid, step, result, act } : null); }, [v, sid, step, result, act, onLive]);
+  // a confirm or fix changes the dissection: write it into the step's result so Cyph's line and replies follow it
+  const onDissect = useCallback((d: Dissect | null, say?: string) => {
+    setV((x) => x && x.step?.result ? { ...x, step: { ...x.step, result: { ...x.step.result, dissect: d ? { ...d, say: say ?? d.say } : null, ...(d || !say ? {} : { headline: say }) } } } : x);
+  }, []);
   useEffect(() => () => onLive(null), [onLive]);
 
   const answer = async (b: Parameters<typeof api.studyStep>[1]) => {
@@ -63,7 +83,9 @@ function Runner({ sid, onLive, onEnd }: { sid: string; onLive: (l: Live | null) 
         : step.type === "lesson" ? <LessonStep step={step} busy={busy} onPick={(o) => answer({ option: o })} onNext={next} />
         : step.type === "homework" ? <HomeworkStep step={step} busy={busy} onDone={() => answer({})} onNext={next} />
         : step.type === "paragraph" ? <ParagraphStep step={step} busy={busy} onTicks={(t) => answer({ ticks: t })} onNext={next} />
-        : <QuestionStep key={step.q?.id} step={step} busy={busy} onAnswer={answer} onNext={next} />}
+        : <QuestionStep key={step.q?.id} step={step} busy={busy} onAnswer={answer} onNext={next} fixLine={fixLine} onDissect={onDissect} onFixDone={() => setFixLine(false)} />}
+      {lessonFor && result?.dissect && <MistakeLesson mid={lessonFor} fixLabel={fixLabel(result.dissect)} onClose={() => setLessonFor(null)}
+        onFix={result.dissect.state === "fixed" ? undefined : () => { setLessonFor(null); setFixLine(true); }} />}
       <p className="pc-end"><button onClick={end} disabled={busy}>End for now</button>, Cyph keeps what you did.</p>
     </>
   );
@@ -91,7 +113,10 @@ function CardStep({ step, busy, onGrade, onNext }: { step: SessionStep; busy: bo
   );
 }
 
-function QuestionStep({ step, busy, onAnswer, onNext }: { step: SessionStep; busy: boolean; onAnswer: (b: { answer?: string; option?: number; value?: string }) => void; onNext: () => void }) {
+function QuestionStep({ step, busy, onAnswer, onNext, fixLine, onDissect, onFixDone }: {
+  step: SessionStep; busy: boolean; onAnswer: (b: { answer?: string; option?: number; value?: string }) => void; onNext: () => void;
+  fixLine: boolean; onDissect: (d: Dissect | null, say?: string) => void; onFixDone: () => void;
+}) {
   const q = step.q!;
   const r = step.result;
   const [text, setText] = useState("");
@@ -131,7 +156,8 @@ function QuestionStep({ step, busy, onAnswer, onNext }: { step: SessionStep; bus
           {r.points?.length ? (
             <ul className="pc-points">{r.points.map((p, i) => <li key={i} className={p.got ? "ok" : p.got === false ? "no" : "un"}><b>{p.got ? "✓" : p.got === false ? "✗" : "?"}</b> <Rich inline text={p.point} />{p.why ? <small><Rich inline text={p.why} /></small> : null}</li>)}</ul>
           ) : r.explain ? <Rich className="s3-why" text={r.explain} /> : null}
-          {r.slip && <p className="s3-dim">Slip: {r.slip}</p>}
+          {r.dissect ? <Dissection d={r.dissect} fixLine={fixLine} onChange={onDissect} onFixDone={onFixDone} />
+            : r.slip && <p className="s3-dim">Slip: {r.slip}</p>}
           <div className="s3-row"><button className="s3-btn s3-main" onClick={onNext}>Next</button></div>
         </div>
       )}

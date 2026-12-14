@@ -3,6 +3,7 @@ import "./study-pc.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { checkLine, firstPage, fixWord, localDay, newGaps, replyAction } from "../../lib/notesCheck";
+import { dissectReplies, replyLabel } from "../../lib/mistakes";
 import { devicesRes, inboxCurrent, studyChecks, studyDrafts, studyNow } from "../../lib/resources";
 import { goSmooth } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
@@ -60,7 +61,7 @@ export function StudyPC() {
   // a session already open (maybe started on the phone) carries on here
   useEffect(() => { if (now.data?.state === "open" && now.data.session && !sid) setSid(now.data.session); }, [now.data, sid]);
   // what Cyph said last belongs to the place it was said on
-  useEffect(() => setSaid(null), [place, page, live?.step?.q?.id, live?.step?.card?.id, !!live?.result]);
+  useEffect(() => setSaid(null), [place, page, live?.step?.q?.id, live?.step?.card?.id, !!live?.result, live?.result?.dissect?.state]);
   const onLive = useCallback((l: Live | null) => setLive(l), []);
 
   const go = (p: Place) => { setPlace(p); if (p !== "notes") setSorting(false); };
@@ -126,11 +127,16 @@ export function StudyPC() {
         : st?.result && q ? `${st.result.score ?? 0} out of ${st.result.max ?? q.marks}. ${st.result.headline ?? ""}`
         : q ? "Work it out by hand. Ask me for a hint if you're stuck; I won't give the answer away." : "Let's go.";
       const ctx = { question: q?.text ?? st?.card?.front, subject: q?.subject ?? st?.card?.subject };
+      const hint = () => void (async () => {
+        if (!live) return;
+        try { const h = await api.studyHint(live.sid); setSaid({ text: h.hints.map((x, i) => `${i + 1}. ${x}`).join("\n") + (h.last ? "\n\nThat's every hint I have." : ""), mood: "think" }); }
+        catch (e) { setSaid({ text: errText(e), mood: "confused" }); }
+      })();
+      const d = st?.result?.dissect;
+      if (live && d) return { text: d.say, mood: d.state === "fixed" ? "proud" : "think",
+        replies: dissectReplies(d).map((a) => ({ label: replyLabel(a, d), onPick: () => (a === "hint" ? hint() : live.act?.(a)) })) };
       return { text, mood: st?.result ? ((st.result.score ?? 0) >= (st.result.max ?? 1) ? "proud" : "think") : "curious", replies: !live ? [] : [
-        { label: "Hint", onPick: () => void (async () => {
-          try { const h = await api.studyHint(live.sid); setSaid({ text: h.hints.map((x, i) => `${i + 1}. ${x}`).join("\n") + (h.last ? "\n\nThat's every hint I have." : ""), mood: "think" }); }
-          catch (e) { setSaid({ text: errText(e), mood: "confused" }); }
-        })() },
+        { label: "Hint", onPick: hint },
         { label: "Explain it", onPick: () => void ask("Explain how to do this question step by step, in simple words. Don't just give the final answer.", ctx) },
         { label: "Why this mark?", onPick: () => void ask(st?.result ? `I got ${st.result.score ?? 0} out of ${st.result.max ?? q?.marks ?? "?"}. Why did I lose marks, and what would get full marks?` : "What does a full-mark answer to this need?", ctx) },
       ] };
