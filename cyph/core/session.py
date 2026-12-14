@@ -18,6 +18,7 @@ from cyph.clock import TZ
 
 from . import answers as ans
 from .dissect import Dissector
+from .mistakes import Mistakes
 from .mastery import MARKED, topic_mastery
 from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
@@ -163,6 +164,7 @@ class Engine:
     def __init__(self, svc, projects=None):
         self.svc, self.st, self.projects = svc, svc.store, projects or (lambda: "")
         self.dissect = Dissector(self)
+        self.mistakes = Mistakes(self)
 
     @property
     def ai(self):
