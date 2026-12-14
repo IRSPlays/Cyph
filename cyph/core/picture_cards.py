@@ -14,12 +14,12 @@ log = logging.getLogger(__name__)
 
 PAGES_PER_CALL = 8
 MAX_PAGES = 60
-PROMPT = ("These are pages {first}-{last} of \"{title}\", as pictures, in order. Write flashcards ONLY for what needs a "
+PROMPT = ("These are pictures of pages from \"{title}\": {which}. Write flashcards ONLY for what needs a "
           "picture to learn: a labelled diagram, apparatus, graph, structure, table or flow chart on these pages. Skip pages "
-          "with none. Each card has \"image\": {{\"page\": the page number as printed above, \"box\": [ymin, xmin, ymax, xmax] on a 0..1000 "
+          "with none. Each card has \"image\": {{\"picture\": which picture (1 is the first in this message), \"box\": [ymin, xmin, ymax, xmax] on a 0..1000 "
           "scale around the picture}}. Facts from the pages only. " + CARD_RULES.replace("{", "{{").replace("}", "}}") +
           " He already has these cards, do not repeat them:\n{have}\n"
-          'Reply with JSON only: {{"cards": [{{"front": ..., "back": ..., "image": {{"page": ..., "box": [...]}}}}]}}.')
+          'Reply with JSON only: {{"cards": [{{"front": ..., "back": ..., "image": {{"picture": ..., "box": [...]}}}}]}}.')
 
 
 class PictureCards:
@@ -81,7 +81,10 @@ class PictureCards:
         got = self.st.get_file(src["file_id"])
         if not got:
             raise StudyError("the original is gone")
-        pages = pdf_pages(got[1], MAX_PAGES)["pages"]
+        drawn = pdf_pages(got[1], MAX_PAGES)
+        pages = drawn["pages"]
+        # the real page number of each drawn page (a page that could not be drawn is left out of `pages`)
+        nums = [k for k in range(1, len(pages) + len(drawn["failed"]) + 1) if k not in set(drawn["failed"])][:len(pages)]
         note = self.st.one("SELECT id, topic_id FROM notes WHERE source_id=? ORDER BY created LIMIT 1", (src["id"],))
         topic_id = src.get("topic_id") or (note["topic_id"] if note else None)
         subj = self.st.one("SELECT name FROM subjects WHERE id=?", (src["subject_id"],))
@@ -90,7 +93,8 @@ class PictureCards:
             batch = pages[at:at + PAGES_PER_CALL]
             have = [r["front"] for r in self.st.q("SELECT front FROM cards WHERE subject_id=? AND state<>'suspended'", (src["subject_id"],))]
             have_set = {h.strip().lower() for h in have}
-            prompt = PROMPT.format(first=at + 1, last=at + len(batch), title=src["title"], have="\n".join(f"- {h}" for h in have[-150:]) or "(none)")
+            which = ", ".join(f"Picture {i + 1} is page {nums[at + i]}" for i in range(len(batch)))
+            prompt = PROMPT.format(which=which, title=src["title"], have="\n".join(f"- {h}" for h in have[-150:]) or "(none)")
             reply = parse_json(self.svc.ai.generate(sysfor(subj["name"] if subj else ""), prompt,
                                                     [{"mime": "image/jpeg", "data": for_model(p)} for p in batch]))
             cards = reply.get("cards") if isinstance(reply, dict) else reply
@@ -101,10 +105,11 @@ class PictureCards:
                 if not front or not back or front.lower() in have_set:
                     continue
                 try:
-                    page = int(c["image"].get("page") or 0)
-                    if not at + 1 <= page <= at + len(batch):
+                    pic = int(c["image"].get("picture") or 0)
+                    if not 1 <= pic <= len(batch):
                         continue
-                    crop = crop_box(pages[page - 1], c["image"].get("box"))
+                    page = nums[at + pic - 1]
+                    crop = crop_box(batch[pic - 1], c["image"].get("box"))
                 except (StudyError, TypeError, ValueError):
                     continue                              # a picture card without its picture is no use
                 fid = self.st.put_file(f"card-p{page}.png", "image/png", crop)

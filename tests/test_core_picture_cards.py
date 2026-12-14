@@ -32,9 +32,9 @@ class FakeAI:
     def generate(self, system, prompt, parts=()):
         self.calls.append((prompt, len(parts)))
         return json.dumps({"cards": [
-            {"front": "Label the apparatus used to collect a gas over water.", "back": "Delivery tube, beehive shelf, gas jar.", "image": {"page": 2, "box": [100, 100, 600, 900]}},
+            {"front": "Label the apparatus used to collect a gas over water.", "back": "Delivery tube, beehive shelf, gas jar.", "image": {"picture": 2, "box": [100, 100, 600, 900]}},
             {"front": "What is a catalyst?", "back": "A substance that speeds up a reaction and is chemically unchanged."},           # no picture: not this pass
-            {"front": "What is rate of reaction?", "back": "Already a card.", "image": {"page": 1, "box": [0, 0, 500, 500]}},  # already a card
+            {"front": "What is rate of reaction?", "back": "Already a card.", "image": {"picture": 1, "box": [0, 0, 500, 500]}},  # already a card
         ]})
 
 
@@ -84,3 +84,18 @@ def test_the_app_starts_the_pass_and_shows_how_it_went(tmp_path):
         assert s["running"] is False and s["made"] == 1 and s["done"] == 1
     finally:
         devices.close()
+
+
+def test_pictures_are_counted_within_each_message_so_later_pages_are_not_lost(tmp_path, monkeypatch):
+    import cyph.core.picture_cards as pc
+    monkeypatch.setattr(pc, "PAGES_PER_CALL", 1)
+    st, chem, svc, ai, src, note = setup(tmp_path)
+    n = iter(range(10))
+    def one_each(system, prompt, parts=()):
+        ai.calls.append((prompt, len(parts)))
+        return json.dumps({"cards": [{"front": f"Label diagram {next(n)}", "back": "Parts.", "image": {"picture": 1, "box": [0, 0, 900, 900]}}]})
+    ai.generate = one_each
+    assert svc.pictures.run()["made"] == 2                     # page 2 came as picture 1 of its own message
+    assert "Picture 1 is page 2" in ai.calls[1][0]
+    names = sorted(st.get_file(r["image_id"])[0]["name"] for r in st.q("SELECT image_id FROM cards WHERE front LIKE 'Label diagram%'"))
+    assert names == ["card-p1.png", "card-p2.png"]
