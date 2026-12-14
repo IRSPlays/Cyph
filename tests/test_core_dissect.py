@@ -123,15 +123,15 @@ class DissectBase(Base):
         self.ai.marks, self.ai.final = ALL_WRONG, "x = -2 or x = -3"
         return self.eng._mark_full(self.ask(), {"name": "Quadratics"}, "", [{"mime": "image/jpeg", "data": b"ink"}], 0)
 
-    def seed(self, pattern_name, subject_id, days_ago, state="confirmed", on=None):
+    def seed(self, pattern_name, subject_id, days_ago, state="confirmed", on=None, topic_id=None):
         p = self.store.one("SELECT id FROM patterns WHERE name=?", (pattern_name,))
         pid = p["id"] if p else new_id("p")
         if not p:
             self.store.run("INSERT INTO patterns(id, name, etype, created) VALUES(?,?,?,?)", (pid, pattern_name, "sign", now_iso()))
         at = ((on or datetime.now(TZ)) - timedelta(days=days_ago)).isoformat(timespec="seconds")
-        self.store.run("INSERT INTO mistakes(id, subject_id, pattern_id, etype, skill, line, his, right, why, question, lines, state, checked, at) "
-                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                       (new_id("m"), subject_id, pid, "sign", "factorising", 2, "(x+2)(x+3) = 0", "(x-2)(x-3) = 0", "sign", "Solve it.",
+        self.store.run("INSERT INTO mistakes(id, subject_id, topic_id, pattern_id, etype, skill, line, his, right, why, question, lines, state, "
+                       "checked, at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (new_id("m"), subject_id, topic_id, pid, "sign", "factorising", 2, "(x+2)(x+3) = 0", "(x-2)(x-3) = 0", "sign", "Solve it.",
                         "[]", state, "sympy", at))
         return pid
 

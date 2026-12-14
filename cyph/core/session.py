@@ -27,6 +27,7 @@ WRITING = {"english", "ss", "social studies"}          # skills, not facts: plan
 DRILL = 10
 DEVICES = {"phone": {"minutes": 8, "cards": 10, "questions": 1}, "desk": {"minutes": 15, "cards": 14, "questions": 2}}
 CARD_SECS = 22
+DRILL_MIN = 4               # a fix-it drill: 3 tiny questions
 DEFAULT_MINUTES = {"desk": 30, "phone": 10}   # tonight's mission when he has not said how long he has
 GOAL_TARGET = 30               # daily goal in work units: 1 per card review, 3 per marked attempt (kv "goal" overrides)
 USUAL_NUDGE, LATE_NUDGE, LAST_NUDGE = "20:00", "21:30", "22:00"
@@ -202,7 +203,7 @@ class Engine:
     def topics(self, subject_id=None) -> list[dict]:
         rows = self.st.q("SELECT t.*, s.name AS subject, s.color AS color, "
                          "(SELECT COUNT(*) FROM cards c WHERE c.topic_id=t.id AND c.state='approved') AS cards, "
-                         "(SELECT COUNT(*) FROM questions q WHERE q.topic_id=t.id AND q.state='active') AS questions, "
+                         "(SELECT COUNT(*) FROM questions q WHERE q.topic_id=t.id AND q.state='active' AND IFNULL(q.origin,'')!='drill') AS questions, "
                          "(SELECT COUNT(*) FROM notes n WHERE n.topic_id=t.id) AS notes FROM topics t JOIN subjects s ON s.id=t.subject_id"
                          + (" WHERE t.subject_id=?" if subject_id else "") + " ORDER BY t.name", (subject_id,) if subject_id else ())
         for r in rows:
@@ -482,7 +483,7 @@ class Engine:
         has = self.st.one("SELECT (SELECT COUNT(*) FROM cards WHERE state='approved') c, (SELECT COUNT(*) FROM questions WHERE state='active') q, (SELECT COUNT(*) FROM notes) n")
         if not (has["c"] or has["q"] or has["n"]) and not any(self._is_math(x["id"]) and self.st.one("SELECT 1 FROM topics WHERE subject_id=?", (x["id"],)) for x in self.st.subjects()):
             return {"kind": "empty", "minutes": 0, "steps": [], "headline": "My brain is empty. Feed me one page and I will have a session ready before you put the phone down."}
-        steps, out = [], {"kind": "normal" if kind in ("", "more") else kind, "cards": [], "topic": None, "retry": None, "homework": None, "paragraph": None, "subject": None}
+        steps, out = [], {"kind": "normal" if kind in ("", "more") else kind, "cards": [], "topic": None, "retry": None, "homework": None, "paragraph": None, "subject": None, "drill": None}
         if kind == "mini":
             cards = self._due_cards(limit=3) or self.st.q("SELECT c.*, t.name AS topic FROM cards c LEFT JOIN topics t ON t.id=c.topic_id WHERE c.state='approved' ORDER BY c.due LIMIT 3")
             out["cards"] = [c["id"] for c in cards]
@@ -543,7 +544,9 @@ class Engine:
         else:
             topic = self._pick_topic(skip_topics)
             qmin = (4 if device == "phone" else 7) if topic else 0
-            cards = take((M - qmin) * 60 // CARD_SECS)
+            due = self.mistakes.due_pattern()
+            dmin = DRILL_MIN if due else 0               # the fix-it drill's minutes are kept back before cards fill the rest
+            cards = take(max(0, (M - qmin - dmin) * 60 // CARD_SECS))
             if cards:
                 steps.append(card_step(cards))
             if topic:
@@ -551,6 +554,9 @@ class Engine:
                 steps.append(self._st(("Weak spot: " if topic["label"] == "weak" else "") + topic["name"],
                                       ("plan an answer" if self.writing(topic["subject_id"]) else f"{n} question{'s' if n > 1 else ''}, marked by Cyph"),
                                       qmin, "questions", n))
+            if due:
+                out["drill"] = due["id"]
+                steps.append(self._st(f"Fix-it drill: {due['name']}", "3 tiny questions", DRILL_MIN, "drill", 3))
             if device != "phone" and M - sum(s["min"] for s in steps) >= 10:
                 para = self._paragraph_due()
                 if para:
@@ -566,7 +572,7 @@ class Engine:
                 gone = steps.pop()
                 if gone["kind"] == "questions":
                     topic = None
-                elif gone["kind"] in ("paragraph", "retry"):
+                elif gone["kind"] in ("paragraph", "retry", "drill"):
                     out[gone["kind"]] = None
         out["cards"] = [c["id"] for c in cards]
         out["topic"] = topic
@@ -725,7 +731,7 @@ class Engine:
         week = (today() - timedelta(days=7)).isoformat()
         rows = self.st.q("SELECT q.*, (SELECT MAX(at) FROM attempts a WHERE a.question_id=q.id) AS last, "
                          "(SELECT COUNT(*) FROM attempts a WHERE a.question_id=q.id AND a.score>=a.max AND a.at>=?) AS right "
-                         "FROM questions q WHERE q.topic_id=? AND q.state='active'", (week, topic["id"]))
+                         "FROM questions q WHERE q.topic_id=? AND q.state='active' AND IFNULL(q.origin,'')!='drill'", (week, topic["id"]))
         rows = [r for r in rows if r["id"] not in avoid and not r["right"]]
         rows.sort(key=lambda r: (bool(r["last"]), r["origin"] != "source", r["last"] or ""))      # never-seen first, then the longest ago
         fresh = sum(1 for r in rows if not r["last"])
@@ -735,7 +741,8 @@ class Engine:
                 made = set(self._write_questions(topic, want_new))
             except StudyError:
                 made = set()
-            rows = [r for r in self.st.q("SELECT * FROM questions WHERE topic_id=? AND state='active'", (topic["id"],)) if r["id"] in made] + rows
+            rows = [r for r in self.st.q("SELECT * FROM questions WHERE topic_id=? AND state='active' AND IFNULL(origin,'')!='drill'",
+                                         (topic["id"],)) if r["id"] in made] + rows
         if device == "phone" and not self.writing(topic["subject_id"]):
             rows = [r for r in rows if self._ensure_quick(r)]
         return rows[:n]
@@ -787,20 +794,37 @@ class Engine:
         return body
 
     # ---- running a session ------------------------------------------------------------------------
-    def start(self, device="desk", kind="", topic_id=None, minutes=None) -> dict:
+    def start(self, device="desk", kind="", topic_id=None, minutes=None, pattern_id=None) -> dict:
         device = "phone" if device == "phone" else "desk"
         day = today().isoformat()
+        drill = None
+        if kind == "drill":
+            if not pattern_id:
+                raise StudyError("which mistake pattern?", 400)
+            pat = self.st.one("SELECT * FROM patterns WHERE id=?", (pattern_id,))
+            if not pat:
+                raise StudyError("no such pattern", 404)
+            drill = self.mistakes.make_drill(pattern_id)       # built before any open session ends: a 502 leaves his session as it was
+            p = {"kind": "drill", "cards": [], "topic": None, "drill": pattern_id, "minutes": DRILL_MIN,
+                 "steps": [self._st(f"Fix-it drill: {pat['name']}", "3 tiny questions", DRILL_MIN, "drill", 3)],
+                 "headline": f"Three quick ones on {pat['name'].lower()}. Small and sharp."}
+        else:
+            if kind == "more":
+                seen = [_j(s["info"], {}).get("topic") for s in self.st.q("SELECT info FROM sessions WHERE day=?", (day,))]
+                skip, kind = tuple(x for x in seen if x), ""
+                p = self.plan(device, "more", skip_topics=skip, minutes=minutes)
+            else:
+                p = self.plan(device, kind, topic_id, minutes=minutes)
+            if p["kind"] in ("empty", "idle"):
+                raise StudyError(p["headline"], 409)
+            if p.get("drill"):
+                try:
+                    drill = self.mistakes.make_drill(p["drill"])   # also before sessions end; a failure is recorded and the step dropped
+                except StudyError:
+                    p = {**p, "drill": None, "steps": [s for s in p["steps"] if s["kind"] != "drill"]}
+                    p["minutes"] = sum(s["min"] for s in p["steps"])
         for old in self.st.q("SELECT id FROM sessions WHERE state='open'"):
             self.st.run("UPDATE sessions SET state='ended', finished=? WHERE id=?", (now_iso(), old["id"]))
-        skip = ()
-        if kind == "more":
-            seen = [_j(s["info"], {}).get("topic") for s in self.st.q("SELECT info FROM sessions WHERE day=?", (day,))]
-            skip, kind = tuple(x for x in seen if x), ""
-            p = self.plan(device, "more", skip_topics=skip, minutes=minutes)
-        else:
-            p = self.plan(device, kind, topic_id, minutes=minutes)
-        if p["kind"] in ("empty", "idle"):
-            raise StudyError(p["headline"], 409)
         steps = []
         if p.get("homework"):
             steps.append({"type": "homework", "homework": p["homework"]["id"]})
@@ -814,6 +838,8 @@ class Engine:
             steps += [{"type": "card", "card": c} for c in p["cards"]]
             if p.get("topic"):
                 steps += self._topic_steps(p["topic"], DRILL if p["kind"] == "topic" else DEVICES[device]["questions"], device)
+            if drill:
+                steps += self._drill_steps(drill, device)
             if p.get("paragraph"):
                 steps.append({"type": "paragraph", "question": p["paragraph"]})
             if p.get("retry"):
@@ -831,6 +857,15 @@ class Engine:
             self.st.run("UPDATE flags SET used=? WHERE topic_id=? AND used=''", (sid, info["topic"]))
         self.svc.changed("study")
         return self.view(sid)
+
+    def _drill_steps(self, drill, device) -> list[dict]:
+        steps = []
+        for qid in drill["questions"]:
+            q = self.st.one("SELECT * FROM questions WHERE id=? AND state='active'", (qid,))
+            if not q or (device == "phone" and not self.writing(q["subject_id"]) and not self._ensure_quick(q)):
+                continue
+            steps.append({"type": "question", "question": qid, "drill": drill["pattern_id"]})
+        return steps
 
     def _topic_steps(self, topic, n, device) -> list[dict]:
         steps = []
@@ -1396,7 +1431,8 @@ class Engine:
                 "notes": self.st.q("SELECT id, title, updated FROM notes WHERE topic_id=? ORDER BY updated DESC", (tid,)),
                 "card_list": self.st.q("SELECT id, front, back, state, due FROM cards WHERE topic_id=? AND state!='suspended' ORDER BY due LIMIT 60", (tid,)),
                 "question_list": [{"id": q["id"], "text": q["text"], "origin": q["origin"], "ref": q["ref"], "marks": q["marks"]}
-                                  for q in self.st.q("SELECT * FROM questions WHERE topic_id=? AND state='active' ORDER BY origin DESC, created LIMIT 40", (tid,))],
+                                  for q in self.st.q("SELECT * FROM questions WHERE topic_id=? AND state='active' AND IFNULL(origin,'')!='drill' "
+                                                     "ORDER BY origin DESC, created LIMIT 40", (tid,))],
                 "attempts": att, "rules": [r["text"] for r in self.st.q("SELECT text FROM rules WHERE topic_id=?", (tid,))]}
 
     def add_syllabus(self, subject_ref, names, level="upper") -> int:
