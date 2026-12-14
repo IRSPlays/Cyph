@@ -317,6 +317,19 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       changed("study");
       return c;
     }
+    if (route === "/study/cards/approve-all" && method === "POST") {
+      const s = b.subject ? sub(String(b.subject)) : undefined;
+      const src = b.source_id ? String(b.source_id) : undefined;
+      let approved = 0;
+      for (const c of cards) {
+        if (c.state !== "draft") continue;
+        if (s && c.subject_id !== s.id) continue;
+        if (src && (c as unknown as Rec).source_id !== src) continue;
+        c.state = "approved"; c.due = today(); approved++;
+      }
+      changed("study");
+      return { approved };
+    }
     if ((m = route.match(/^\/study\/cards\/([^/]+)(?:\/(approve|review))?$/))) {
       const i = cards.findIndex((c) => c.id === m![1]);
       if (i < 0) return fail(404, "no such card");

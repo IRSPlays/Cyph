@@ -21,9 +21,15 @@
 .pc-nav b { margin-left: auto; font-weight: 400; font-size: 11px; background: var(--s3-am); color: #2a1a05; border-radius: 99px; padding: 0 8px; position: relative; white-space: nowrap; }
 .pc-foot { margin-top: auto; padding: 14px 12px 0; border-top: 1px solid var(--s3-ln); display: flex; flex-direction: column; gap: 10px; font-size: 12px; color: var(--s3-dim); }
 .pc-foot div { display: flex; justify-content: space-between; gap: 8px; }
-.pc-voice-toggle { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; margin: 0 -8px 2px; border-radius: 10px; border: 1px solid var(--s3-ln); font-size: 12px; color: var(--s3-dim); transition: border-color .2s, color .2s, background .2s; }
+.pc-voice-toggle { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; margin: 0 -8px 2px; border-radius: 10px; border: 1px solid var(--s3-ln); font-size: 12px; color: var(--s3-dim); transition: border-color .2s, color .2s, background .2s, transform .2s var(--s3-spring); }
 .pc-voice-toggle:hover { color: var(--s3-tx); border-color: var(--s3-ln2); }
+.pc-voice-toggle:active { transform: scale(.97); }
 .pc-voice-toggle.on { background: rgba(93, 255, 122, .06); border-color: rgba(93, 255, 122, .25); }
+.pc-voice-lbl { display: inline-flex; align-items: center; gap: 7px; }
+.pc-voice-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--s3-dim); opacity: .5; transition: background .2s, box-shadow .2s, opacity .2s; }
+.pc-voice-toggle.on .pc-voice-dot { background: var(--s3-ne); opacity: 1; box-shadow: 0 0 8px rgba(93, 255, 122, .6); animation: pc-breathe 2.6s ease-in-out infinite; }
+@keyframes pc-breathe { 0%, 100% { opacity: .65; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .pc-voice-toggle.on .pc-voice-dot { animation: none; } }
 .pc-foot em, .pc-strip em { font-style: normal; color: var(--s3-tx); }
 .pc-study em.am { color: var(--s3-am); }
 .pc-study em.ne { color: var(--s3-ne); }

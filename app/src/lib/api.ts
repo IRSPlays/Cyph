@@ -153,6 +153,7 @@ export const api = {
   studyTopic: (id: string) => ipc.api<TopicDetail>("GET", `/study/topics/${id}`),
   studyDrafts: (subject?: string) => ipc.api<{ cards: DraftCard[]; count: number }>("GET", `/study/drafts${subject ? "?" + q({ subject }) : ""}`),
   studyTriage: (id: string, action: "keep" | "bin", patch: Partial<{ front: string; back: string; topic: string }> = {}) => ipc.api<StudyCard | { ok: boolean; binned: string }>("POST", `/study/cards/${id}/triage`, { action, ...patch }),
+  studyApproveAll: (subject?: string, source_id?: string) => ipc.api<{ approved: number }>("POST", "/study/cards/approve-all", { ...(subject ? { subject } : {}), ...(source_id ? { source_id } : {}) }),
   inboxCurrent: () => ipc.api<InboxCurrent>("GET", "/study/inbox/current"),
   inboxUpload: (title: string, mime: string, data: string) => ipc.api<StudySource>("POST", "/study/inbox", { title, mime, data }),
   sourceFile: (id: string, subject: string, topic?: string) => ipc.api<StudySource>("POST", `/study/sources/${id}/file`, { subject, topic }),

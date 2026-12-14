@@ -203,7 +203,7 @@ export function StudyPC() {
         ))}
         <div className="pc-foot">
           <button type="button" className={"pc-voice-toggle" + (voiceOn ? " on" : "")} aria-pressed={voiceOn} onClick={() => setStudyVoice(!voiceOn)} title="Toggle Cyph speaking replies out loud">
-            <span>Voice out</span>
+            <span className="pc-voice-lbl"><i className="pc-voice-dot" aria-hidden="true" />Voice out</span>
             <em className={voiceOn ? "ne" : ""}>{voiceOn ? "On" : "Off"}</em>
           </button>
           {now.data && <div>streak<em>{now.data.streak.days} days</em></div>}

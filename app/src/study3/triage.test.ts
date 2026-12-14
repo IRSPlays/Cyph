@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/api", () => ({ api: { studyTriage: vi.fn(() => Promise.resolve({ ok: true })) } }));
 vi.mock("../lib/resources", () => ({ studyDrafts: vi.fn() }));
-vi.mock("../lib/store", () => ({ useResource: vi.fn() }));
+vi.mock("../lib/store", () => ({ useResource: vi.fn(), invalidate: vi.fn() }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 import { api } from "../lib/api";
@@ -38,5 +38,18 @@ describe("triageQueue", () => {
     expect(api.studyTriage).toHaveBeenCalledWith("c3", "bin");
     vi.advanceTimersByTime(5000);
     expect(api.studyTriage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("mockStudy approve-all", () => {
+  it("approves draft cards in mockStudy", async () => {
+    const { createMockStudy } = await import("../lib/mockStudy");
+    const call = createMockStudy(() => {}, () => "2026-12-14");
+    const before = await call("GET", "/study/drafts", new URLSearchParams(), {}) as { count: number };
+    expect(before.count).toBeGreaterThan(0);
+    const res = await call("POST", "/study/cards/approve-all", new URLSearchParams(), {}) as { approved: number };
+    expect(res.approved).toBe(before.count);
+    const after = await call("GET", "/study/drafts", new URLSearchParams(), {}) as { count: number };
+    expect(after.count).toBe(0);
   });
 });

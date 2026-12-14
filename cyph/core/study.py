@@ -738,6 +738,20 @@ class StudyStore:
         edit = {k: v for k, v in (patch or {}).items() if k in ("front", "back", "topic") and v is not None}
         return self.edit_card(cid, {**edit, "state": "approved"})
 
+    def approve_all(self, subject_id: str | None = None, source_id: str | None = None) -> dict:
+        """Approve all waiting draft cards, optionally scoped to one subject or source."""
+        sql, args = "UPDATE cards SET state='approved' WHERE state='draft'", []
+        if subject_id:
+            sql += " AND subject_id=?"
+            args.append(subject_id)
+        if source_id:
+            sql += " AND source_id=?"
+            args.append(source_id)
+        with self.lock:
+            cur = self.db.execute(sql, tuple(args))
+            self.db.commit()
+            return {"approved": cur.rowcount}
+
     def edit_card(self, cid: str, patch: dict):
         c = self.card(cid)
         front = str(patch.get("front", c["front"])).strip() or c["front"]

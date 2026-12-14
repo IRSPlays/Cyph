@@ -93,6 +93,25 @@ class TestDraftRoutes(Base):
         self.assertEqual(c.post(f"/study/cards/{cid}/triage", headers=h, json={"action": "bin"}).status_code, 409)
         self.assertEqual(c.get("/study/drafts", headers=h).json()["count"], 2)
 
+    def test_approve_all_drafts_supports_subject_and_source_filters(self):
+        c, h = self.client, self.h
+        math = self.store.subject("Math")["id"]
+        src_a = self.store.add_source(self.chem, "Notes A", "notes", None)
+        src_b = self.store.add_source(self.chem, "Notes B", "notes", None)
+        self.store.add_card(self.chem, "Q1", "A1", "draft", source_id=src_a["id"])
+        self.store.add_card(self.chem, "Q2", "A2", "draft", source_id=src_a["id"])
+        self.store.add_card(self.chem, "Q3", "A3", "draft", source_id=src_b["id"])
+        self.store.add_card(math, "Q4", "A4", "draft")
+        self.assertEqual(c.post("/study/cards/approve-all", json={}).status_code, 401)
+        r1 = c.post("/study/cards/approve-all", headers=h, json={"source_id": src_a["id"]})
+        self.assertEqual((r1.status_code, r1.json()), (200, {"approved": 2}))
+        self.assertEqual(c.get("/study/drafts", headers=h).json()["count"], 2)
+        r2 = c.post("/study/cards/approve-all", headers=h, json={"subject": "Chemistry"})
+        self.assertEqual((r2.status_code, r2.json()), (200, {"approved": 1}))
+        r3 = c.post("/study/cards/approve-all", headers=h, json={})
+        self.assertEqual((r3.status_code, r3.json()), (200, {"approved": 1}))
+        self.assertEqual(c.get("/study/drafts", headers=h).json()["count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

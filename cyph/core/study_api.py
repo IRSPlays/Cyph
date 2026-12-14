@@ -67,6 +67,11 @@ class TriageIn(BaseModel):
     topic: Optional[str] = None
 
 
+class ApproveAllIn(BaseModel):
+    subject: Optional[str] = None
+    source_id: Optional[str] = None
+
+
 class ReviewIn(BaseModel):
     rating: Optional[int] = None      # 1 Again, 2 Hard, 3 Good, 4 Easy
     grade: Optional[int] = None       # legacy 0/1/2, read as rating grade + 1
@@ -445,6 +450,12 @@ def add_study_routes(app, d, auth, changed):
     @app.post("/study/cards/draft")
     def cards_draft(body: DraftIn, dev: dict = Depends(auth)):
         return {"cards": guard(lambda: svc().draft_cards(body.subject, body.note_id, body.text, body.n))}
+
+    @app.post("/study/cards/approve-all")
+    def cards_approve_all(body: ApproveAllIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().store.approve_all(sid(body.subject), body.source_id))
+        changed("study")
+        return got
 
     @app.patch("/study/cards/{cid}")
     def card_patch(cid: str, body: CardPatch, dev: dict = Depends(auth)):

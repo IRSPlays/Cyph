@@ -3,7 +3,7 @@ import { Rich } from "../ui/Rich";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { studyDrafts } from "../lib/resources";
-import { useResource } from "../lib/store";
+import { invalidate, useResource } from "../lib/store";
 import { swipe } from "../lib/study3";
 import { toast } from "../lib/toast";
 import type { DraftCard } from "../lib/types";
@@ -52,6 +52,7 @@ export function Triage({ subject, onDone }: { subject?: string; onDone: () => vo
   const [edit, setEdit] = useState<{ front: string; back: string } | null>(null);
   const [snack, setSnack] = useState<string | null>(null);
   const [fling, setFling] = useState<"keep" | "bin" | null>(null);
+  const [busyAll, setBusyAll] = useState(false);
   const [dx, setDx] = useState(0);
   const drag = useRef<{ x: number; t: number; id: number; moved: boolean; vx: number; lx: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -83,6 +84,18 @@ export function Triage({ subject, onDone }: { subject?: string; onDone: () => vo
     const id = triageQueue.undo();
     if (!id) return;
     hide(id, false); setDone((n) => Math.max(0, n - 1)); setSnack(null);
+  };
+  const acceptAll = async () => {
+    if (busyAll || !deck.length) return;
+    setBusyAll(true);
+    try {
+      triageQueue.flush();
+      const r = await api.studyApproveAll(subject);
+      invalidate("study");
+      toast(`Accepted ${r.approved} card${r.approved === 1 ? "" : "s"}.`);
+      onDone();
+    } catch (e) { toast(`Could not accept all cards: ${errText(e)}`); }
+    finally { setBusyAll(false); }
   };
 
   useEffect(() => {
@@ -166,9 +179,10 @@ export function Triage({ subject, onDone }: { subject?: string; onDone: () => vo
       </div>
       {!edit && (
         <div className="s3-row s3-tri-btns">
-          <button className="s3-btn s3-bin" onClick={() => bin(card)}>Bin <kbd className="s3-kb">←</kbd></button>
-          <button className="s3-btn" onClick={() => setEdit({ front: card.front, back: card.back })}>Edit <kbd className="s3-kb">E</kbd></button>
-          <button className="s3-btn s3-main" onClick={() => keep(card)}>Keep <kbd className="s3-kb">→</kbd></button>
+          <button className="s3-btn s3-bin" disabled={busyAll} onClick={() => bin(card)}>Bin <kbd className="s3-kb">←</kbd></button>
+          <button className="s3-btn" disabled={busyAll} onClick={() => setEdit({ front: card.front, back: card.back })}>Edit <kbd className="s3-kb">E</kbd></button>
+          <button className="s3-btn s3-main" disabled={busyAll} onClick={() => keep(card)}>Keep <kbd className="s3-kb">→</kbd></button>
+          {deck.length > 1 && <button className="s3-btn" disabled={busyAll} onClick={() => void acceptAll()}>{busyAll ? "Accepting…" : `Accept all ${deck.length}`}</button>}
         </div>
       )}
       {snack && <Snack onUndo={undo} />}

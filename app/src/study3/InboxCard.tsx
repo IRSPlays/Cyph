@@ -2,7 +2,7 @@ import "./study3.css";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { inboxCurrent, studyLibrary } from "../lib/resources";
-import { useResource } from "../lib/store";
+import { invalidate, useResource } from "../lib/store";
 import { toast } from "../lib/toast";
 import type { InboxFile, LibSubject } from "../lib/types";
 import { CyphSays } from "./CyphSays";
@@ -79,7 +79,9 @@ export function InboxCard({ showCyph = true }: { showCyph?: boolean }) {
       <div className="s3-row"><button className="s3-btn s3-main" disabled={busy} onClick={() => run(() => api.studyRetry(cur.id))}>Retry</button><button className="s3-btn" disabled={busy} onClick={() => run(() => api.sourceDelete(cur.id))}>Remove it</button></div>
     </div>
   );
-  else body = <Receipt f={cur} more={q?.queued ?? 0} busy={busy} onSort={() => setSorting(cur.subject_id ?? "")} onDone={() => run(() => api.sourceDone(cur.id))} onDoneAll={() => run(() => api.inboxDoneAll())} />;
+  else body = <Receipt f={cur} more={q?.queued ?? 0} busy={busy} onSort={() => setSorting(cur.subject_id ?? "")}
+    onAcceptAll={() => run(async () => { const r = await api.studyApproveAll(cur.subject_id ?? undefined, cur.id); invalidate("study"); toast(`Accepted ${r.approved} card${r.approved === 1 ? "" : "s"}.`); })}
+    onDone={() => run(() => api.sourceDone(cur.id))} onDoneAll={() => run(() => api.inboxDoneAll())} />;
   return <div className="s3-inboxwrap">{body}{more}</div>;
 }
 
@@ -133,7 +135,7 @@ function Waiting({ f, more, subjects, busy, onFile, onFileAll, onUndo }: { f: In
   );
 }
 
-function Receipt({ f, more, busy, onSort, onDone, onDoneAll }: { f: InboxFile; more: number; busy: boolean; onSort: () => void; onDone: () => void; onDoneAll: () => void }) {
+function Receipt({ f, more, busy, onSort, onAcceptAll, onDone, onDoneAll }: { f: InboxFile; more: number; busy: boolean; onSort: () => void; onAcceptAll: () => void; onDone: () => void; onDoneAll: () => void }) {
   const r = f.receipt ?? { summary: "", drafts: 0, questions: 0, topic: "", missing: [] };
   const line = [r.topic || f.subject, `${r.drafts} draft card${r.drafts === 1 ? "" : "s"}`, `${r.questions} question${r.questions === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   return (
@@ -145,7 +147,8 @@ function Receipt({ f, more, busy, onSort, onDone, onDoneAll }: { f: InboxFile; m
         <div className="s3-missing"><p className="s3-dim">Not in your notes yet</p><ul>{r.missing.map((m) => <li key={m}>{m}</li>)}</ul></div>
       )}
       <div className="s3-row">
-        {r.drafts > 0 && <button className="s3-go" disabled={busy} onClick={onSort}>Sort the {r.drafts} card{r.drafts === 1 ? "" : "s"}</button>}
+        {r.drafts > 0 && <button className="s3-go" disabled={busy} onClick={onAcceptAll}>Accept all {r.drafts} card{r.drafts === 1 ? "" : "s"}</button>}
+        {r.drafts > 0 && <button className="s3-btn" disabled={busy} onClick={onSort}>Sort cards</button>}
         <button className={"s3-btn" + (r.drafts ? "" : " s3-main")} disabled={busy} onClick={onDone}>Done, next file</button>
         {more > 0 && <button className="s3-btn" disabled={busy} onClick={onDoneAll} title="Their draft cards wait in Drafts">Done with every read file</button>}
       </div>
