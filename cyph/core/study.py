@@ -194,6 +194,10 @@ def new_id(prefix: str) -> str:
     return prefix + secrets.token_hex(4)
 
 
+# the iPad's dark-theme ink colours as it draws them on paper (Ink.tsx PAPER), so light neon ink reads on white
+PAPER_INK = {"#5dff7a": "#1f8a3a", "#d9984a": "#b8641a", "#f08a73": "#c0392b", "#5b9fb8": "#2a6f93", "#b79df0": "#6a4bb5"}
+
+
 def render_page(page: dict):
     """A notebook page (as StudyStore.page returns it) drawn at the shared page size, 1000x1414, ink dark on white."""
     from PIL import Image, ImageColor, ImageDraw
@@ -211,18 +215,37 @@ def render_page(page: dict):
         for y in range(40, H, 40):
             for x in range(40, W, 40):
                 dr.ellipse([x - 1, y - 1, x + 1, y + 1], fill="#9aa5b1")
-    for s in page["strokes"]:
-        pts = [tuple(q) for q in s["pts"]]
-        col = s["c"] if s["c"].lower() not in ("#e8e4d8", "#fff", "#ffffff") else "#222222"
+    def colour(s):
+        c = str(s.get("c") or "").lower()
+        if c in ("#e8e4d8", "#fff", "#ffffff"):
+            return "#222222"
+        c = PAPER_INK.get(c, c)
         try:
-            ImageColor.getrgb(col)
+            ImageColor.getrgb(c)
         except ValueError:
-            col = "#222222"
+            return "#222222"
+        return c
+
+    def draw(d, s, fill):
+        pts = [tuple(q) for q in s["pts"]]
         if len(pts) == 1:
             x, y = pts[0]
-            dr.ellipse([x - s["w"], y - s["w"], x + s["w"], y + s["w"]], fill=col)
+            d.ellipse([x - s["w"], y - s["w"], x + s["w"], y + s["w"]], fill=fill)
         else:
-            dr.line(pts, fill=col, width=max(1, int(s["w"])), joint="curve")
+            d.line(pts, fill=fill, width=max(1, int(s["w"])), joint="curve")
+
+    # highlighter is a see-through tint (the iPad paints it at 0.32 alpha), blended under the pen so the words stay readable
+    hl = [s for s in page["strokes"] if s.get("k") == "hl"]
+    if hl:
+        over = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        od = ImageDraw.Draw(over)
+        for s in hl:
+            draw(od, s, ImageColor.getrgb(colour(s))[:3] + (82,))
+        im = Image.alpha_composite(im.convert("RGBA"), over).convert("RGB")
+        dr = ImageDraw.Draw(im)
+    for s in page["strokes"]:
+        if s.get("k") != "hl":
+            draw(dr, s, colour(s))
     return im
 
 

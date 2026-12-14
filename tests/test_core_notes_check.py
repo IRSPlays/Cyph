@@ -81,6 +81,23 @@ class TestPageStore(Base):
         self.assertEqual(im.size, (1000, 1414))
         self.assertEqual(im.getpixel((250, 110)), (34, 34, 34))     # off every rule line (80, 120, ...), the ink colour
 
+    def test_a_highlight_never_hides_the_ink_under_it(self):
+        from cyph.core.study import render_page
+        nb = self.store.add_notebook(self.chem, "Chem"); pid = nb["pages"][0]["id"]
+        # the pen line first, then an orange highlight over it, as he would draw it
+        self.store.save_page(pid, [{"c": "#e8e4d8", "w": 4, "pts": [[100, 110], [400, 110]]},
+                                   {"c": "#d9984a", "w": 18, "k": "hl", "pts": [[100, 110], [400, 110]]}])
+        im = render_page(self.store.page(pid))
+        self.assertLess(sum(im.getpixel((250, 110))), 200)          # the ink stays dark
+        r, g, b = im.getpixel((250, 104))                            # the highlight alone is a light tint, not opaque orange
+        self.assertGreater(r + g + b, 600)
+
+    def test_neon_ink_is_drawn_dark_on_white_like_the_ipad(self):
+        from cyph.core.study import render_page
+        nb = self.store.add_notebook(self.chem, "Chem"); pid = nb["pages"][0]["id"]
+        self.store.save_page(pid, [{"c": "#5dff7a", "w": 4, "pts": [[100, 110], [400, 110]]}])
+        self.assertEqual(render_page(self.store.page(pid)).getpixel((250, 110)), (0x1f, 0x8a, 0x3a))
+
     def test_new_tables_exist_and_a_bad_kind_is_refused(self):
         from cyph.core.study import StudyError
         names = {r[0] for r in self.store.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
