@@ -77,6 +77,14 @@ class TestDrills(DissectBase):
         self.assertFalse(any(q["origin"] == "drill" for q in picked))
         self.assertEqual(next(t for t in self.eng.topics() if t["id"] == self.topic)["questions"], 0)
 
+    def test_a_drill_that_cannot_fit_the_phone_leaves_his_open_session(self):
+        open_sid = new_id("z")
+        self.store.run("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?,?,?)", (open_sid, today().isoformat(), "normal", "phone", "[]", 0, "open", now_iso(), None, "{}"))
+        self.eng._ensure_quick = lambda q: False                        # no drill question can be cut down to taps
+        with self.assertRaises(StudyError) as e: self.eng.start("phone", "drill", pattern_id=self.pid)
+        self.assertEqual(e.exception.code, 409)
+        self.assertEqual(self.store.one("SELECT state FROM sessions WHERE id=?", (open_sid,))["state"], "open")
+
     def test_a_failed_drill_is_502_and_his_open_session_survives(self):
         open_sid = new_id("z")                                          # an open session row, as Engine.start writes it
         self.store.run("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?,?,?)", (open_sid, today().isoformat(), "normal", "desk", "[]", 0, "open", now_iso(), None, "{}"))

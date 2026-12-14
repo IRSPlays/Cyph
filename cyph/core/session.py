@@ -805,6 +805,8 @@ class Engine:
             if not pat:
                 raise StudyError("no such pattern", 404)
             drill = self.mistakes.make_drill(pattern_id)       # built before any open session ends: a 502 leaves his session as it was
+            if not self._drill_steps(drill, device):         # checked before sessions end too: on the phone none may fit
+                raise StudyError("None of that drill fits the phone. Try it on the PC or iPad.", 409)
             p = {"kind": "drill", "cards": [], "topic": None, "drill": pattern_id, "minutes": DRILL_MIN,
                  "steps": [self._st(f"Fix-it drill: {pat['name']}", "3 tiny questions", DRILL_MIN, "drill", 3)],
                  "headline": f"Three quick ones on {pat['name'].lower()}. Small and sharp."}
