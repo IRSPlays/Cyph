@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { checkLine, firstPage, fixWord, localDay, newGaps, replyAction } from "../../lib/notesCheck";
 import { dissectReplies, replyLabel } from "../../lib/mistakes";
-import { devicesRes, inboxCurrent, studyChecks, studyDrafts, studyNow } from "../../lib/resources";
+import { devicesRes, inboxCurrent, studyChecks, studyDrafts, studyMistakes, studyNow } from "../../lib/resources";
 import { goSmooth } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { DebriefOut } from "../../lib/types";
 import { CyphSays, type Reply } from "../../study3/CyphSays";
+import { Mistakes } from "../../study3/Mistakes";
 import { WeakSpots } from "../../study3/WeakSpots";
 import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
 import { MyNotes } from "./MyNotes";
@@ -40,6 +41,7 @@ export function StudyPC() {
   const [said, setSaid] = useState<Said | null>(null);
   const [talk, setTalk] = useState<Talk | null>(null);
   const now = useResource(studyNow("desk", minutes));
+  const mistakes = useResource(studyMistakes());
   const drafts = useResource(studyDrafts());
   const inbox = useResource(inboxCurrent());
   const devs = useResource(devicesRes());
@@ -71,6 +73,10 @@ export function StudyPC() {
       const v = await api.studyStart("desk", kind ?? (now.data?.state === "done" ? "more" : ""), topic, m ?? minutes);
       setSid(v.id); go("questions");
     } catch (e) { toast(errText(e)); }
+  };
+  const drill = async (pid: string) => {
+    try { const v = await api.studyStart("desk", "drill", undefined, undefined, pid); setSid(v.id); go("questions"); }
+    catch (e) { setSaid({ text: errText(e), mood: "confused" }); }      // a failed drill leaves his open session as it was
   };
   const ask = async (message: string, extra: { question?: string; subject?: string } = {}) => {
     setSaid({ text: "Let me think…", mood: "think" });
@@ -173,9 +179,11 @@ export function StudyPC() {
     const weakest = n?.weak[0];
     return { text: weakest ? `${weakest.name} is your weakest right now${weakest.score != null ? `, at ${Math.round(weakest.score)}%` : ""}.` : "Here's where you lose marks, by subject.", mood: "think", replies: [
       ...(weakest ? [{ label: "Practise the weakest", onPick: () => void start(undefined, "topic", weakest.id) }] : []),
-      { label: "Why is this weak?", onPick: () => void ask(weakest ? `Why is ${weakest.name} my weakest topic? Use my recent answers.` : "Which topic am I weakest in, and why?", { subject: weakest?.subject }) },
+      mistakes.data?.patterns.length
+        ? { label: "Show what I got wrong", onPick: () => document.getElementById("s3-mistakes")?.scrollIntoView({ behavior: "smooth", block: "start" }) }
+        : { label: "Why is this weak?", onPick: () => void ask(weakest ? `Why is ${weakest.name} my weakest topic? Use my recent answers.` : "Which topic am I weakest in, and why?", { subject: weakest?.subject }) },
     ] };
-  }, [down, talk, said, place, now, live, sid, inbox.data, drafts.data, minutes, sorting, check.data, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [down, talk, said, place, now, live, sid, inbox.data, drafts.data, minutes, sorting, check.data, page, mistakes.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="pc-study s3-root">
@@ -205,7 +213,8 @@ export function StudyPC() {
           {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} page={page} onPage={setPage} />}
           {place === "questions" && <Questions sid={sid} onLive={onLive} onPractise={(t) => void start(undefined, "topic", t)} onEnd={() => { setSid(null); setMinutes(undefined); invalidate("study"); go("today"); }} />}
           {place === "weak" && <><div className="pc-hd"><p>From your notes, your answers and your tests</p><h2>Where you're <i>weak</i></h2></div>
-            <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} /></>}
+            <WeakSpots onPractise={(t) => void start(undefined, "topic", t)} flagged={(now.data?.flags ?? []).map((f) => f.topic_id)} />
+            <Mistakes onDrill={(p) => void drill(p)} /></>}
         </section>
       </main>
       <CyphSays layout="column" mood={cyph.mood} text={cyph.text} replies={cyph.replies} hot={cyph.hot} bold={cyph.bold} speak={!down}

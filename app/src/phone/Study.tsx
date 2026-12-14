@@ -15,6 +15,7 @@ import { InboxCard } from "../study3/InboxCard";
 import { MissionPath } from "../study3/MissionPath";
 import { Triage } from "../study3/Triage";
 import { Unfiled } from "../study3/Unfiled";
+import { Mistakes } from "../study3/Mistakes";
 import { WeakSpots } from "../study3/WeakSpots";
 import { Board, Notebooks } from "../ipad/study/Ink";
 import { AskCyph } from "../ipad/study/Lesson";
@@ -69,9 +70,9 @@ export function Study() {
   const nDrafts = drafts.data?.length ?? 0;
   const date = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore" });
 
-  const start = async (kind = "", topic?: string) => {
+  const start = async (kind = "", topic?: string, pattern?: string) => {
     try {
-      setSess(d?.state === "open" && d.session && !kind && !topic ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, topic, kind ? undefined : minutes));
+      setSess(d?.state === "open" && d.session && !kind && !topic ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, topic, kind ? undefined : minutes, pattern));
       setPlace("questions");
       invalidate("study");
     } catch (e) { say(errText(e)); }
@@ -155,7 +156,7 @@ export function Study() {
               <button className="pbtn go wide" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button>
             </div>)}
 
-        {place === "weak" && <WeakSpots onPractise={(t) => void start("topic", t)} />}
+        {place === "weak" && <><WeakSpots onPractise={(t) => void start("topic", t)} /><Mistakes onDrill={(p) => void start("drill", undefined, p)}  /></>}
 
         <MoreTools today={today.data} />
       </div>

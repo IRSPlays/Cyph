@@ -208,6 +208,15 @@ export function createMockSession(c: Ctx) {
     }
     if (route === "/study/session" && method === "POST") {
       const device = b.device === "phone" ? "phone" : "desk";
+      if (b.kind === "drill") {      // a fix-it drill (server: Mistakes.make_drill), 3 questions, his open session left alone on failure
+        if (!b.pattern) return fail(400, "which mistake pattern?");
+        const dq = qs.filter((q) => q.state === "active").slice(0, 3);
+        if (dq.length < 3) return fail(502, "I couldn't write a fix-it drill right now. Try again in a bit.");
+        sessions.filter((s) => s.state === "open").forEach((s) => (s.state = "ended"));
+        const s: Sess = { id: c.id("z"), day: c.today(), kind: "drill", device, steps: dq.map((q) => ({ type: "question", question: q.id })), pos: 0, state: "open", started: Date.now(), headline: "Three quick ones on sign slips. Small and sharp.", before: {} };
+        sessions.push(s); c.changed("study");
+        return view(s);
+      }
       const p = plan(device, b.kind === "more" ? "" : String(b.kind ?? ""), b.topic as string | undefined, Number(b.minutes) || undefined);
       if (p.kind === "empty" || p.kind === "idle") return fail(409, p.headline);
       sessions.filter((s) => s.state === "open").forEach((s) => (s.state = "ended"));

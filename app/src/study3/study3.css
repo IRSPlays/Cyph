@@ -284,3 +284,25 @@
 .ip-dlight .s3-paper { --paper: #fff; background-color: #fff; background-image: repeating-linear-gradient(transparent 0 37px, #e6e2d4 37px 38px); }
 .ip-dlight .s3-dpic { background: #fff; }
 .ip-mlesson { max-height: min(86vh, 760px); display: flex; flex-direction: column; gap: 12px; }
+
+/* ---- the mistake notebook under Weak spots */
+.s3-mist { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+.s3-mist-h { font: 400 24px 'Instrument Serif', serif; color: #f3ecb2; }
+.s3-mcard { padding: 16px 20px; border-radius: 18px; background: #141a10; border: 1px solid #2c3820; display: flex; flex-direction: column; gap: 8px; }
+.s3-mcard.s3-fading { opacity: .62; }
+.s3-mtop { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.s3-mname { font-size: 17px; color: #e6efd8; }
+.s3-mtags { margin-top: 6px; gap: 6px; }
+.s3-spark { display: flex; align-items: flex-end; gap: 3px; height: 34px; flex: none; }
+.s3-spark i { width: 7px; min-height: 2px; border-radius: 2px; background: #2c3820; }
+.s3-mline { font-size: 13px; color: #7d8c6f; }
+.s3-mex { font-size: 15px; }
+.s3-mex s { color: #f08a73; text-decoration-thickness: 2px; }
+.s3-mright { color: #5dff7a; }
+.s3-link { background: none; border: 0; color: #5b9fb8; text-decoration: underline; cursor: pointer; font: inherit; font-size: 13.5px; }
+.s3-mist .s3-mlesson, .s3-mist .ip-sheet { text-align: left; }
+@media (max-width: 520px) {
+  .s3-mcard { padding: 14px 16px; }
+  .s3-mtop { flex-direction: column; gap: 10px; }
+  .s3-mlesson { inset: 3vh 3vw; padding: 16px; }
+}

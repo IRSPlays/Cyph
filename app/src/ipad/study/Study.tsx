@@ -15,6 +15,7 @@ import { MissionPath } from "../../study3/MissionPath";
 import { TopicMatches } from "../../study3/TopicMatches";
 import { Triage } from "../../study3/Triage";
 import { Unfiled } from "../../study3/Unfiled";
+import { Mistakes } from "../../study3/Mistakes";
 import { WeakSpots } from "../../study3/WeakSpots";
 import { errText, openNotebook, Sheet, useIPadPrefs, usePortrait } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
@@ -123,9 +124,9 @@ export function Study() {
   const down = !!now.error;
   const nDrafts = drafts.data?.length ?? 0;
 
-  const start = async (kind = "", t?: string) => {
+  const start = async (kind = "", t?: string, pattern?: string) => {
     try {
-      setSess(d?.state === "open" && d.session && !kind && !t ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, t, kind ? undefined : minutes));
+      setSess(d?.state === "open" && d.session && !kind && !t ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, t, kind ? undefined : minutes, pattern));
       setView("questions");
       invalidate("study");
     } catch (e) { toast(errText(e)); }
@@ -196,7 +197,7 @@ export function Study() {
       case "questions": return sess
         ? <Runner view={sess} onView={setSess} onExit={leave} onMore={() => void start("more")} go={go} />
         : <div className="ip-card" style={{ maxWidth: 520 }}><p className="ip-small" style={{ marginBottom: 12 }}>Today's questions, solved by hand or typed, marked by Cyph point by point.</p><button className="ip-chip go" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button></div>;
-      case "weak": return <WeakSpots onPractise={(t) => void start("topic", t)} onBlurt={(t) => setBlurt({ topic: t })} />;
+      case "weak": return <><WeakSpots onPractise={(t) => void start("topic", t)} onBlurt={(t) => setBlurt({ topic: t })} /><Mistakes onDrill={(p) => void start("drill", undefined, p)} lessonClass="ip-sheet center ip-mlesson" /></>;
       case "boards": return <Board key={subj ?? "all"} subject={subj} />;
       case "debrief": return <Debrief done={() => setView("today")} />;
       case "inbox": return <Inbox subjects={subjects} />;
