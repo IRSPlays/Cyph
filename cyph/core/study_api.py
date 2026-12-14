@@ -187,6 +187,20 @@ class StartIn(BaseModel):
     kind: str = ""            # "", mini, more or topic
     topic: Optional[str] = None
     minutes: Optional[int] = None
+    pattern: Optional[str] = None   # kind "drill": the mistake pattern to drill
+
+
+class LineConfirmIn(BaseModel):     # did Cyph read the flagged line of his picture right?
+    ok: bool
+    text: str = ""
+
+
+class LineFixIn(BaseModel):         # "Fix line N"
+    text: str
+
+
+class MistakeLessonIn(BaseModel):
+    fresh: bool = False
 
 
 class GoalIn(BaseModel):
@@ -660,7 +674,38 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/session")
     def session_start(body: StartIn, dev: dict = Depends(auth)):
-        return guard(lambda: eng().start(body.device, body.kind, body.topic, body.minutes))
+        return guard(lambda: eng().start(body.device, body.kind, body.topic, body.minutes, pattern_id=body.pattern))
+
+    # ---- question dissection and the mistake notebook ---------------------------------------
+    def mistake(mid):
+        if not svc().store.one("SELECT 1 FROM mistakes WHERE id=?", (mid,)):
+            raise HTTPException(404, "no such mistake")
+
+    @app.get("/study/mistakes")
+    def mistakes_list(subject: Optional[str] = None, dev: dict = Depends(auth)):
+        s = sid(subject) if subject else None
+        if subject and not s:
+            return {"patterns": []}
+        return guard(lambda: {"patterns": eng().mistakes.patterns(s)})
+
+    @app.post("/study/mistakes/{mid}/confirm")
+    def mistake_confirm(mid: str, body: LineConfirmIn, dev: dict = Depends(auth)):
+        mistake(mid)
+        out = guard(lambda: eng().dissect.confirm(mid, body.ok, body.text))
+        changed("study")
+        return out
+
+    @app.post("/study/mistakes/{mid}/fix")
+    def mistake_fix(mid: str, body: LineFixIn, dev: dict = Depends(auth)):
+        mistake(mid)
+        out = guard(lambda: eng().dissect.fix(mid, body.text))
+        changed("study")
+        return out
+
+    @app.post("/study/mistakes/{mid}/lesson")
+    def mistake_lesson(mid: str, body: MistakeLessonIn, dev: dict = Depends(auth)):
+        mistake(mid)
+        return guard(lambda: eng().mistakes.lesson(mid, body.fresh))   # a cached lesson shows on no other screen: no broadcast
 
     @app.get("/study/session/{zid}")
     def session_get(zid: str, dev: dict = Depends(auth)):

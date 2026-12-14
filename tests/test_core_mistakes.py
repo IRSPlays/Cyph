@@ -196,5 +196,54 @@ class TestLessons(DissectBase):
         self.assertEqual(e.exception.code, 404)
 
 
+class TestMistakeApi(DissectBase):
+    def setUp(self):
+        super().setUp()
+        from fastapi.testclient import TestClient
+        from cyph.core.app import Deps, create_app
+        from cyph.core.devices import DeviceStore
+        from cyph.core.limiter import Limiter
+        from cyph.memory import MemoryStore
+        self.devices = DeviceStore(self.root / "devices.db")
+        class Hub:
+            def publish(s, m): pass
+        deps = Deps(devices=self.devices, planner=self.planner, store=MemoryStore(self.root / "mem"), brain=None, log=lambda *a: None,
+                    pair_limiter=Limiter(5, 600, 900), auth_limiter=Limiter(30, 60, 300), hub=Hub(), study=self.svc)
+        self.client = TestClient(create_app(deps))
+        r = self.client.post("/pair", json={"code": self.devices.new_pair_code(), "name": "t"})
+        self.h = {"Authorization": "Bearer " + r.json()["token"]}
+
+    def tearDown(self):
+        self.devices.close()
+        super().tearDown()
+
+    def test_fix_and_list_over_http(self):
+        self.typed_mistake()
+        mid = self.store.one("SELECT id FROM mistakes")["id"]
+        r = self.client.post(f"/study/mistakes/{mid}/fix", json={"text": "(x-2)(x-3) = 0"}, headers=self.h)
+        self.assertEqual(r.status_code, 200, r.text); self.assertTrue(r.json()["ok"])
+        r = self.client.get("/study/mistakes", headers=self.h)
+        self.assertEqual(r.json()["patterns"][0]["count"], 1)
+        self.assertEqual(len(self.client.get("/study/mistakes?subject=Physics", headers=self.h).json()["patterns"]), 0)
+        self.assertEqual(len(self.client.get("/study/mistakes?subject=Math", headers=self.h).json()["patterns"]), 1)
+
+    def test_unknown_mistake_is_404(self):
+        for path, body in (("fix", {"text": "x"}), ("confirm", {"ok": True}), ("lesson", {})):
+            r = self.client.post(f"/study/mistakes/nope/{path}", json=body, headers=self.h)
+            self.assertEqual((r.status_code, r.json()["detail"]), (404, "no such mistake"))
+
+    def test_needs_a_token(self):
+        self.assertEqual(self.client.get("/study/mistakes").status_code, 401)
+
+    def test_drill_session_over_http(self):
+        for d in (1, 4, 9):
+            pid = self.seed("Sign slip", self.math, d, topic_id=self.topic)
+        self.ai.drill = {"questions": DRILL_QS, "cards": DRILL_CARDS}
+        self.ai.solve = "x = 2 or x = 3"
+        r = self.client.post("/study/session", json={"device": "desk", "kind": "drill", "pattern": pid}, headers=self.h)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["types"], ["question"] * 3)
+
+
 if __name__ == "__main__":
     unittest.main()
