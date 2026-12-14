@@ -1,3 +1,4 @@
+import { resizeTo, textLook } from "../../lib/boardResize";
 import { useCallback, useEffect, useRef } from "react";
 import { COLORS, simplify } from "../../lib/ink";
 import { isEraserEnd, logPen, markPencil, pinchBegan, sawPencil, pinchTransform, shouldIgnoreTouch, touchEndsStroke, type Cam, type FingerPair } from "../../lib/pencil";
@@ -45,7 +46,7 @@ export function BoardCanvas({
   const lastPenUp = useRef(0);
   const penId = useRef<number | null>(null);
   const liveStroke = useRef<{ pts: number[][]; c: string; w: number; k: "pen" | "hl" } | null>(null);
-  const dragItem = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const dragItem = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number; size?: { w: number; h: number } } | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const prevPair = useRef<FingerPair | null>(null);
   const pinchFrom = useRef<FingerPair | null>(null);           // where two contacts landed; they zoom only once they spread
@@ -250,7 +251,7 @@ export function BoardCanvas({
       if (it) {
         const dx = (e.clientX - d.startX) / camRef.current.scale;
         const dy = (e.clientY - d.startY) / camRef.current.scale;
-        onUpsert({ ...it, x: Math.round(d.origX + dx), y: Math.round(d.origY + dy) }, dragKey.current);
+        onUpsert(d.size ? resizeTo(it, d.size.w, d.size.h, dx, dy) : { ...it, x: Math.round(d.origX + dx), y: Math.round(d.origY + dy) }, dragKey.current);
       }
       return;
     }
@@ -331,7 +332,7 @@ export function BoardCanvas({
               dragKey.current = "move:" + it.id + ":" + Math.round(e.timeStamp);
             }}
           >
-            {it.kind === "pdf_page" && !!it.data?.file_id && <PdfItemImg fileId={String(it.data.file_id)} />}
+            {(it.kind === "pdf_page" || it.kind === "image") && !!it.data?.file_id && <PdfItemImg fileId={String(it.data.file_id)} />}
             {it.kind === "sticky" && (
               <textarea
                 value={String(it.data?.text ?? "")}
@@ -340,16 +341,37 @@ export function BoardCanvas({
                 onChange={(e) => onUpsert({ ...it, data: { ...it.data, text: e.target.value } }, "type:" + it.id)}
               />
             )}
-            {it.kind === "text" && (
-              <textarea
-                value={String(it.data?.text ?? "")}
-                placeholder="Type text…"
-                onPointerDown={(e) => e.stopPropagation()}
-                onChange={(e) => onUpsert({ ...it, data: { ...it.data, text: e.target.value } }, "type:" + it.id)}
-              />
-            )}
+            {it.kind === "text" && (() => {
+              const look = textLook(it.data);
+              return (
+                <textarea
+                  className={look.doc ? "doc" : undefined}
+                  style={look.doc ? { fontSize: look.fontSize, fontWeight: look.fontWeight } : undefined}
+                  value={String(it.data?.text ?? "")}
+                  placeholder="Type text…"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    const grow = Math.max(it.h || 0, e.target.scrollHeight);       // the box grows as he types, like Freeform
+                    onUpsert({ ...it, h: grow, data: { ...it.data, text: e.target.value } }, "type:" + it.id);
+                  }}
+                />
+              );
+            })()}
             {it.kind === "shape" && <div className="bdf-shape">{String(it.data?.text ?? "")}</div>}
             {it.kind === "link" && <span className="bdf-link">{String(it.data?.title ?? it.data?.url ?? "Link")}</span>}
+            {selectedId === it.id && it.kind !== "connector" && it.kind !== "link" && (
+              <i
+                className="bdf-size"
+                aria-label="Resize"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  (e.currentTarget as Element).setPointerCapture(e.pointerId);
+                  penId.current = e.pointerId;
+                  dragItem.current = { id: it.id, startX: e.clientX, startY: e.clientY, origX: it.x, origY: it.y, size: { w: it.w || 200, h: it.h || 120 } };
+                  dragKey.current = "size:" + it.id + ":" + Math.round(e.timeStamp);
+                }}
+              />
+            )}
           </div>
         ))}
       </div>

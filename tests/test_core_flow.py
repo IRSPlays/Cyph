@@ -245,6 +245,22 @@ class TestFlow(Base):
         self.store.move_source(s["id"], phys)
         self.assertEqual(self.store.notebook(self.svc._receipt(self.store.source(s["id"]))["notebook"]["id"])["subject_id"], phys)
 
+    def test_board_import_turns_a_lecture_page_into_text_boxes_and_pictures(self):
+        try:
+            from tests.test_core_pdf_layout import lecture_pdf
+        except Exception:
+            self.skipTest("reportlab is not installed")
+        src = self.svc.import_source(None, "rates.pdf", "application/pdf", lecture_pdf())
+        self.svc.file_source(src["id"], self.chem, mode="board")
+        bd = self.store.board(self.store.boards(self.chem)[0]["id"])
+        kinds = [it["kind"] for it in bd["items"]]
+        self.assertIn("text", kinds)
+        self.assertIn("image", kinds)
+        heading = next(it for it in bd["items"] if it["kind"] == "text")
+        self.assertEqual(heading["data"]["text"], "Rate of reactions")
+        pic = next(it for it in bd["items"] if it["kind"] == "image")
+        self.assertEqual(self.store.get_file(pic["data"]["file_id"])[0]["mime"], "image/png")
+
     def test_freeform_board_import_never_touches_notes_or_chunks(self):
         src = self.svc.import_source(None, "freeform-chem.pdf", "application/pdf", pdf_of(3))
         filed = self.svc.file_source(src["id"], self.chem, mode="board")
@@ -256,7 +272,7 @@ class TestFlow(Base):
         self.assertEqual(len(boards), 1)
         bd = self.store.board(boards[0]["id"])
         self.assertEqual(len(bd["items"]), 3)
-        self.assertTrue(all(it["kind"] == "pdf_page" for it in bd["items"]))
+        self.assertTrue(all(it["kind"] == "image" and it["data"]["file_id"] for it in bd["items"]))   # scanned: a picture each
         rec = self.svc._receipt(filed)
         self.assertEqual(rec["board"]["id"], bd["id"])
         self.assertEqual(rec["board"]["pages"], 3)

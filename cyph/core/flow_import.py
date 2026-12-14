@@ -200,22 +200,20 @@ class FlowImport:
 
 
 def import_freeform_board(svc, src: dict, data: bytes) -> dict:
-    """Render a Freeform PDF export into an infinite Board with pdf_page items; never touches notes or chunks."""
+    """A PDF onto a new board the Freeform way: text boxes he can edit and pictures he can move and resize
+    (pdf_layout); never touches notes or chunks."""
+    from .pdf_layout import pdf_board_items
     st = svc.store
     sid = src["id"]
-    rendered = pdf_pages(data, MAX_FLOW_PAGES)
+    got = pdf_board_items(data, MAX_FLOW_PAGES)
     bd = st.add_board(src["subject_id"], src["title"])
-    gap = 40
-    for i, jpg in enumerate(rendered["pages"]):
-        fid = st.put_file(f"{src['title']}-b{i + 1}.jpg", "image/jpeg", jpg)
-        st.put_item(bd["id"], {
-            "kind": "pdf_page",
-            "x": 0,
-            "y": i * (RENDER_H + gap),
-            "w": RENDER_W,
-            "h": RENDER_H,
-            "data": {"file_id": fid, "page": i + 1, "mime": "image/jpeg"},
-        })
+    for n, it in enumerate(got["items"]):
+        data_ = dict(it["data"])
+        png = it.pop("png", None)
+        if png is not None:
+            data_["file_id"] = st.put_file(f"{src['title']}-p{data_['page']}-{n}.png", "image/png", png)
+        st.put_item(bd["id"], {"kind": it["kind"], "x": it["x"], "y": it["y"], "w": it["w"], "h": it["h"], "data": data_})
+    rendered = {"pages": [None] * got["pages"], "total": got["total"], "failed": []}
     miss: list[str] = []
     skipped = max(0, rendered["total"] - len(rendered["pages"]) - len(rendered["failed"]))
     if skipped:

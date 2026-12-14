@@ -21,3 +21,10 @@
 .bdf-ic:disabled{opacity:.5}
 .bdf .nbf-bar{pointer-events:none}
 .bdf .nbf-bar>*{pointer-events:auto}
+
+/* imported pages, Freeform-style: pictures you move and resize, text that keeps the page's size */
+.bdf-k-image{border-radius:6px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #ececec}
+.bdf-k-image img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.bdf-k-text textarea.doc{font-family:-apple-system,"SF Pro Text","Helvetica Neue",sans-serif;line-height:1.35;overflow:hidden;padding:4px 6px}
+.bdf-size{position:absolute;right:-14px;bottom:-14px;width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid #1f8a3a;
+  box-shadow:0 2px 8px rgba(0,0,0,.18);touch-action:none;cursor:nwse-resize;z-index:3}
