@@ -63,6 +63,17 @@ export const mockupPage: PageCheck = recount({
   ],
   missing: [], solid: [], covered: 0, total: 8, cards: 2, subject: "Chemistry", short: "Chem",
 });
+/** A blurt page from memory on the same eight points: five solid, one wrong (fixed beside it), points 4 and 8 missing. Its
+ *  lines sit on the ruled lines like mockupPage's; the mock does not write this ink onto his page. */
+const blurtLines = (): CheckLine[] => [
+  ["metal + non-metal", { point: 5 }], ["metal gives electrons to a non-metal", { point: 2 }],
+  ["dot and cross diagram", { point: 1 }], ["opposite charges attract", { point: 3 }], ["giant lattice of ions", { point: 7 }],
+  ["conducts when solid", { mark: "wrong" as const, fix: "only when molten or dissolved", point: 6 }],
+].map(([text, p], k) => {
+  const w = writeLine(text as string, 96, 136 + k * 68);
+  return { n: k + 1, text: text as string, box: w.box, conf: 0.9, mark: "ok" as const, guess: "", fix: "", point: null, ...(p as Partial<CheckLine>) };
+});
+export const mockupBlurt = (): PageCheck => recount({ ...mockupPage, kind: "blurt", lines: blurtLines(), cards: 3 });
 /** The ink of mockupPage, stroke for stroke. */
 export const mockupInk: InkStroke[] = mockInk;
 
@@ -78,11 +89,11 @@ const localIso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 600
 export function createMockStudy(changed: (what: string) => void, today: () => string) {
   const subjects = SUBJECTS.map(([name, color], i) => ({ id: `s${i}`, name, color }));
   const sub = (ref?: string | null) => (ref ? subjects.find((s) => s.id === ref || s.name.toLowerCase() === ref.toLowerCase()) : undefined);
-  const topics: { id: string; subject_id: string; name: string; why?: string }[] = [];
+  const topics: { id: string; subject_id: string; name: string; why?: string; code?: string }[] = [];
   const topicOf = (sid: string, name?: string | null) => {
     if (!name) return null;
     let t = topics.find((x) => x.subject_id === sid && x.name.toLowerCase() === name.toLowerCase());
-    if (!t) topics.push((t = { id: id("t"), subject_id: sid, name }));
+    if (!t) topics.push((t = { id: id("t"), subject_id: sid, name, code: `${sid}.${name.toLowerCase().replace(/\W+/g, "-")}` }));   // a syllabus code, so pickers offer it
     return t.id;
   };
   const topicName = (tid: string | null) => topics.find((t) => t.id === tid)?.name ?? null;
@@ -129,6 +140,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   const unfiled: { subject_id: string; name: string; count: number }[] = [{ subject_id: chem, name: "Electrolysis basics", count: 3 }];
   topicOf(chem, "Ionic bonding"); topicOf(chem, "Electrolysis");
   const freeTopic = topicOf(chem, "moles stuff")!;
+  topics.find((t) => t.id === freeTopic)!.code = "u.moles-stuff";   // his own free-text topic: never offered as a syllabus topic
   const matches: { id: string; name: string; subject_id: string; code: string; suggest: { id: string; name: string } | null }[] = [{ id: freeTopic, name: "moles stuff", subject_id: chem, code: "", suggest: { id: topicOf(chem, "Mole concept")!, name: "Mole concept" } }];
   const levels: Record<string, "lower" | "upper"> = {};
 
@@ -406,6 +418,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       const sid = nbSubject(p.notebook_id);
       if (!sid) return (checks[pid] = { ...checkView(pid), state: "needs_subject" });
       const tid = p.topic_id || topicOf(sid, "Ionic bonding") || "";
+      if (p.kind === "blurt") return (checks[pid] = { ...mockupBlurt(), page_id: pid, topic_id: tid, topic: topicName(tid) ?? "", subject: sub(sid)?.name ?? "", short: sub(sid)?.name ?? "" });
       return (checks[pid] = { ...mockupPage, lines: mockupPage.lines.map((l) => ({ ...l })), page_id: pid, topic_id: tid, kind: p.kind, subject: sub(sid)?.name ?? "", short: sub(sid)?.name === "Chemistry" ? "Chem" : sub(sid)?.name ?? "" });
     };
     if (!seeded) {
@@ -463,9 +476,11 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     if (route === "/study/blurts" && method === "POST") {
       const t = topics.find((x) => x.id === b.topic_id);
       if (!t) return fail(404, "no such topic");
-      const nb = { id: id("b"), subject_id: t.subject_id, title: `Blurt: ${t.name}`, updated: new Date().toISOString() };
-      notebooks.unshift(nb);
-      const page = newPage(nb.id, "lined", "blurt", t.id);
+      // like the server: one "Blurts" notebook per subject, a new blank page in it per blurt
+      let nb = notebooks.find((x) => x.subject_id === t.subject_id && x.title === "Blurts");
+      if (!nb) notebooks.unshift((nb = { id: id("b"), subject_id: t.subject_id, title: "Blurts", updated: new Date().toISOString() }));
+      nb.updated = new Date().toISOString();
+      const page = newPage(String(nb.id), "blank", "blurt", t.id);
       changed("study");
       return { page, notebook_id: nb.id };
     }

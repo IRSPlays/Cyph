@@ -186,3 +186,24 @@ export function leaveCheck(id: string, dirty: Set<string>, snap: { id: string; q
   if (snap.quiet) return false;
   return dirty.has(id) || (snap.id === id && snap.changed);
 }
+
+// ---- blurting: he writes everything he remembers about a topic on a blank page, and the same check marks it
+
+export const BLURT_REPLIES = ["Sort the cards", "Explain the gaps", "Blurt again"];
+/** What Cyph says about a marked blurt page: how much came from memory, and how many lines were wrong (fixed beside them). */
+export function blurtLine(c: PageCheck): { text: string; mood: string; replies: string[] } {
+  const wrong = c.lines.filter((l) => l.mark === "wrong").length;
+  let text = `You got ${c.solid.length} of ${c.total} from memory.`;
+  if (wrong) text += ` ${wrong} wrong, fixed beside your writing.`;
+  const mood = c.total && c.solid.length / c.total >= 0.75 && !wrong ? "proud" : "curious";
+  return { text, mood, replies: [...BLURT_REPLIES] };
+}
+
+/** The blurt timer never ends the session: at zero it asks him to finish his line. */
+export const TIME_UP = "Time. Finish your line, then press Done.";
+/** Seconds left as m:ss, or TIME_UP once it runs out. */
+export function blurtClock(left: number): string {
+  if (left <= 0) return TIME_UP;
+  const s = Math.ceil(left);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}

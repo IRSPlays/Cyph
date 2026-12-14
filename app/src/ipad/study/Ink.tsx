@@ -288,7 +288,9 @@ export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSav
     return () => { removeEventListener("online", online); clearInterval(tick); clearTimeout(timer.current); if (pendingPage(page.id)) void send(); };
   }, [page.id, send]);
   const setBackground = (b: string) => { setBg(b); latest.current = { ...latest.current, bg: b }; queuePage(page.id, latest.current.strokes, b); void send(); };
-  return { k, bg, setBackground, saved, node: (
+  /** Send what is waiting now (Done on a blurt reads the page straight after). True once the server has the page. */
+  const flush = useCallback(async () => { clearTimeout(timer.current); if (pendingPage(page.id)) await send(); return !pendingPage(page.id); }, [page.id, send]);
+  return { k, bg, setBackground, saved, flush, node: (
     <div className={"ip-sheetpg " + bg}>
       <canvas ref={k.cv} width={PAGE_W} height={PAGE_H} style={{ aspectRatio: `${PAGE_W}/${PAGE_H}` }} {...k.handlers} aria-label={`page ${n}`} />
       <span className="ip-pgn">{n}</span>

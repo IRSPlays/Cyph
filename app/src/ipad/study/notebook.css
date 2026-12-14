@@ -99,7 +99,65 @@
 .ip-ostudy .ip-sb{font-weight:600;font-style:normal;color:var(--cr)}
 .ip-ostudy .ip-sh{font-style:normal;color:var(--co)}
 
-@media (prefers-reduced-motion:reduce){.nbf,.nbf-quiet{animation:none}.nbf-thumbs,.nbf-pal,.nb-nib::before,.nb-nib::after{transition:none}}
+/* blurting (no v3 mockup: drawn in the d-ipad-check paper style). The timer and Done sit at the right of the top bar. */
+.nbf-blz{margin-left:auto;margin-right:20px;display:flex;align-items:center;gap:12px}
+.nbf-blz .nbf-btn,.blz-start .nbf-btn,.blz-res .nbf-btn{min-height:44px;min-width:44px;padding:0 18px}
+.nbf-timer{font:500 15px "DM Mono",monospace;color:#1c1c1e;padding:6px 12px;border-radius:10px;background:#efefef;font-variant-numeric:tabular-nums}
+.nbf-timer.up{font-size:12.5px;color:#a8402c;background:rgba(255,240,235,.9);border:1px solid rgba(226,85,63,.35)}
+.nbf-bar:has(.nbf-blz)~.nbf-save{top:calc(66px + var(--st,0px))}
+
+/* the start sheet, over Study or over the notebook ("Blurt again") */
+:where(.blz-scrim,.blz-res) button{border:0;background:none;font:inherit;color:inherit;cursor:pointer}
+:where(.blz-scrim) *{box-sizing:border-box;margin:0}
+.blz-scrim{position:fixed;inset:0;z-index:45;background:rgba(16,21,14,.35);display:grid;place-items:center;animation:nbf-in .3s}
+.blz-start{width:min(440px,calc(100vw - 48px));display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:22px;background:#fbfbf9;color:#3a3a3c;box-shadow:0 30px 60px rgba(0,0,0,.25);font:13px/1.5 "DM Mono",ui-monospace,monospace}
+.blz-start h3{font:600 20px -apple-system,"Segoe UI",system-ui,sans-serif;color:#1c1c1e}
+.blz-start>p{font-size:12.5px;color:#6b6b70}
+.blz-f{display:flex;flex-direction:column;gap:6px}
+.blz-f>span{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8e8e93}
+.blz-f select{min-height:44px;font:13.5px "DM Mono",monospace;color:#1c1c1e;background:#fff;border:1px solid #dcdcdf;border-radius:12px;padding:0 12px}
+.blz-seg{display:flex;gap:4px;padding:3px;border-radius:13px;background:#efefef}
+.blz-seg button{flex:1;min-height:44px;border-radius:10px;font:13px "DM Mono",monospace;color:#555}
+.blz-seg button.on{background:#fff;color:#1c1c1e;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.blz-start button:focus-visible,.blz-res button:focus-visible{outline:2px solid #1f8a3a;outline-offset:2px}
+.blz-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+.blz-acts.col{flex-direction:column;align-items:stretch;margin-top:auto}
+.blz-dim{color:#8e8e93;font-size:12.5px}
+.blz-err{color:#a8402c;font-size:12.5px;display:flex;align-items:center;gap:10px}
+
+/* "What you left out": a paper sheet slid in from the right, where Cyph's panel would float */
+.blz-res{position:absolute;right:30px;top:calc(24px + var(--st,0px));bottom:calc(24px + var(--sbm,0px));width:360px;z-index:5;display:flex;flex-direction:column;gap:14px;padding:18px;overflow:auto;border-radius:22px;background:#fff;color:#3a3a3c;box-shadow:0 0 0 1px #ececec,0 20px 50px rgba(0,0,0,.16);font:13px/1.5 "DM Mono",ui-monospace,monospace;
+  transform:translateX(calc(100% + 60px));opacity:0;pointer-events:none;transition:transform .45s cubic-bezier(.2,.8,.25,1),opacity .3s}
+.blz-res.on{transform:none;opacity:1;pointer-events:auto}
+.blz-res header{display:flex;align-items:flex-start;gap:10px}
+.blz-res header div{flex:1}
+.blz-res h3{font:600 18px -apple-system,"Segoe UI",system-ui,sans-serif;color:#1c1c1e}
+.blz-res header small{font-size:12px;color:#8e8e93}
+.blz-x{width:44px;height:44px;margin:-8px -8px 0 0;border-radius:50%;font-size:24px;line-height:1;color:#8e8e93}
+.blz-cy{display:flex;gap:10px;align-items:flex-start}
+.blz-face{width:44px;height:46px;flex:none;border-radius:14px;background:#10150e;display:grid;place-items:center;overflow:hidden}
+.blz-face canvas{width:38px !important;height:40px !important;object-fit:contain}
+.blz-says{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.blz-bub{padding:9px 12px;border-radius:16px;border-bottom-left-radius:6px;background:#10150e;color:#dbe6cb;font:12.5px/1.5 "DM Mono",monospace}
+.blz-qr{display:flex;flex-wrap:wrap;gap:6px}
+.blz-qr button{min-height:44px;padding:0 14px;border-radius:99px;border:1px solid #dcdcdf;font:12px "DM Mono",monospace;color:#3a3a3c;background:#fff}
+.blz-qr button.m1{border-color:#1f8a3a;color:#1f8a3a;background:#e8f3eb}
+.blz-groups{display:flex;flex-direction:column;gap:12px}
+.blz-g h4{font:11px "DM Mono",monospace;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+.blz-g p{font-size:12.5px;padding:7px 10px;border-radius:12px;margin-bottom:6px}
+.blz-g.wrong h4{color:#e2553f}
+.blz-g.wrong p{background:rgba(255,240,235,.9);color:#a8402c}
+.blz-g.wrong s{text-decoration-color:#e2553f;color:#6b6b70}
+.blz-g.wrong b{font-weight:500;color:#a8402c}
+.blz-g.missing h4{color:#a8402c}
+.blz-g.missing p{border:2px dashed #e2553f;background:rgba(255,240,235,.9);color:#a8402c;display:flex;justify-content:space-between;gap:10px}
+.blz-g.missing small{color:#a8402c;opacity:.75;white-space:nowrap}
+.blz-g.solid h4{color:#2e9e4a}
+.blz-g.solid p{padding:3px 0;color:#3a3a3c}
+.blz-g.solid i{font-style:normal;font-weight:700;color:#2e9e4a;margin-right:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@media (prefers-reduced-motion:reduce){.nbf,.nbf-quiet,.blz-scrim{animation:none}.nbf-thumbs,.nbf-pal,.nb-nib::before,.nb-nib::after,.blz-res{transition:none}}
 
 /* Study → My notes: the week's notebook pages (dark, like the rest of Study) */
 .ip-nbpages{display:flex;flex-direction:column;gap:6px}

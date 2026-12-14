@@ -19,6 +19,7 @@ import { WeakSpots } from "../../study3/WeakSpots";
 import { errText, openNotebook, Sheet, useIPadPrefs, usePortrait } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
 import { Board, Notebooks } from "./Ink";
+import { BlurtStart } from "./Blurt";
 import { AskCyph } from "./Lesson";
 import { Cards, Inbox, Library, Notes, Practice, Side, Tutor } from "./Parts";
 import { Debrief, DEVICE, Runner } from "./Session";
@@ -42,14 +43,22 @@ const DOWN = "I can't reach Cyph's server right now. Check that it's switched on
 const OLD: Record<string, View> = { now: "today", notes: "pages", board: "boards" };
 const asView = (t: string | null): View | null => (t ? (OLD[t] ?? (VIEWS.includes(t) ? (t as View) : null)) : null);
 
+/** Handoffs that are more than a place (the blurt sheet's "Sort the cards" and "Explain the gaps"): Study takes them once
+ *  it is mounted, so they stay in sessionStorage for it. */
+const SPECIAL = ["sort", "ask"];
 function firstView(): View {
   try {
+    if (SPECIAL.includes(sessionStorage.getItem("ip.study.tab") ?? "")) return "today";
     const t = asView(sessionStorage.getItem("ip.study.tab"));
     sessionStorage.removeItem("ip.study.tab");
     if (t) return t;
     const v = asView(localStorage.getItem("cyph.ipad.studytab")) ?? "today";
     return v === "notebook" ? "notes" : v;              // the notebook is full screen now, not a place to come back to
   } catch { return "today"; }
+}
+/** What Ask Cyph should be asked at once (a blurt's lesson), taken once. */
+function takeAsk(): { seed: string; subject: string | null } | null {
+  try { const s = sessionStorage.getItem("ip.study.ask"); sessionStorage.removeItem("ip.study.ask"); return s ? JSON.parse(s) : null; } catch { return null; }
 }
 /** A session another screen started for Study to show (the notebook's "Test me"), taken once. */
 function takeSession(): string | null {
@@ -74,16 +83,26 @@ export function Study() {
   const [note, setNote] = useState<string | undefined>(undefined);
   const [adding, setAdding] = useState(false);
   const [sorting, setSorting] = useState(false);
-  const setView = (v: View) => { setSorting(false); setViewRaw(v); try { localStorage.setItem("cyph.ipad.studytab", v); } catch { /* private mode */ } };
+  const [blurt, setBlurt] = useState<{ topic?: string } | null>(null);
+  const [askSeed, setAskSeed] = useState<string | undefined>(undefined);
+  const setView = (v: View) => { setSorting(false); if (v !== "ask") setAskSeed(undefined); setViewRaw(v); try { localStorage.setItem("cyph.ipad.studytab", v); } catch { /* private mode */ } };
   useEffect(() => {                                      // another screen asked for a place (the notebook's Boards or Test me)
     const openSess = (id: string | null) => { if (id) void api.studySession(id).then((v) => { setSess(v); setView("questions"); }).catch((e) => toast(errText(e))); };
     const k = () => {
-      const t = asView(sessionStorage.getItem("ip.study.tab"));
+      const raw = sessionStorage.getItem("ip.study.tab") ?? "";
+      if (raw === "sort") { sessionStorage.removeItem("ip.study.tab"); setTools(false); setView("notes"); setSorting(true); }
+      else if (raw === "ask") {
+        sessionStorage.removeItem("ip.study.tab");
+        const a = takeAsk();
+        if (a) { setSubj(a.subject ?? undefined); setAskSeed(a.seed); }
+        setTools(true); setView("ask");
+      }
+      const t = asView(raw);
       if (t) { sessionStorage.removeItem("ip.study.tab"); if (t === "notebook") openNotebook(); else setView(t); }
       openSess(takeSession());
     };
     if (first.current === "notebook") openNotebook();
-    openSess(takeSession());
+    k();
     addEventListener("focus", k);
     addEventListener("ip-study", k);
     return () => { removeEventListener("focus", k); removeEventListener("ip-study", k); };
@@ -161,7 +180,7 @@ export function Study() {
       case "notes": return sorting
         ? <Triage onDone={() => { setSorting(false); void drafts.refresh(); }} />
         : <div className="ip-col" style={{ gap: 14 }}>
-            <NotebookPages />
+            <NotebookPages onBlurt={() => setBlurt({})} />
             <InboxCard showCyph={false} />
             {nDrafts > 0 && <button className="ip-chip go" style={{ alignSelf: "flex-start" }} onClick={() => setSorting(true)}>Sort the {nDrafts} draft card{nDrafts === 1 ? "" : "s"}</button>}
             <h3 className="ip-lbl">Needs a topic</h3><Unfiled />
@@ -170,14 +189,14 @@ export function Study() {
       case "questions": return sess
         ? <Runner view={sess} onView={setSess} onExit={leave} onMore={() => void start("more")} go={go} />
         : <div className="ip-card" style={{ maxWidth: 520 }}><p className="ip-small" style={{ marginBottom: 12 }}>Today's questions, solved by hand or typed, marked by Cyph point by point.</p><button className="ip-chip go" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button></div>;
-      case "weak": return <WeakSpots onPractise={(t) => void start("topic", t)} />;
+      case "weak": return <WeakSpots onPractise={(t) => void start("topic", t)} onBlurt={(t) => setBlurt({ topic: t })} />;
       case "boards": return <Board key={subj ?? "all"} subject={subj} />;
       case "debrief": return <Debrief done={() => setView("today")} />;
       case "inbox": return <Inbox subjects={subjects} />;
       case "library": return <Library open={topic} setOpen={setTopic} start={(k, t) => void start(k, t)} subject={subj} />;
       case "pages": return <Notes subject={subj} subjects={subjects} openId={note} setOpenId={setNote} />;
       case "cards": return <div className="ip-sgrid"><Cards subject={subj} today={today.data} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
-      case "ask": return <div className="ip-sgrid"><AskCyph key={subj ?? "all"} subject={cur?.name} title={cur ? `Ask Cyph · ${cur.name}` : "Ask Cyph"} suggest={[...(today.data?.weak ?? []).filter((w) => !subj || w.subject_id === subj).slice(0, 2).map((w) => `Show me ${w.name}`), "How do I remember what I just learned?"]} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
+      case "ask": return <div className="ip-sgrid"><AskCyph key={(subj ?? "all") + (askSeed ?? "")} seed={askSeed} subject={cur?.name} title={cur ? `Ask Cyph · ${cur.name}` : "Ask Cyph"} suggest={[...(today.data?.weak ?? []).filter((w) => !subj || w.subject_id === subj).slice(0, 2).map((w) => `Show me ${w.name}`), "How do I remember what I just learned?"]} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
       case "tutor": return <div className="ip-sgrid"><Tutor subject={subj} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
       case "practice": return <div className="ip-sgrid"><Practice subject={subj} subjects={subjects} setSubject={setSubj} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
       case "notebook": return <Notebooks key={subj ?? "all"} subject={subj} />;
@@ -211,13 +230,14 @@ export function Study() {
       {!pinned && line.text && <div style={{ marginBottom: 14 }}><CyphSays layout="panel" mood={line.mood} text={line.text} replies={line.replies} /></div>}
       {down && <div className="s3-fail" style={{ marginBottom: 14 }}>Cyph's server could not be reached. <button className="s3-btn" onClick={retry}>Retry</button></div>}
       <div className="ip-sbody" key={view + (sorting ? ":s" : "")}>{body}</div>
+      {blurt && <BlurtStart subject={subj} topic={blurt.topic} onClose={() => setBlurt(null)} onGo={(p, b, m) => { setBlurt(null); openNotebook({ notebookId: b, pageId: p, timer: m }); }} />}
       {adding && <AddSubject onClose={() => setAdding(false)} onMade={(id) => { setAdding(false); void today.refresh(); setSubj(id); }} />}
     </div>
   );
 }
 
 /** My notes: this week's notebook pages, today's first, each with its gaps; a page opens in the full-screen notebook. */
-function NotebookPages() {
+function NotebookPages({ onBlurt }: { onBlurt: () => void }) {
   const checks = useResource(studyChecks());
   const today = localDay();
   const { today: todays, week } = shelf(checks.data?.pages ?? [], today);
@@ -231,7 +251,7 @@ function NotebookPages() {
   };
   return (
     <section className="ip-card ip-nbpages" aria-label="Your notebook pages">
-      <div className="ip-row2"><h3 className="ip-lbl">{todays.length ? "Today, from your notebook" : "Your notebook pages"}</h3><span className="ip-sp" /><button className="ip-chip sm" onClick={() => openNotebook()}>Open notebook</button></div>
+      <div className="ip-row2"><h3 className="ip-lbl">{todays.length ? "Today, from your notebook" : "Your notebook pages"}</h3><span className="ip-sp" /><button className="ip-chip sm" onClick={onBlurt}>Blurt a topic</button><button className="ip-chip sm" onClick={() => openNotebook()}>Open notebook</button></div>
       {checks.error && !checks.data && <div className="ip-err">Could not load your pages. <button className="ip-chip sm" onClick={() => void checks.refresh()}>Try again</button></div>}
       {todays.map(row)}
       {week.length > 0 && <h4 className="ip-small">This week</h4>}

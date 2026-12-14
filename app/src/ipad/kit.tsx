@@ -154,7 +154,8 @@ export const openCyph = (draft = "") => { over = { open: true, draft }; osubs.fo
 export const closeCyph = () => { over = { open: false, draft: "" }; osubs.forEach((s) => s()); };
 
 /* ---------- the full-screen notebook, openable from anywhere (the Pencil, Study's My notes, the Notebook tool) */
-export interface NotebookAt { notebookId?: string; pageId?: string; subject?: string }
+/** `timer`: a blurt page opens with a countdown of that many minutes (none when null or missing). */
+export interface NotebookAt { notebookId?: string; pageId?: string; subject?: string; timer?: number | null }
 let nbAt: NotebookAt | null = null;
 const nsubs = new Set<() => void>();
 export const useNotebookAt = () => useSyncExternalStore((l) => (nsubs.add(l), () => void nsubs.delete(l)), () => nbAt);
@@ -165,6 +166,12 @@ export const closeNotebook = () => { nbAt = null; nsubs.forEach((s) => s()); };
 export function studyHandoff(tab: string, session?: string) {
   try { sessionStorage.setItem("ip.study.tab", tab); if (session) sessionStorage.setItem("ip.study.sess", session); } catch { /* private mode */ }
   dispatchEvent(new Event("ip-study"));
+}
+
+/** Ask Study to open Ask Cyph on `subject` and send `seed` to him at once (a blurt's "Explain the gaps"). */
+export function askHandoff(seed: string, subject?: string | null) {
+  try { sessionStorage.setItem("ip.study.ask", JSON.stringify({ seed, subject: subject ?? null })); } catch { /* private mode */ }
+  studyHandoff("ask");
 }
 
 /** Portrait: taller than wide. The side bar becomes a tab bar and Cyph cannot be pinned. */

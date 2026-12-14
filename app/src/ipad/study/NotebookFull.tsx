@@ -1,12 +1,14 @@
 /* The iPad notebook, full screen in the light paper style (docs/mockups/study3/devices.html screens 2 and 3): a white
    ruled sheet, page thumbnails beside it, the vertical pen palette on the right edge and a green handle that pulls Cyph in.
    After school a checked page carries Cyph's marks and he floats in on the right with what he found; in class he stays
-   quiet behind one dark chip. Writing on the page is Ink.tsx's usePage, unchanged: pen, eraser, lasso, undo, saving. */
+   quiet behind one dark chip. Writing on the page is Ink.tsx's usePage, unchanged: pen, eraser, lasso, undo, saving.
+   A blurt page (kind "blurt") is the same sheet with a timer and Done in the top bar; its marks come with the "What you
+   left out" sheet (Blurt.tsx) in place of Cyph's floating panel. */
 import "./notebook.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { MARGIN_X, PAGE_H, PAGE_W, RULE } from "../../lib/ink";
-import { QUIET, checkLine, fixWord, leaveCheck, nbMode, padReplies, replyAction } from "../../lib/notesCheck";
+import { QUIET, blurtClock, checkLine, fixWord, leaveCheck, nbMode, padReplies, replyAction } from "../../lib/notesCheck";
 import { studyChecks, studyLibrary, studyNotebooks, studyToday } from "../../lib/resources";
 import { go } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
@@ -16,8 +18,9 @@ import type { PageCheck, StudyNotebook, StudyPage } from "../../lib/types";
 import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
 import { CheckMarks } from "../../study3/CheckMarks";
 import { CyphCanvas } from "../../ui/CyphCanvas";
-import { closeCyph, errText, openCyph, studyHandoff, useOver } from "../kit";
+import { askHandoff, closeCyph, errText, openCyph, openNotebook, studyHandoff, useOver } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
+import { BlurtResult, BlurtStart, explainPrompt } from "./Blurt";
 import { Tools, usePage } from "./Ink";
 import { DEVICE } from "./Session";
 
@@ -35,15 +38,22 @@ type Reply = StudyLine["replies"][number];
 /** 2 or 3 replies on every line: the padding ones ("Okay", "Not now") just dismiss him. */
 const padded = (rs: Reply[]): Reply[] => padReplies(rs.map((r) => r.label)).map((label, i) => rs[i] ?? NOT_NOW(label));
 
-export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }: {
-  notebookId?: string; pageId?: string; subject?: string; onClose: () => void; onBoards: () => void;
+export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBoards }: {
+  notebookId?: string; pageId?: string; subject?: string; timer?: number | null; onClose: () => void; onBoards: () => void;
 }) {
   const list = useResource(studyNotebooks());
   const today = useResource(studyToday());
   const checks = useResource(studyChecks());
   const ov = useOver();
-  const nb = pickNotebook(list.data ?? [], notebookId, subject);
   const [pid, setPid] = useState<string | null>(pageId ?? null);
+  // a notebook or page just made (a blurt, "+") may not be in the list yet: look again once before falling back to another
+  const [looked, setLooked] = useState<string | null>(null);
+  const want = `${notebookId ?? ""}/${pid ?? ""}`;
+  const byId = notebookId ? list.data?.find((x) => x.id === notebookId) : undefined;
+  const waiting = !!list.data && looked !== want &&
+    ((!!notebookId && !byId) || (!!pid && !(list.data.find((x) => x.id === (notebookId ?? x.id) && x.pages.some((p) => p.id === pid)))));
+  useEffect(() => { if (waiting) void list.refresh().finally(() => setLooked(want)); }, [waiting, want]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nb = waiting ? undefined : pickNotebook(list.data ?? [], notebookId, subject);
   const cur = nb ? (nb.pages.find((p) => p.id === pid) ?? nb.pages[nb.pages.length - 1]) : undefined;
   const n = cur && nb ? nb.pages.indexOf(cur) + 1 : 0;
   const [page, setPage] = useState<StudyPage | null>(null);
@@ -55,6 +65,54 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
   const mode = nbMode(c ?? row?.check ?? null, quiet);
   const subjName = today.data?.subjects.find((s) => s.id === nb?.subject_id)?.name || row?.subject || "";
   const topic = c?.topic || row?.check?.topic || "";
+  const lib = useResource(studyLibrary());
+
+  // ---- blurt mode: a blank page from memory, a timer that never cuts him off, Done, then "What you left out"
+  const blurt = !!page && page.id === cur?.id && page.kind === "blurt";
+  const blurtTopic = useMemo(() => {
+    const tid = page?.topic_id || c?.topic_id;
+    for (const s of lib.data ?? []) { const t = [...s.topics, ...(s.upper ?? []), ...(s.lower ?? [])].find((x) => x.id === tid); if (t) return t.name; }
+    return c?.topic || "";
+  }, [lib.data, page?.topic_id, c?.topic_id, c?.topic]);
+  const marked = blurt && c?.state === "done" && !c.changed;
+  const [finishing, setFinishing] = useState(false);
+  const [resOpen, setResOpen] = useState(false);
+  const [again, setAgain] = useState(false);
+  const flush = useRef<(() => Promise<boolean>) | null>(null);
+  const endAt = useRef<number | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
+  const timing = blurt && !!timer && !marked && c?.state !== "done";
+  useEffect(() => {
+    if (!timing) return;
+    if (endAt.current == null) endAt.current = Date.now() + timer! * 60000;
+    const tick = () => setLeft((endAt.current! - Date.now()) / 1000);
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [timing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the sheet belongs to one page; it slides in by itself once when that page's marks land
+  useEffect(() => { setResOpen(false); setAgain(false); }, [cur?.id]);
+  const shownRes = useRef("");
+  useEffect(() => {
+    if (!marked || !cur || shownRes.current === cur.id) return;
+    shownRes.current = cur.id;
+    closeCyph();
+    setResOpen(true);
+  }, [marked, cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const finish = async () => {
+    if (!cur || finishing) return;
+    setFinishing(true);
+    try {
+      if (flush.current && !(await flush.current())) { toast("Your page hasn't reached Cyph yet. Press Done again once you're back online."); return; }
+      dirty.current.delete(cur.id);
+      await api.studyCheckPage(cur.id);                  // he asked, so it runs at once, in class too
+      invalidate("study");
+      await check.refresh();
+    } catch (e) { toast(errText(e)); } finally { setFinishing(false); }
+  };
+  const toStudy = (hand: () => void) => { hand(); onClose(); go("study"); };
+  const sortCards = () => toStudy(() => studyHandoff("sort"));
+  const lesson = () => c && toStudy(() => askHandoff(explainPrompt(blurtTopic || c.topic, c), nb?.subject_id));
 
   useEffect(() => {
     setPage(null);
@@ -96,11 +154,11 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
   useEffect(() => { closeCyph(); return () => closeCyph(); }, []);
   const opened = useRef("");
   useEffect(() => {
-    if (quiet || !cur || !c) return;
+    if (quiet || !cur || !c || blurt) return;
     const want = mode === "marks" || c.state === "needs_topic" || c.state === "needs_subject" || c.state === "failed";
     const key = `${cur.id}:${c.state}`;
     if (want && opened.current !== key) { opened.current = key; openCyph(); }
-  }, [quiet, cur?.id, c?.state, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [quiet, cur?.id, c?.state, mode, blurt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addPage = async () => {
     if (!nb) return;
@@ -122,6 +180,11 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
   const line = useMemo((): StudyLine | null => {
     if (!cur) return null;
     if (said) return said;
+    if (blurt) {
+      if (finishing || mode === "reading") return { text: "Reading your page…", mood: "think", status: "reading your page", replies: [] };
+      if (marked) return { text: "I put what you left out in the sheet on the right.", mood: "curious", status: "marked your blurt", replies: [{ label: "Show me", onPick: () => { closeCyph(); setResOpen(true); } }] };
+      return { text: `Write everything you remember about ${blurtTopic || "this topic"}. No notes, no slides. Press Done when you run dry.`, mood: "curious", status: "blurting", replies: [{ label: "Done", onPick: () => { closeCyph(); void finish(); } }, NOT_NOW("Keep writing")] };
+    }
     if (mode === "quiet") return { text: QUIET, mood: "rest", status: "quiet in class", replies: [{ label: "Check it now", onPick: () => void checkNow(cur.id) }, NOT_NOW("Okay")] };
     if (c && c.state !== "unchecked" && c.state !== "empty") {
       const l = checkLine(c, "ipad");
@@ -145,7 +208,7 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
     }
     if (c?.state === "empty" || (page && !page.strokes.length)) return { text: "Write your notes on this page. When you're done, I'll check them against your topic.", mood: "happy", replies: [{ label: "New page", onPick: () => void addPage() }, NOT_NOW("Okay")] };
     return { text: "Done writing? I'll check this page against your topic's points.", mood: "curious", replies: [{ label: "Check it now", onPick: () => void checkNow(cur.id) }, NOT_NOW("Not yet")] };
-  }, [cur?.id, said, mode, c, page?.strokes.length, subjName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cur?.id, said, mode, c, page?.strokes.length, subjName, blurt, finishing, marked, blurtTopic]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => line && { ...line, replies: padded(line.replies) }, [line]);
   const latest = useRef(shown);
   latest.current = shown;
@@ -156,7 +219,9 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
   }, [key]);
   useEffect(() => () => setOverStudy(null, "notebook"), []);
 
-  const info = mode === "marks" && !c?.changed ? "checked by Cyph" : cur ? `${topic || nb?.title || "Notes"}, page ${n}` : "";
+  const info = blurt ? `Blurt: ${blurtTopic || "a topic"}` : mode === "marks" && !c?.changed ? "checked by Cyph" : cur ? `${topic || nb?.title || "Notes"}, page ${n}` : "";
+  const reading = blurt ? finishing || mode === "reading" : mode === "reading";
+  const pushed = ov.open || (blurt && resOpen);
   return (
     <div className="nbf" role="dialog" aria-label="Notebook" style={PAPER}>
       <header className="nbf-bar">
@@ -166,15 +231,23 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
           <button role="tab" aria-selected="true" className="on">Notebook</button>
           <button role="tab" aria-selected="false" onClick={onBoards}>Boards</button>
         </div>
+        {blurt && (
+          <div className="nbf-blz">
+            {timing && left != null && <span className={"nbf-timer" + (left <= 0 ? " up" : "")} role="timer" aria-live={left <= 0 ? "polite" : "off"}>{blurtClock(left)}</span>}
+            {marked
+              ? !resOpen && <button className="nbf-btn" onClick={() => { closeCyph(); setResOpen(true); }}>What you left out</button>
+              : <button className="nbf-btn go" disabled={reading} onClick={() => void finish()}>Done</button>}
+          </div>
+        )}
       </header>
 
-      {!nb && (list.ready ? <MakeNotebook subject={subject} onMade={() => { void list.refresh(); setPid(null); }} /> : <div className="nbf-empty"><span className="ip-spin" /></div>)}
+      {!nb && (list.ready && !waiting ? <MakeNotebook subject={subject} onMade={() => { void list.refresh(); setPid(null); }} /> : <div className="nbf-empty"><span className="ip-spin" /></div>)}
       {nb && cur && (page && page.id === cur.id
-        ? <Sheet key={page.id} page={page} n={n} onSaved={onSaved} check={mode === "marks" ? c : null} hidePal={ov.open} />
+        ? <Sheet key={page.id} page={page} n={n} onSaved={onSaved} check={mode === "marks" ? c : null} hidePal={pushed} flush={flush} />
         : <div className="nbf-scroll"><div className="nbf-pagebox nbf-loading"><span className="ip-spin" /></div></div>)}
       {nb && !cur && <div className="nbf-empty"><button className="nbf-btn go" onClick={() => void addPage()}>Add the first page</button></div>}
 
-      {nb && (
+      {nb && !blurt && (
         <nav className={"nbf-thumbs" + (ov.open ? " away" : "")} aria-label="Pages" aria-hidden={ov.open}>
           {nb.pages.map((p, i) => (
             <button key={p.id} className={p.id === cur?.id ? "on" : ""} aria-current={p.id === cur?.id ? "page" : undefined} aria-label={`page ${i + 1}`} onClick={() => setPid(p.id)}>p{i + 1}</button>
@@ -185,16 +258,29 @@ export function NotebookFull({ notebookId, pageId, subject, onClose, onBoards }:
 
       {!quiet && c && (c.state === "needs_topic" || c.state === "needs_subject") && nb && <Pick c={c} nb={nb} />}
 
-      <button className="nbf-handle" aria-label={ov.open ? "Push Cyph away" : "Pull Cyph in"} onClick={() => (ov.open ? closeCyph() : openCyph())}><i /></button>
-      {mode === "quiet" && !ov.open && <Chip mood="rest" text={QUIET} />}
-      {mode === "reading" && !ov.open && <Chip mood="think" text="Reading your page…" />}
+      {marked && c && (
+        <BlurtResult check={c} topic={blurtTopic || c.topic} open={resOpen} onClose={() => setResOpen(false)}
+          onSort={sortCards} onExplain={lesson} onAgain={() => { setResOpen(false); setAgain(true); }} />
+      )}
+      {marked
+        ? <button className="nbf-handle" aria-label={resOpen ? "Push the sheet away" : "Pull in what you left out"} onClick={() => setResOpen(!resOpen)}><i /></button>
+        : <button className="nbf-handle" aria-label={ov.open ? "Push Cyph away" : "Pull Cyph in"} onClick={() => (ov.open ? closeCyph() : openCyph())}><i /></button>}
+      {mode === "quiet" && !blurt && !ov.open && <Chip mood="rest" text={QUIET} />}
+      {reading && !ov.open && <Chip mood="think" text="Reading your page…" />}
+      {again && c && (
+        <BlurtStart subject={nb?.subject_id ?? undefined} topic={c.topic_id || page?.topic_id} onClose={() => setAgain(false)}
+          onGo={(p, b, m) => { setAgain(false); openNotebook({ notebookId: b, pageId: p, timer: m }); }} />
+      )}
     </div>
   );
 }
 
 /** The page he writes on, with Cyph's marks over it when the check is done, and the pen palette. */
-function Sheet({ page, n, onSaved, check, hidePal }: { page: StudyPage; n: number; onSaved: () => void; check: PageCheck | null; hidePal: boolean }) {
+function Sheet({ page, n, onSaved, check, hidePal, flush }: {
+  page: StudyPage; n: number; onSaved: () => void; check: PageCheck | null; hidePal: boolean; flush?: React.RefObject<(() => Promise<boolean>) | null>;
+}) {
   const pg = usePage({ page, onSaved, n });
+  useEffect(() => { if (flush) flush.current = pg.flush; });
   return (
     <>
       <div className="nbf-scroll ip-paper">

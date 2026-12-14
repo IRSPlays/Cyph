@@ -136,6 +136,10 @@
 .s3-w { display: flex; flex-direction: column; gap: 10px; }
 .s3-wt { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(60px, 1fr) 36px auto; gap: 12px; align-items: center; font-size: 13.5px; }
 .s3-wn { overflow-wrap: anywhere; }
+/* with Blurt it (iPad) the two actions take their own row under the bar */
+.s3-wt.two { grid-template-columns: minmax(0, 1.2fr) minmax(60px, 1fr) 36px; }
+.s3-wacts { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.s3-wacts .s3-btn { min-height: 44px; }
 .s3-bar { height: 7px; border-radius: 9px; background: var(--s3-ln); overflow: hidden; }
 .s3-bar i { display: block; height: 100%; border-radius: 9px; background: var(--s3-ne); }
 .s3-bar i.s3-weakbar { background: var(--s3-co); } .s3-bar i.s3-midbar { background: var(--s3-am); }

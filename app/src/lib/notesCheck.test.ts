@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUIET, checkLine, nbMode, leaveCheck, padReplies, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
+import { QUIET, TIME_UP, blurtClock, blurtLine, checkLine, nbMode, leaveCheck, padReplies, coverageLine, eyebrow, firstPage, fixWord, layoutMarks, markBox, newGaps, placeMark, replyAction, rowLabel, shelf } from "./notesCheck";
 import { MARGIN_X, PAGE_H, PAGE_W } from "./ink";
 import { createMockStudy, mockupPage, recount } from "./mockStudy";
 import type { CheckLine, CheckSummary, NotesPage, PageCheck } from "./types";
@@ -302,5 +302,53 @@ describe("leaveCheck", () => {
   it("never reads the next page's state for the page being left", () => {
     expect(leaveCheck("a", new Set(), { id: "b", quiet: false, changed: true })).toBe(false);
     expect(leaveCheck("a", new Set(), { id: "a", quiet: false, changed: false })).toBe(false);
+  });
+});
+
+describe("blurtLine", () => {
+  const blurt = (wrong: number) => mk({ kind: "blurt", lines: [
+    ...mockupPage.lines.filter((l) => l.mark === "ok"),
+    ...Array.from({ length: wrong }, (_, k) => line(10 + k, 900 + k * 70, 940 + k * 70, { mark: "wrong", fix: "only when molten" })),
+  ] });
+  it("says how much came from memory and how many were wrong", () => {
+    expect(blurtLine(blurt(1)).text).toBe("You got 5 of 8 from memory. 1 wrong, fixed beside your writing.");
+  });
+  it("leaves out the second sentence when nothing is wrong", () => {
+    expect(blurtLine(blurt(0)).text).toBe("You got 5 of 8 from memory.");
+  });
+  it("offers exactly the three replies", () => {
+    expect(blurtLine(blurt(1)).replies).toEqual(["Sort the cards", "Explain the gaps", "Blurt again"]);
+    expect(blurtLine(blurt(0)).replies).toEqual(["Sort the cards", "Explain the gaps", "Blurt again"]);
+  });
+});
+
+describe("blurtClock", () => {
+  it("counts down in minutes and seconds", () => {
+    expect(blurtClock(300)).toBe("5:00");
+    expect(blurtClock(61)).toBe("1:01");
+    expect(blurtClock(9)).toBe("0:09");
+  });
+  it("never cuts him off: at zero it asks him to finish", () => {
+    expect(blurtClock(0)).toBe(TIME_UP);
+    expect(blurtClock(-30)).toBe(TIME_UP);
+    expect(TIME_UP).toBe("Time. Finish your line, then press Done.");
+  });
+});
+
+describe("the mock's blurt page", () => {
+  it("comes back with wrong, missing and solid points", async () => {
+    const h = createMockStudy(() => {}, () => "2026-12-14");
+    const q = new URLSearchParams();
+    const lib = (await h("GET", "/study/library", q, {})) as { subjects: { topics: { id: string; name: string }[] }[] };
+    const t = lib.subjects.flatMap((s) => s.topics)[0];
+    const r = (await h("POST", "/study/blurts", q, { topic_id: t.id })) as { page: { id: string; kind: string } };
+    expect(r.page.kind).toBe("blurt");
+    const v = (await h("POST", `/study/pages/${r.page.id}/check`, q, {})) as PageCheck;
+    expect(v.state).toBe("done");
+    expect(v.kind).toBe("blurt");
+    expect(v.topic).toBe(t.name);
+    expect(v.lines.filter((l) => l.mark === "wrong").map((l) => l.fix)).toEqual(["only when molten or dissolved"]);
+    expect(v.missing.length).toBeGreaterThan(0);
+    expect(blurtLine(v).text).toBe("You got 5 of 8 from memory. 1 wrong, fixed beside your writing.");
   });
 });
