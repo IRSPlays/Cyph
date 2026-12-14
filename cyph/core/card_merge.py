@@ -76,6 +76,10 @@ class CardMerger:
             log.info("night merge: %s cards merged", got["merged"])
         except Exception as e:                       # the type only: never a card's text in the log
             log.warning("night merge failed: %s", type(e).__name__)
+        try:
+            self.svc.pictures.start()                # PDFs cut off by yesterday's request limit get their turn
+        except Exception as e:
+            log.warning("picture pass did not start: %s", type(e).__name__)
         return True
 
     def start(self, every: float = 600.0) -> None:

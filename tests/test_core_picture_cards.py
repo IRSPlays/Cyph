@@ -148,3 +148,15 @@ def test_when_the_free_requests_run_out_the_pass_stops(tmp_path):
     svc.pictures.run()
     assert len(ai.calls) == 1                                  # not one wasted request per PDF
     assert svc.pictures.status()["done"] == 0                  # both are tried again next time
+
+
+def test_the_server_catches_up_on_old_pdfs_when_it_starts(tmp_path):
+    import time
+    st, chem, svc, ai, src, note = setup(tmp_path)
+    svc2 = StudyService(st, ai, background=True)            # the server starting up
+    for _ in range(100):
+        if svc2.pictures.status()["done"] == 1 and not svc2.pictures.running:
+            break
+        time.sleep(0.05)
+    assert svc2.pictures.status()["done"] == 1
+    assert st.one("SELECT COUNT(*) n FROM cards WHERE front LIKE 'Label the apparatus%'")["n"] == 1

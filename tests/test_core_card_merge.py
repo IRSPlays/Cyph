@@ -145,3 +145,11 @@ def test_the_merge_never_asks_gemini(tmp_path):
     ai.embed = lambda texts: (asked.append(texts), [[1.0]] * len(texts))[1]
     svc.merger.run()
     assert asked == []                                                       # word matching only; Nemotron confirms
+
+
+def test_the_night_also_catches_up_on_picture_cards(tmp_path):
+    st, chem, svc, ai, a, b = setup(tmp_path)
+    started = []
+    svc.pictures.start = lambda: started.append(1)
+    assert svc.merger.tick(datetime(2026, 12, 15, 0, 5, tzinfo=TZ))
+    assert started == [1]                                   # PDFs cut off by yesterday's request limit get their turn

@@ -1577,6 +1577,7 @@ class StudyService:
         if background:
             self.backup.start()
             self.merger.start()
+            self.pictures.start()                       # catch up: PDFs imported before this pass existed, or cut off by the limit
         self._active: set[str] = set()                  # sources being read right now: one read at a time per source
         self._pool = ThreadPoolExecutor(max_workers=2)  # at most two model reads at once, the rest wait
 
