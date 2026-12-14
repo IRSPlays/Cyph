@@ -86,6 +86,15 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(parse_json('sure! [1, 2]'), [1, 2])
         self.assertIsNone(parse_json("no json here"))
 
+    def test_parse_json_mends_an_object_the_model_closed_too_early(self):
+        # seen on a real 16 kB slides reply: the object closes, then the rest follows after a stray comma
+        got = parse_json('{"title": "Periodic table", "clean_notes": "Metalloids sit between."}\n, "summary": "Groups and periods.", "cards": []}')
+        self.assertEqual(got, {"title": "Periodic table", "clean_notes": "Metalloids sit between.", "summary": "Groups and periods.", "cards": []})
+
+    def test_parse_json_keeps_the_first_whole_object_when_the_rest_is_junk(self):
+        self.assertEqual(parse_json('{"clean_notes": "x"} and then {broken'), {"clean_notes": "x"})
+        self.assertEqual(parse_json('[{"front": "a", "back": "b"}, {"front": "c", "back": "d"}]'), [{"front": "a", "back": "b"}, {"front": "c", "back": "d"}])
+
 
 class TestStore(Base):
     def test_seven_subjects_seeded_once(self):

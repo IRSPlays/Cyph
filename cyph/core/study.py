@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -91,6 +92,9 @@ def generate_light(ai, system, prompt, parts=()):
     return (getattr(ai, "generate_light", None) or ai.generate)(system, prompt, parts)
 
 
+log = logging.getLogger("cyph.study")
+
+
 def parse_json(text: str):
     """The first JSON value in a model answer, with or without a code fence; None if there is none."""
     t = _protect_tex((text or "").strip())
@@ -102,6 +106,18 @@ def parse_json(text: str):
         if a != -1 and b > a:
             try:
                 return json.loads(t[a:b + 1])
+            except ValueError:
+                pass
+            inside_list = opener == "{" and -1 < t.find("[") < a
+            if inside_list:
+                continue                                  # a list of objects: parsed whole as the list below
+            if opener == "{":                             # the model closed the object early: `..."}\n, "summary": ...}`
+                try:
+                    return json.loads(re.sub(r'"\s*}\s*,\s*"', '", "', t[a:b + 1], count=1))
+                except ValueError:
+                    pass
+            try:                                          # else the first whole value, when the rest is junk
+                return json.JSONDecoder().raw_decode(t[a:])[0]
             except ValueError:
                 continue
     return None
@@ -1563,9 +1579,13 @@ class StudyService:
             prompt = IMPORT_PROMPT + ("\n\nMaterial:\n" + text[:30000] if text else "")
             names = [x["name"] for x in st.subjects()]
             known = st.one("SELECT name FROM subjects WHERE id=?", (src["subject_id"],))
-            raw = self.ai.generate(sysfor(known["name"]) if known else SYSTEM + " His subjects: " + ", ".join(names) + ".", prompt, parts)
-            got = parse_json(raw)
-            if not isinstance(got, dict) or not str(got.get("clean_notes") or "").strip():
+            system = sysfor(known["name"]) if known else SYSTEM + " His subjects: " + ", ".join(names) + "."
+            for _ in range(2):                          # the free model sometimes sends an unusable reply: one retry, never more
+                got = parse_json(self.ai.generate(system, prompt, parts))
+                if isinstance(got, dict) and str(got.get("clean_notes") or "").strip():
+                    break
+                log.info("import reply unusable, %s", "retrying" if _ == 0 else "giving up")
+            else:
                 raise StudyError("I could not read that material")
             for k in ("summary", "study_guide"):
                 st.set_output(sid, k, str(got.get(k) or ""))

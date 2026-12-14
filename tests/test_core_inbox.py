@@ -110,6 +110,30 @@ class TestFiling(Base):
         self.assertIn("topic_id", row)
 
 
+class TestFlakyReply(Base):
+    """The free model sometimes sends a reply that cannot be used (5 of 11 real slide decks on 2026-12-14). One retry."""
+    def test_one_unusable_reply_is_retried(self):
+        real, n = self.ai.generate, []
+        def flaky(system, prompt, parts=()):
+            if "Turn the attached study material" in prompt:
+                n.append(1)
+                if len(n) == 1:
+                    return '{"title": "Chem WS 7", "clean_notes": '        # cut off
+            return real(system, prompt, parts)
+        self.ai.generate = flaky
+        s = self.svc.import_source("Chemistry", "a.txt", "text/plain", text="limiting reagent worksheet")
+        self.assertEqual((self.store.source(s["id"])["status"], len(n)), ("ready", 2))
+
+    def test_two_unusable_replies_fail_without_a_third_call(self):
+        n = []
+        def bad(system, prompt, parts=()):
+            n.append(1)
+            return "sorry, I can't"
+        self.ai.generate = bad
+        s = self.svc.import_source("Chemistry", "a.txt", "text/plain", text="x")
+        self.assertEqual((self.store.source(s["id"])["status"], self.store.source(s["id"])["error"], len(n)), ("failed", "I could not read that material", 2))
+
+
 class TestFileAll(Base):
     """Ten files from one subject are one pick, not ten (he asked: "don't let me choose one by one")."""
     def test_one_pick_files_every_waiting_upload(self):
