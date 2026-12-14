@@ -6,11 +6,16 @@ The text checked here is his working, so it is untrusted: `step_ok` only parses 
 """
 from __future__ import annotations
 
+import json
+import logging
 import re
 from datetime import datetime, timedelta
 
 from ..clock import TZ
 from .answers import _clean
+from .study import new_id, now_iso, parse_json, sysfor
+
+log = logging.getLogger(__name__)
 
 ETYPES: dict[str, str] = {
     "concept": "Concept", "method": "Wrong method", "sign": "Sign slip", "arithmetic": "Arithmetic", "units": "Units",
@@ -222,3 +227,202 @@ def week_count(st, pattern_id: str, on: datetime | None = None) -> int:
     row = st.one(f"SELECT COUNT(*) AS n FROM mistakes WHERE pattern_id=? AND state IN ({','.join('?' * len(COUNTED))}) "
                  "AND at>? AND at<=?", (pattern_id, *COUNTED, since, on.isoformat(timespec="seconds")))
     return int(row["n"] if row else 0)
+
+
+# ---- the dissector -------------------------------------------------------------------------------------
+def _box(v):
+    """A picture box [ymin, xmin, ymax, xmax] on the 0-1000 scale, or None."""
+    if not isinstance(v, list) or len(v) != 4:
+        return None
+    if not all(isinstance(n, (int, float)) and not isinstance(n, bool) and 0 <= n <= 1000 for n in v):
+        return None
+    return list(v)
+
+
+def _conf(v) -> float:
+    try:
+        return max(0.0, min(1.0, float(v)))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _same(a: str, b: str) -> bool:
+    return re.sub(r"\s+", "", str(a or "")).lower() == re.sub(r"\s+", "", str(b or "")).lower()
+
+
+class Dissector:
+    """Finds the first wrong line of a wrong full-mode answer and saves it as a mistake (spec 3.4, 3.5)."""
+
+    PROMPT = ("Find the first wrong step in his working. Read it line by line and point at the FIRST line that is wrong; later lines that "
+              "follow from it are not separate mistakes. Name the kind of mistake: concept, method (a wrong method), sign (a sign slip), "
+              "arithmetic, units, sigfigs (significant figures), misread (misread the question) or command (did not do what the command word asked).\n"
+              "If his working is in the attached picture, the LAST attached image is his answer pad: read every line of his working, in order, with "
+              "how sure you are of each reading (0-1) and its box [ymin, xmin, ymax, xmax] on a 0-1000 scale of that last image (null if you cannot place it).\n"
+              "If his mistake is the same kind as one of his known patterns, give that pattern's id.\n"
+              'Reply JSON: {"lines": [{"text": "...", "conf": 0-1, "box": [ymin, xmin, ymax, xmax] or null}] (only when the working is a picture), '
+              '"line": the 1-based number of the first wrong line (0 if nothing is wrong), "his": that line as he wrote it, "right": what it should be, '
+              '"why": one short sentence, "etype": one of the kinds above, "skill": the skill in 2-5 words, "pattern": an id from his patterns or "", '
+              '"pattern_name": a plain 2-4 word name for this kind of slip}')
+
+    def __init__(self, engine):
+        self.eng = engine
+
+    @property
+    def st(self):
+        return self.eng.st
+
+    # -- patterns
+    def _recent(self, limit: int = 30, etype: str | None = None) -> list[dict]:
+        """Patterns, most recently seen first (by their latest mistake, else when they were made)."""
+        return self.st.q("SELECT p.id, p.name, p.etype FROM patterns p" + (" WHERE p.etype=?" if etype else "")
+                         + " ORDER BY COALESCE((SELECT MAX(m.at) FROM mistakes m WHERE m.pattern_id=p.id), p.created) DESC, p.rowid DESC LIMIT ?",
+                         ((etype, limit) if etype else (limit,)))
+
+    def _new_pattern(self, name: str, etype: str) -> str:
+        pid = new_id("p")
+        self.st.run("INSERT INTO patterns(id, name, etype, created) VALUES(?,?,?,?)", (pid, name, etype, now_iso()))
+        return pid
+
+    def _pattern(self, etype: str, got: dict | None, known: list[dict]) -> str:
+        if got is None:                                        # code decided it alone: the latest pattern of that kind
+            hit = self._recent(1, etype)
+            return hit[0]["id"] if hit else self._new_pattern(DEFAULT_NAMES[etype], etype)
+        pid = str(got.get("pattern") or "")
+        if pid and any(p["id"] == pid for p in known):
+            return pid
+        name = str(got.get("pattern_name") or "").strip()[:40] or DEFAULT_NAMES[etype]
+        same = next((p for p in self.st.q("SELECT id, name FROM patterns WHERE etype=? ORDER BY created", (etype,))
+                     if str(p["name"] or "").strip().lower() == name.lower()), None)
+        return same["id"] if same else self._new_pattern(name, etype)
+
+    # -- the call
+    def _ask(self, q, subject: str, answer: str, rows: list, picture: bool, images: list, marked: dict, known: list[dict]):
+        try:
+            scheme = json.loads(q["scheme"] or "[]")
+        except ValueError:
+            scheme = []
+        pts = [{"point": p.get("point"), "got": p.get("got"), **({"why": p["why"]} if p.get("why") else {})} for p in marked.get("points", [])]
+        work = "(in the attached picture)" if picture else "\n".join(f"{i}. {r['text']}" for i, r in enumerate(rows, 1))
+        prompt = (f"Question ({q['marks']} marks): {q['text']}\nScheme: {json.dumps(scheme)}\n"
+                  + (f"Known answer: {q['answer']}\n" if q["answer"] else "")
+                  + f"His working:\n{work}\nHow it was marked: {json.dumps(pts)}\n"
+                  + f"His known patterns: {json.dumps(known)}\n\n" + self.PROMPT)
+        return parse_json(self.eng.ai.generate(sysfor(subject), prompt, self.eng._figure_parts(q) + list(images)))
+
+    def run(self, q, attempt_id: str, answer: str, images: list, marked: dict) -> dict | None:
+        """The dissection of a wrong answer, saved as a mistake; None when there is nothing to show. Never raises."""
+        try:
+            return self._run(q, attempt_id, answer, images, marked)
+        except Exception as e:                                 # the type only: never the prompt or his answer
+            log.warning("dissect failed: %s", type(e).__name__)
+            return None
+
+    def _run(self, q, attempt_id, answer, images, marked):
+        subject = self.eng._subj(q["subject_id"])["name"]
+        typed = split_lines(answer)
+        picture = bool(images) and not typed
+        fin = next((p for p in marked.get("points", []) if p.get("final")), None)
+        code_why = str(fin.get("why") or "") if fin and fin.get("checked") and fin.get("got") is False else ""
+        unit_rule = "units" if code_why.startswith("The unit") else "sigfigs" if "significant" in code_why else ""
+
+        rows = [{"text": t, "conf": 1.0, "box": None} for t in typed]
+        b = first_break(typed) if typed else None
+        got, known = None, []
+        if picture or not rows or not unit_rule or b is not None:
+            known = self._recent()
+            got = self._ask(q, subject, answer, rows, picture, images, marked, known)
+            if not isinstance(got, dict):
+                return None
+            if picture:                                        # rule 1: the lines as he wrote them, read from the picture
+                raw = got.get("lines")
+                if not isinstance(raw, list):
+                    return None
+                rows = []
+                for r in raw[:MAX_LINES]:
+                    if not isinstance(r, dict) or not str(r.get("text") or "").strip():
+                        return None
+                    rows.append({"text": str(r["text"]).strip()[:200], "conf": _conf(r.get("conf")), "box": _box(r.get("box"))})
+                b = first_break([r["text"] for r in rows])
+        if not rows:
+            return None
+        lines = [r["text"] for r in rows]
+
+        if got is None:                                        # rule 4, typed: units or sig figs, no model call
+            line, etype, checked = len(lines), unit_rule, unit_rule
+            his, right, why, skill = lines[-1], str(q["answer"] or ""), code_why, ETYPES[unit_rule]
+        else:
+            line = got.get("line")                             # rule 2
+            if not isinstance(line, int) or isinstance(line, bool) or not 1 <= line <= len(lines):
+                return None
+            asked = line
+            his, right = str(got.get("his") or "")[:200], str(got.get("right") or "")[:200]
+            why, etype = str(got.get("why") or "")[:240], str(got.get("etype") or "").strip().lower()
+            skill, checked = str(got.get("skill") or "").strip()[:60], ""
+
+            def move(n, code_why_text, kind, how):
+                nonlocal line, his, right, why, etype, checked
+                keep = _same(his, lines[n - 1])
+                line, checked = n, how
+                if not keep:
+                    his, right, why = lines[n - 1], "", code_why_text
+                etype = etype if etype in kind else kind[0]
+
+            if b is not None and b < line:                     # rule 3: code proved an earlier step wrong
+                move(b, f"Line {b} does not follow from line {b - 1}.", ("arithmetic", "sign"), "sympy")
+            elif line > 1 and step_ok(lines[line - 2], lines[line - 1]) is True:
+                if b is not None:
+                    move(b, f"Line {b} does not follow from line {b - 1}.", ("arithmetic", "sign"), "sympy")
+                elif not unit_rule:
+                    return None                                # code proved that step right: no false blame
+            elif b is not None and b == line:
+                checked = "sympy"                              # code agrees: that step is proven wrong
+            if b is None and unit_rule:                        # rule 4, with the model's reading of a picture
+                line, etype, checked = len(lines), unit_rule, unit_rule
+                his, right, why = lines[-1], str(q["answer"] or ""), code_why
+            if subject.strip().lower() == "chemistry":         # rule 5: atom count beats the model
+                off = next((n for n, t in enumerate(lines, 1) if balanced(t) is False), None)
+                if off is not None and off < line:
+                    move(off, f"Line {off} does not balance: the atoms differ on each side.", ("arithmetic",), "balance")
+            if etype not in ETYPES:                            # rule 6
+                etype = "concept"
+            if line != asked or etype != str(got.get("etype") or "").strip().lower():
+                got = None                                     # the model's pattern was for a different slip
+            skill = skill or ETYPES[etype]
+
+        pid = self._pattern(etype, got, known)                 # rule 7
+        flagged = rows[line - 1]
+        mid = new_id("m")                                      # rule 9
+        self.st.run("INSERT INTO mistakes(id, attempt_id, question_id, subject_id, topic_id, pattern_id, etype, skill, line, his, right, why, "
+                    "question, lines, read, conf, state, checked, at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (mid, attempt_id, q["id"], q["subject_id"], q["topic_id"], pid, etype, skill, line, his, right, why, q["text"],
+                     json.dumps(rows), flagged["text"], flagged["conf"], "open" if picture else "confirmed", checked, now_iso()))
+        if picture:                                            # rule 10: a dispute re-marks what he wrote, not "(picture)"
+            self.st.run("UPDATE attempts SET answer=? WHERE id=?", ("\n".join(lines), attempt_id))
+        return self.view(mid)                                  # rule 11
+
+    def view(self, mid: str) -> dict | None:
+        m = self.st.one("SELECT * FROM mistakes WHERE id=?", (mid,))
+        if not m:
+            return None
+        rows = json.loads(m["lines"] or "[]")
+        n = int(m["line"] or 0)
+        lines = [{"n": i, "text": r.get("text", ""), "ok": True if i < n else False if i == n else None, "box": r.get("box")}
+                 for i, r in enumerate(rows, 1)]
+        p = self.st.one("SELECT * FROM patterns WHERE id=?", (m["pattern_id"],)) or {"id": m["pattern_id"], "name": DEFAULT_NAMES.get(m["etype"], "")}
+        is_open = m["state"] == "open"
+        week = week_count(self.st, p["id"]) + (1 if is_open else 0)
+        subs = self.st.q(f"SELECT DISTINCT s.name FROM mistakes x JOIN subjects s ON s.id=x.subject_id WHERE x.pattern_id=? "
+                         f"AND (x.state IN ({','.join('?' * len(COUNTED))}) OR x.id=?) ORDER BY s.name", (p["id"], *COUNTED, mid))
+        a = self.st.one("SELECT score FROM attempts WHERE id=?", (m["attempt_id"],)) if m["attempt_id"] else None
+        q = self.st.one("SELECT answer FROM questions WHERE id=?", (m["question_id"],)) if m["question_id"] else None
+        score, known = (a["score"] if a else 0) or 0, str((q or {}).get("answer") or "")
+        say = (f"So close! All right except **line {n}**: {m['why']}" if score > 0 else f"Here's where it went wrong: **line {n}**. {m['why']}")
+        if week >= 2:
+            say += f" That's the {str(p['name']).lower()} again, {ordinal(week)} time this week."
+        if score > 0 and n < len(lines) and known and len(known) <= 40:
+            say += f" Fix it and you get {known}."
+        return {"mistake": m["id"], "line": n, "lines": lines, "his": m["his"], "right": m["right"], "why": m["why"], "etype": m["etype"],
+                "label": ETYPES.get(m["etype"], ""), "skill": m["skill"], "checked": m["checked"],
+                "confirm": {"text": m["read"], "conf": m["conf"]} if is_open else None,
+                "state": m["state"], "pattern": {"id": p["id"], "name": p["name"], "week": week, "subjects": [s["name"] for s in subs]},
+                "say": say}

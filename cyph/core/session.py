@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from cyph.clock import TZ
 
 from . import answers as ans
+from .dissect import Dissector
 from .mastery import MARKED, topic_mastery
 from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
@@ -161,6 +162,7 @@ def streak_of(met_days: set, on: date, freezes_per_week: int = 1) -> dict:
 class Engine:
     def __init__(self, svc, projects=None):
         self.svc, self.st, self.projects = svc, svc.store, projects or (lambda: "")
+        self.dissect = Dissector(self)
 
     @property
     def ai(self):
@@ -1158,7 +1160,15 @@ class Engine:
         head = str(got.get("headline") or ("Full marks." if score == mx else "Nearly."))[:160]
         if unsure:
             head = "One line I could not read. It is not counted yet: type it, or tap I THINK I'M RIGHT."
-        return {"attempt": att["id"], "mode": "full", "score": score, "max": mx, "points": pts, "unsure": bool(unsure), "tag": tag, "headline": head, "slip": slip}
+        res = {"attempt": att["id"], "mode": "full", "score": score, "max": mx, "points": pts, "unsure": bool(unsure), "tag": tag, "headline": head, "slip": slip}
+        wrong = (fin["got"] is False) if fin is not None and not show else (score < mx and any(p["got"] is False for p in pts))
+        if wrong and not unsure and score < mx and not recheck:            # only a wrong answer is dissected, never on a dispute re-mark
+            try:
+                res["dissect"] = self.dissect.run(q, att["id"], answer, list(images), res)
+            except Exception as e:                                         # the type only: never the prompt or his answer
+                logging.getLogger(__name__).warning("dissect failed: %s", type(e).__name__)
+                res["dissect"] = None
+        return res
 
     def dispute(self, aid) -> dict:
         """"I think I'm right": one fresh marking per attempt, and it can only raise the mark. A tapped answer is not given for free: the answer key itself is checked."""

@@ -1,9 +1,15 @@
+import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from cyph.core.dissect import balanced, first_break, ordinal, step_ok
-from cyph.core.study import StudyStore
+from cyph.clock import TZ
+from cyph.core import syllabus
+from cyph.core.dissect import balanced, first_break, ordinal, step_ok, week_count
+from cyph.core.planner import Planner
+from cyph.core.study import StudyService, StudyStore, new_id, now_iso
+from tests.test_core_session import QUAD, ROOTS, Base, FakeAI
 
 
 class TestChecks(unittest.TestCase):
@@ -48,6 +54,154 @@ class TestChecks(unittest.TestCase):
             names = {r[0] for r in st.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             st.close()
         self.assertTrue({"mistakes", "patterns", "drills", "mistake_lessons"} <= names)
+
+
+SIGN = {"line": 2, "his": "(x+2)(x+3) = 0", "right": "(x-2)(x-3) = 0", "why": "-5x needs -2 and -3.", "etype": "sign", "skill": "factorising",
+        "pattern": "", "pattern_name": "Sign slip"}
+PIC = {**SIGN, "lines": [{"text": "x^2-5x+6=0", "conf": 0.95, "box": [100, 50, 200, 900]},
+                         {"text": "(x+2)(x+3)=0", "conf": 0.7, "box": [250, 50, 350, 900]}], "his": "(x+2)(x+3)=0"}
+WRONG = "x^2 - 5x + 6 = 0\n(x+2)(x+3) = 0\nx = -2 or x = -3"
+ALL_WRONG = [{"i": i, "got": False} for i in range(3)]
+
+
+class DissectAI(FakeAI):
+    """FakeAI plus the dissect, judge, drill and mistake-lesson calls. Each value is a dict (sent as JSON) or a raw string."""
+    MARKERS = (("Find the first wrong step", "dissect", "dissects"), ("Is his corrected line right", "judge", "judges"),
+               ("Write 3 tiny questions", "drill", "drills"), ("Teach from his mistake", "mlesson", "lessons"))
+
+    def __init__(self):
+        super().__init__()
+        self.dissect = self.judge = self.drill = self.mlesson = None
+        self.dissects = self.judges = self.drills = self.lessons = 0
+
+    def generate(self, system, prompt, parts=()):
+        for marker, field, counter in self.MARKERS:          # before delegating: FakeAI matches "Teach "
+            if marker in prompt:
+                self.calls.append(prompt)
+                self.parts = list(parts)
+                setattr(self, counter, getattr(self, counter) + 1)
+                v = getattr(self, field)
+                return v if isinstance(v, str) else json.dumps(v)
+        return super().generate(system, prompt, parts)
+
+
+class DissectBase(Base):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.store = StudyStore(self.root / "study")
+        self.store.run("DELETE FROM topics")
+        self.ai = DissectAI()
+        self.planner = Planner(self.root / "schedule.json")
+        self.svc = StudyService(self.store, self.ai, planner=self.planner, background=False)
+        self.eng = self.svc.engine
+        self.chem = self.store.subject("Chemistry")["id"]
+        for sub, name in (("Chemistry", "Limiting reagent"), ("Chemistry", "Titration"), ("Physics", "Moments")):
+            self.store.topic(self.store.subject(sub)["id"], name, create=True)
+        self.math = self.store.subject("Math")["id"]
+        self.physics = self.store.subject("Physics")["id"]
+        quad = next(r for r in syllabus.load()["math"] if r["name"] == "Quadratic equations and functions")
+        self.store.run("INSERT INTO topics(id, subject_id, name, created, code, level) VALUES(?,?,?,?,?,?)",
+                       (new_id("t"), self.math, quad["name"], now_iso(), quad["code"], quad["level"]))
+        self.topic = self.store.topic(self.math, "Quadratic equations and functions")
+
+    def ask(self, spec=QUAD, **extra):
+        from cyph.core.session import save_questions
+        qid = save_questions(self.store, {"id": None, "subject_id": self.math, "title": ""}, [{**spec, **extra}], "Quadratics", origin="cyph")[0]
+        self.store.run("UPDATE questions SET topic_id=? WHERE id=?", (self.topic, qid))
+        return self.store.one("SELECT * FROM questions WHERE id=?", (qid,))
+
+    def mark(self, q, answer, marks=None, final=None):
+        self.ai.marks, self.ai.final = marks or ROOTS, final
+        return self.eng._mark_full(q, {"name": "Quadratics"}, answer, [], 0)
+
+    def typed_mistake(self):
+        self.ai.dissect = SIGN
+        return self.mark(self.ask(), WRONG, marks=[{"i": 0, "got": True}, {"i": 1, "got": False}, {"i": 2, "got": False}], final="x = -2 or x = -3")
+
+    def picture_mistake(self):
+        self.ai.marks, self.ai.final = ALL_WRONG, "x = -2 or x = -3"
+        return self.eng._mark_full(self.ask(), {"name": "Quadratics"}, "", [{"mime": "image/jpeg", "data": b"ink"}], 0)
+
+    def seed(self, pattern_name, subject_id, days_ago, state="confirmed", on=None):
+        p = self.store.one("SELECT id FROM patterns WHERE name=?", (pattern_name,))
+        pid = p["id"] if p else new_id("p")
+        if not p:
+            self.store.run("INSERT INTO patterns(id, name, etype, created) VALUES(?,?,?,?)", (pid, pattern_name, "sign", now_iso()))
+        at = ((on or datetime.now(TZ)) - timedelta(days=days_ago)).isoformat(timespec="seconds")
+        self.store.run("INSERT INTO mistakes(id, subject_id, pattern_id, etype, skill, line, his, right, why, question, lines, state, checked, at) "
+                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (new_id("m"), subject_id, pid, "sign", "factorising", 2, "(x+2)(x+3) = 0", "(x-2)(x-3) = 0", "sign", "Solve it.",
+                        "[]", state, "sympy", at))
+        return pid
+
+
+class TestDissect(DissectBase):
+    def test_a_right_answer_is_not_dissected(self):
+        r = self.mark(self.ask(), "(x-2)(x-3)=0\nx = 2 or x = 3", final="x = 2 or x = 3")
+        self.assertNotIn("dissect", r); self.assertEqual(self.ai.dissects, 0)
+
+    def test_an_unsure_marking_is_not_dissected(self):
+        r = self.mark(self.ask(), WRONG, marks=[{"i": 0, "got": None}, {"i": 1, "got": False}, {"i": 2, "got": False}])
+        self.assertNotIn("dissect", r)
+
+    def test_a_dispute_remark_is_not_dissected(self):
+        self.ai.dissect = SIGN; self.ai.marks, self.ai.final = ALL_WRONG, "x = -2 or x = -3"
+        r = self.eng._mark_full(self.ask(), {"name": "Quadratics"}, WRONG, [], 0, recheck=True)
+        self.assertNotIn("dissect", r); self.assertEqual(self.ai.dissects, 0)
+
+    def test_code_finds_an_earlier_break_than_the_model(self):
+        self.ai.dissect = {**SIGN, "line": 3, "his": "x = -2 or x = -3", "etype": "concept"}
+        d = self.mark(self.ask(), WRONG, marks=ALL_WRONG, final="x = -2 or x = -3")["dissect"]
+        self.assertEqual((d["line"], d["checked"], d["etype"]), (2, "sympy", "arithmetic"))
+        self.assertEqual([l["ok"] for l in d["lines"]], [True, False, None])
+        self.assertIsNone(d["confirm"])
+        self.assertTrue(d["say"].startswith("Here's where it went wrong: **line 2**."))
+
+    def test_a_step_code_proves_right_is_never_blamed(self):
+        self.ai.dissect = {**SIGN, "line": 2}
+        r = self.mark(self.ask(), "x^2 - 5x + 6 = 0\n(x-2)(x-3) = 0\nx = 2 or x = 4", marks=ALL_WRONG, final="x = 2 or x = 4")
+        self.assertEqual((r["dissect"]["line"], r["dissect"]["checked"]), (3, "sympy"))     # moved to the proven break
+        r = self.mark(self.ask(), "x^2 - 5x + 6 = 0\n(x-2)(x-3) = 0\nso x is 2 and 3 cm", marks=ALL_WRONG, final="2 and 3 cm")
+        self.assertIsNone(r["dissect"])                                                     # nothing provable: no blame
+
+    def test_the_same_slip_three_times_says_third_this_week(self):
+        self.ai.dissect = SIGN
+        for _ in range(3):
+            d = self.mark(self.ask(), WRONG, marks=[{"i": 0, "got": True}, {"i": 1, "got": False}, {"i": 2, "got": False}], final="x = -2 or x = -3")["dissect"]
+        self.assertEqual(self.store.one("SELECT COUNT(*) n FROM patterns")["n"], 1)
+        self.assertEqual(d["pattern"]["week"], 3)
+        self.assertIn("That's the sign slip again, 3rd time this week.", d["say"])
+        self.assertIn("Fix it and you get x = 2 or x = 3.", d["say"])
+
+    def test_a_wrong_unit_needs_no_model_call(self):
+        q = self.ask({**QUAD, "text": "A side is 12 cm. State it.", "answer": "12 cm", "marks": 1,
+                      "scheme": [{"point": "12 cm", "marks": 1, "type": "A", "final": True}],
+                      "answers": {"kind": "number", "values": [12], "text": "12 cm", "unit": "cm"}})
+        d = self.mark(q, "12 m", marks=[{"i": 0, "got": False}], final="12 m")["dissect"]
+        self.assertEqual((d["etype"], d["checked"], self.ai.dissects), ("units", "units", 0))
+        # answers.check says "The unit should be cm, not m." for this spec
+
+    def test_picture_working_asks_about_the_flagged_line_and_keeps_the_text(self):
+        self.ai.dissect = PIC
+        d = self.picture_mistake()["dissect"]
+        self.assertEqual(d["confirm"], {"text": "(x+2)(x+3)=0", "conf": 0.7}); self.assertEqual(d["state"], "open")
+        self.assertEqual(d["lines"][1]["box"], [250, 50, 350, 900])
+        a = self.store.one("SELECT answer FROM attempts WHERE id=(SELECT attempt_id FROM mistakes WHERE id=?)", (d["mistake"],))
+        self.assertEqual(a["answer"], "x^2-5x+6=0\n(x+2)(x+3)=0")
+        self.assertEqual(d["pattern"]["week"], 1)          # counted in the line he sees, not yet in patterns
+
+    def test_a_broken_reply_or_line_out_of_range_keeps_the_mark(self):
+        for bad in ("not json", {**SIGN, "line": 9}, {**SIGN, "line": 0}):
+            self.ai.dissect = bad
+            r = self.mark(self.ask(), WRONG, marks=ALL_WRONG, final="x = -2 or x = -3")
+            self.assertIsNone(r["dissect"]); self.assertEqual(r["score"], 0)
+        self.assertEqual(self.store.one("SELECT COUNT(*) n FROM mistakes")["n"], 0)
+
+    def test_week_count_is_rolling_and_counts_only_confirmed(self):
+        pid = self.seed("Sign slip", self.math, 2); self.seed("Sign slip", self.math, 6); self.seed("Sign slip", self.math, 8)
+        self.seed("Sign slip", self.math, 1, state="open")
+        self.assertEqual(week_count(self.store, pid), 2)
 
 
 if __name__ == "__main__":
