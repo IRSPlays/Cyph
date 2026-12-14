@@ -99,3 +99,52 @@ def test_pictures_are_counted_within_each_message_so_later_pages_are_not_lost(tm
     assert "Picture 1 is page 2" in ai.calls[1][0]
     names = sorted(st.get_file(r["image_id"])[0]["name"] for r in st.q("SELECT image_id FROM cards WHERE front LIKE 'Label diagram%'"))
     assert names == ["card-p1.png", "card-p2.png"]
+
+
+class ImportAI(FakeAI):
+    def generate(self, system, prompt, parts=()):
+        self.calls.append((prompt, len(parts)))
+        return json.dumps({"title": "Rates", "kind": "notes", "subject": "Chemistry", "topic": "Rate of reactions",
+                           "clean_notes": "Rate is change per unit time.", "summary": "", "key_terms": [], "study_guide": "",
+                           "cards": [{"front": "Define rate.", "back": "Change per unit time."}], "questions": []})
+
+
+def test_every_finished_pdf_import_starts_the_picture_pass(tmp_path):
+    st = StudyStore(tmp_path / "study.db")
+    chem = st.subject("Chemistry")
+    svc = StudyService(st, ImportAI(), background=False)
+    started = []
+    svc.pictures.start = lambda: started.append(1)
+    svc.import_source(chem["id"], "rates.pdf", "application/pdf", pdf())
+    assert started == [1]
+    svc.import_source(chem["id"], "notes.txt", "text/plain", text="Rate is change per unit time.")
+    assert started == [1]                                      # only PDFs have pages to look at
+
+
+def test_a_pdf_arriving_during_a_pass_is_done_by_a_second_round(tmp_path):
+    st, chem, svc, ai, src, note = setup(tmp_path)
+    svc.background = True
+    rounds = []
+    real = svc.pictures.run
+    def run_once():
+        rounds.append(1)
+        if len(rounds) == 1:
+            svc.pictures.start()                               # a new import finishes while this pass runs
+        return real()
+    svc.pictures.run = run_once
+    svc.pictures.running = False
+    svc.pictures._loop()
+    assert len(rounds) == 2
+
+
+def test_when_the_free_requests_run_out_the_pass_stops(tmp_path):
+    st, chem, svc, ai, src, note = setup(tmp_path)
+    fid = st.put_file("more.pdf", "application/pdf", pdf())
+    st.add_source(chem["id"], "More", "notes", fid, status="ready")
+    def out(system, prompt, parts=()):
+        ai.calls.append((prompt, len(parts)))
+        raise RuntimeError("openrouter 429 rate limited")
+    ai.generate = out
+    svc.pictures.run()
+    assert len(ai.calls) == 1                                  # not one wasted request per PDF
+    assert svc.pictures.status()["done"] == 0                  # both are tried again next time

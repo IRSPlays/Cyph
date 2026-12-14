@@ -1745,9 +1745,17 @@ class StudyService:
                 return None
             self._active.add(sid)
         try:
-            return self._process(sid)
+            got = self._process(sid)
         finally:
             self._active.discard(sid)
+        src = self.store.source(sid)
+        f = self.store.one("SELECT mime FROM files WHERE id=?", (src["file_id"],)) if src and src.get("file_id") else None
+        if src and src["status"] == "ready" and f and f["mime"] == "application/pdf":
+            try:
+                self.pictures.start()                    # its pictures become cards too (drafts)
+            except Exception:
+                log.warning("picture pass did not start")
+        return got
 
     def _process(self, sid: str):
         st = self.store

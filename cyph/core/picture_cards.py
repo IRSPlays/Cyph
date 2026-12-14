@@ -27,6 +27,7 @@ class PictureCards:
         self.svc, self.st = svc, svc.store
         self._lock = threading.Lock()
         self.running = False
+        self._again = False
 
     def _done(self) -> list[str]:
         try:
@@ -47,10 +48,20 @@ class PictureCards:
             return self.status()
         with self._lock:
             if self.running:
+                self._again = True                       # a PDF arrived mid-pass: go round once more after
                 return self.status()
             self.running = True
-        threading.Thread(target=self.run, daemon=True, name="picture-cards").start()
+        threading.Thread(target=self._loop, daemon=True, name="picture-cards").start()
         return self.status()
+
+    def _loop(self):
+        while True:
+            self._again = False
+            self.run()
+            with self._lock:
+                if not self._again:
+                    return
+                self.running = True
 
     def run(self) -> dict:
         self.running = True
@@ -66,6 +77,8 @@ class PictureCards:
                     made += self._one(dict(src))
                 except Exception as e:                    # one bad PDF never stops the rest
                     log.warning("picture cards: a PDF failed (%s)", type(e).__name__)
+                    if "429" in str(e) or getattr(e, "code", 0) == 429:
+                        break                             # today's free requests are gone: stop, try again next time
                     continue
                 done.append(src["id"])
                 sources += 1
