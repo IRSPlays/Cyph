@@ -137,3 +137,11 @@ def test_the_app_lists_and_undoes_merges(tmp_path):
         assert len(st.cards(chem["id"])) == 2
     finally:
         devices.close()
+
+
+def test_the_merge_never_asks_gemini(tmp_path):
+    st, chem, svc, ai, a, b = setup(tmp_path)
+    asked = []
+    ai.embed = lambda texts: (asked.append(texts), [[1.0]] * len(texts))[1]
+    svc.merger.run()
+    assert asked == []                                                       # word matching only; Nemotron confirms

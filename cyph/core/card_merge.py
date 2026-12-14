@@ -20,7 +20,6 @@ cannot could define describe does doing down during each either explain from giv
 more most name none only other over same such state than that their them then there these they this those through under
 until very what when where which while whom whose why will with would your""".split()) - {"same"}
 SIMILAR = 0.5            # share of the keywords two cards have in common before the model is asked about them
-NEAR = 0.92              # the same, by meaning, when embeddings are available
 MAX_PAIRS = 40           # pairs asked about in one night
 BATCH = 10               # pairs per model call
 NIGHT_UNTIL = 5          # it runs on the first wake from midnight to 5 am, once a night
@@ -46,12 +45,6 @@ def keywords(text: str) -> set[str]:
 
 def _jaccard(a: set, b: set) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
-
-
-def _cos(a, b) -> float:
-    na = sum(x * x for x in a) ** 0.5
-    nb = sum(x * x for x in b) ** 0.5
-    return sum(x * y for x, y in zip(a, b)) / (na * nb) if na and nb else 0.0
 
 
 PROMPT = ("Each PAIR below is two flashcards from his deck. For each, decide if they test the SAME fact with the same answer "
@@ -107,16 +100,10 @@ class CardMerger:
             return set()
 
     def pairs(self) -> list[tuple[dict, dict]]:
-        """The closest pairs in each subject, each card in one pair at most, none the model already said are different."""
+        """Word matching only, no Gemini (his choice): the closest pairs in each subject, each card in one pair at most, none the model already said are different."""
         cards = self.st.q("SELECT * FROM cards WHERE state IN ('draft','approved') ORDER BY created")
         no = self._refused()
         keys = {c["id"]: keywords(c["front"] + " " + c["back"]) for c in cards}
-        vecs = {}
-        try:
-            got = self.svc.ai.embed([c["front"] + "\n" + c["back"] for c in cards]) if cards else []
-            vecs = {c["id"]: v for c, v in zip(cards, got)} if len(got) == len(cards) else {}
-        except Exception:
-            vecs = {}                                 # no embeddings tonight: the keyword match still finds re-uploads
         scored = []
         by_subject: dict = {}
         for c in cards:
@@ -127,8 +114,6 @@ class CardMerger:
                     if "|".join(sorted((a["id"], b["id"]))) in no:
                         continue
                     s = _jaccard(keys[a["id"]], keys[b["id"]])
-                    if vecs and s < SIMILAR and _cos(vecs[a["id"]], vecs[b["id"]]) >= NEAR:
-                        s = SIMILAR
                     if s >= SIMILAR:
                         scored.append((s, a, b))
         scored.sort(key=lambda x: -x[0])

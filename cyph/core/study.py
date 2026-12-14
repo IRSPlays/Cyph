@@ -1432,13 +1432,14 @@ class ClaudeStudyAI(GeminiStudyAI):
 
 
 class OpenRouterStudyAI(GeminiStudyAI):
-    """OpenRouter's free models for the writing, marking and lessons (pictures and PDFs too); embeddings stay on
-    Gemini, which costs almost nothing and has no free OpenRouter equivalent."""
+    """Nemotron 3.5 on OpenRouter, and only Nemotron, for the writing, marking, cards and lessons (pictures and PDFs
+    too). Gemini is kept for note search embeddings only: it turns text into numbers and never writes anything."""
 
     def __init__(self, **kw):
         super().__init__(**kw)
-        from ..openrouter import openrouter_generate
-        self._or = openrouter_generate(json_mode=False, max_tokens=8192)
+        from .. import openrouter
+        self._or = openrouter.openrouter_generate(models=openrouter.models_from_env("CYPH_OR_STUDY_MODELS", openrouter.STUDY_MODELS),
+                                                  json_mode=False, max_tokens=8192)
         self.last_backend = "openrouter"
 
     def generate_light(self, system: str, prompt: str, parts=()) -> str:

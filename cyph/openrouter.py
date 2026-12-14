@@ -19,6 +19,7 @@ URL = "https://openrouter.ai/api/v1"
 # Vision + tools first; Gemma 4 31B (also vision + tools) when NVIDIA's endpoint is busy or down.
 CHAT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"]
 LIGHT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free"]
+STUDY_MODELS = ["nvidia/nemotron-3.5-super-vl:free"]     # study: Nemotron 3.5 only, no fallback (his choice, 2026-12-15)
 ASK_TIMEOUT_S = 90.0
 # Cyph's chat thinks before he answers (CYPH_OR_REASONING=off turns it off). The thinking is kept out of the reply and
 # spends its own tokens, so the answer gets room on top of it. Background jobs (memory, summary) never think.
