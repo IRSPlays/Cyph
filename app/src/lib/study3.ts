@@ -74,3 +74,11 @@ export function mergeAlarms(plan: Alarm[], study: Nudge[]): Alarm[] {
 /** The card budget under Today on the PC and iPad: today's new cards against the cap, review time, and the whole backlog. */
 export const budgetLine = (b: Budget): string =>
   `New cards today: ${b.new_today} / ${b.new_limit} · reviews ~${b.review_minutes} min · ${b.due} waiting${b.overdue ? `, ${b.overdue} overdue` : ""}`;
+
+/** Receipt line for a Flow PDF import: pages sit in a notebook, ready for the Pencil or circle-to-card. */
+export const flowLine = (pages: number): string =>
+  pages === 1 ? "1 page in your notebook" : `${pages} pages in your notebook`;
+
+/** Status toast when deleting a source: Flow notebooks stay behind when the import itself is removed. */
+export const undoLine = (kept?: boolean): string =>
+  kept ? "Removed the import. Your notebook stays." : "Removed it.";

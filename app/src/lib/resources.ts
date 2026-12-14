@@ -42,3 +42,7 @@ export const studyChecks = (days = 7) => resource(`study:checks:${days}`, ["stud
 export const studyMistakes = (subject?: string) => resource(`study:mistakes:${subject ?? ""}`, ["study"], () => api.studyMistakes(subject));
 export const studyCheck = (pid: string) => resource(`study:check:${pid}`, ["study"], () => api.studyCheck(pid));
 export const studyPageRes = (pid: string) => resource(`study:page:${pid}`, ["study"], () => api.studyPage(pid));
+export const pageImage = (fid: string) => resource(`study:file:${fid}`, [], async () => {
+  const f = await api.studyFile(fid);
+  return `data:${f.mime};base64,${f.data}`;
+});

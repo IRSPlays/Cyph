@@ -13,8 +13,9 @@ import { studyChecks, studyLibrary, studyNotebooks, studyToday } from "../../lib
 import { go } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
 import { matchOptions } from "../../lib/study3";
+import { cardBox } from "../../lib/inkCard";
 import { toast } from "../../lib/toast";
-import type { PageCheck, StudyNotebook, StudyPage } from "../../lib/types";
+import type { PageCheck, StudyCard, StudyNotebook, StudyPage } from "../../lib/types";
 import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
 import { CheckMarks } from "../../study3/CheckMarks";
 import { CyphCanvas } from "../../ui/CyphCanvas";
@@ -22,6 +23,7 @@ import { askHandoff, closeCyph, errText, openCyph, openNotebook, studyHandoff, u
 import { setOverStudy, type StudyLine } from "../Over";
 import { BlurtResult, BlurtStart, explainPrompt } from "./Blurt";
 import { Tools, usePage } from "./Ink";
+import { InkCard } from "./InkCard";
 import { DEVICE } from "./Session";
 
 const PAPER = { "--rule": `${(RULE / PAGE_H) * 100}%`, "--margin": `${(MARGIN_X / PAGE_W) * 100}%`, "--col": `${(RULE / PAGE_W) * 100}%` } as React.CSSProperties;
@@ -286,7 +288,21 @@ function Sheet({ page, n, onSaved, check, hidePal, flush }: {
   page: StudyPage; n: number; onSaved: () => void; check: PageCheck | null; hidePal: boolean; flush?: React.RefObject<(() => Promise<boolean>) | null>;
 }) {
   const pg = usePage({ page, onSaved, n });
+  const [making, setMaking] = useState(false);
+  const [inkCard, setInkCard] = useState<{ card: StudyCard; read: string; conf: number } | null>(null);
   useEffect(() => { if (flush) flush.current = pg.flush; });
+  useEffect(() => { setInkCard(null); }, [page.id]);
+  const box = cardBox(pg.strokes, pg.k.sel, pg.k.loop, !!page.image_id);
+  const makeCard = async () => {
+    if (!box || making) return;
+    setMaking(true);
+    try {
+      await pg.flush();
+      const res = await api.studyInkCard(page.id, box);
+      pg.k.clearLoop();
+      setInkCard(res);
+    } catch (e) { toast(errText(e)); } finally { setMaking(false); }
+  };
   // the marks keep off his ink as it was checked; once he writes again (changed) a gap box may sit under new writing on purpose
   // frozen per marking, so a box does not jump while his new writing is still saving
   const marking = check ? `${check.page_id}:${check.state}:${check.changed}:${check.lines.length}` : "";
@@ -299,6 +315,13 @@ function Sheet({ page, n, onSaved, check, hidePal, flush }: {
           {check && <CheckMarks check={check} ink={ink} onConfirm={(ln, text) => void confirmLine(page.id, ln, text)} />}
         </div>
       </div>
+      {box && !inkCard && (
+        <button className="nbf-mkcard" disabled={making} onClick={() => void makeCard()}
+          style={{ left: `calc(var(--sl) + ${(box[0] + box[2]) / 2 / PAGE_W} * var(--sw))`, top: `calc(64px + ${(box[3]) / PAGE_H} * (var(--sw) * ${PAGE_H / PAGE_W}))` }}>
+          {making ? "Reading…" : "Make a card"}
+        </button>
+      )}
+      {inkCard && <InkCard card={inkCard.card} read={inkCard.read} conf={inkCard.conf} onDone={() => setInkCard(null)} />}
       {pg.saved !== "saved" && <span className="nbf-save" role="status">{pg.saved === "saving" ? "saving…" : "on this iPad, sends when back online"}</span>}
       <div className={"nbf-pal" + (hidePal ? " away" : "")}><Tools k={pg.k} layout="pill" /></div>
     </>

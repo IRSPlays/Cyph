@@ -369,9 +369,9 @@ export interface StudyQuestion { id: string; subject_id: string; kind: string; q
 export interface StudyMarked { score: number; marks: number; feedback: string; next: string }
 export interface StudyAttempt { id: string; subject_id: string; topic: string | null; kind: string; prompt: string; score: number; max: number; feedback: string; at: string }
 export interface InkStroke { c: string; w: number; pts: number[][]; k?: string }
-export interface StudyPageRef { id: string; idx: number; background: string }
+export interface StudyPageRef { id: string; idx: number; background: string; image_id?: string }
 export interface StudyNotebook { id: string; subject_id: string | null; title: string; updated: string; pages: StudyPageRef[] }
-export interface StudyPage { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string }
+export interface StudyPage { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string; image_id?: string }
 export interface BoardItem { id: string; kind: "stroke" | "text" | "sticky" | "shape" | "connector" | "image" | "pdf_page" | "link"; x: number; y: number; w: number; h: number; data: Record<string, unknown> }
 export interface StudyBoard { id: string; subject_id: string | null; title: string; updated: string; items: BoardItem[] }
 
@@ -408,7 +408,7 @@ export interface Goal { done: number; target: number; met: boolean }
 export interface Streak { days: number; frozen: string[]; today_met: boolean }
 export interface DraftCard extends StudyCard { source_title: string }
 export interface DueCard extends StudyCard { next: Record<"1" | "2" | "3" | "4", number> }
-export interface InboxReceipt { summary: string; drafts: number; questions: number; topic: string; missing: string[] }
+export interface InboxReceipt { summary: string; drafts: number; questions: number; topic: string; missing: string[]; notebook?: { id: string; title: string; pages: number; skipped: number } | null }
 export interface InboxFile { id: string; title: string; kind: string; status: "waiting" | "processing" | "ready" | "failed"; error: string; subject: string; subject_id: string | null; topic_id: string | null; receipt?: InboxReceipt }
 export interface InboxCurrent { current: InboxFile | null; queued: number; done_today: number }
 export interface UnfiledGroup { subject_id: string; name: string; count: number }

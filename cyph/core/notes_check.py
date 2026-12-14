@@ -154,7 +154,8 @@ class NotesCheck:
         quiet = self.in_class()
         rows = store.q("SELECT p.id, p.idx, p.kind, p.updated, b.id AS notebook_id, b.title AS notebook, s.id AS subject_id, s.name AS subject "
                        "FROM pages p JOIN notebooks b ON b.id=p.notebook_id LEFT JOIN subjects s ON s.id=b.subject_id "
-                       "WHERE p.updated >= ? ORDER BY p.updated DESC, p.idx", ((today - timedelta(days=max(int(days), 0))).isoformat(),))
+                       "WHERE p.updated >= ? AND (COALESCE(p.image_id,'')='' OR COALESCE(p.strokes,'[]') NOT IN ('[]','')) "
+                       "ORDER BY p.updated DESC, p.idx", ((today - timedelta(days=max(int(days), 0))).isoformat(),))
         views = {r["id"]: self.view(r["id"]) for r in rows}
         if queue and not quiet:
             recent = (today - timedelta(days=1)).isoformat()
@@ -201,7 +202,7 @@ class NotesCheck:
         prev = store.one("SELECT topic_id, result FROM page_checks WHERE page_id=?", (page_id,))
         # the page's own topic wins; else the topic of this page's last done check (result is only ever written by a done check)
         topic_id = page["topic_id"] or (prev["topic_id"] if prev and prev["result"] else "") or ""
-        if not page["strokes"]:
+        if not page["strokes"] and not page.get("image_id"):
             self._save(page_id, "empty", topic_id, h)
             return self.view(page_id)
         nb = store.one("SELECT subject_id FROM notebooks WHERE id=?", (page["notebook_id"],))
@@ -233,7 +234,7 @@ class NotesCheck:
         from .study import StudyError, parse_json, render_page
         from . import syllabus
         buf = io.BytesIO()
-        render_page(page).save(buf, format="PNG")
+        render_page(page, self.store.page_image(page)).save(buf, format="PNG")
         parts = [{"data": buf.getvalue(), "mime": "image/png"}]
         listed = syllabus.load().get(syllabus.subject_key(subject["name"]), [])
         menu = "\n".join(f"{t['code']}: {t['name']}" for t in listed)

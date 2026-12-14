@@ -9,6 +9,7 @@ import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { BoardItem, InkStroke, StudyBoard, StudyPage } from "../../lib/types";
 import { errText, Icon, Sheet, useIPadPrefs, useTwice } from "../kit";
+import { PageBg } from "../../study3/PageCanvas";
 
 /** The shared palette, as ink on cream paper. */
 const PAPER: Record<string, string> = { "#e8e4d8": "#1d2a6b", "#5dff7a": "#1f8a3a", "#d9984a": "#b8641a", "#f08a73": "#c0392b", "#5b9fb8": "#2a6f93", "#b79df0": "#6a4bb5" };
@@ -68,6 +69,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   const [width, setWidth] = useState(3);
   const [ruler, setRuler] = useState(false);
   const [sel, setSel] = useState<Set<number>>(new Set());
+  const [loop, setLoop] = useState<number[][] | null>(null);
   const [, bump] = useState(0);
   const undo = useRef<InkStroke[][]>([]);
   const redo = useRef<InkStroke[][]>([]);
@@ -125,7 +127,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
       const xs = picked.map((q) => q[0]), ys = picked.map((q) => q[1]);
       const inBox = picked.length > 0 && p[0] > Math.min(...xs) - 24 && p[0] < Math.max(...xs) + 24 && p[1] > Math.min(...ys) - 24 && p[1] < Math.max(...ys) + 24;
       if (inBox) { drag.current = { x: p[0], y: p[1] }; moveBase.current = latest.current; }
-      else { lasso.current = [p]; if (sel.size) setSel(new Set()); }
+      else { lasso.current = [p]; setLoop(null); if (sel.size) setSel(new Set()); }
     } else {
       const hl = t === "hl";
       live.current = { c: color, w: hl ? width * 6 : e.pointerType === "pen" ? width * (0.5 + (e.pressure || 0.5)) : width, pts: [p], ...(hl ? { k: "hl" } : t !== "pen" ? { k: t } : {}) };
@@ -173,7 +175,11 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
       return;
     }
     if (tool === "lasso") {
-      if (lasso.current.length > 2) setSel(new Set(lassoed(latest.current, lasso.current)));
+      if (lasso.current.length > 2) {
+        const pts = lasso.current.map((q) => [...q]);
+        setSel(new Set(lassoed(latest.current, pts)));
+        setLoop(pts);
+      }
       lasso.current = [];
       redraw();
       return;
@@ -186,10 +192,11 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   };
   const doUndo = () => { const prev = undo.current.pop(); if (!prev) return; redo.current.push(latest.current); change(prev, true, null); bump((n) => n + 1); };
   const doRedo = () => { const next = redo.current.pop(); if (next) { change(next, true, latest.current); bump((n) => n + 1); } };
-  const delSel = () => { if (!sel.size) return; change(latest.current.filter((_, i) => !sel.has(i))); setSel(new Set()); };
-  const clear = () => { if (latest.current.length) change([]); };
-  const pick = (t: Tool) => { setTool(t); setSel(new Set()); lasso.current = []; redraw(); };
-  return { strokes, cv, tool, pick, color, setColor, width, setWidth, ruler, setRuler, sel, delSel, doUndo, doRedo, clear, canUndo: undo.current.length > 0, canRedo: redo.current.length > 0, handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up } };
+  const delSel = () => { if (!sel.size) return; change(latest.current.filter((_, i) => !sel.has(i))); setSel(new Set()); setLoop(null); };
+  const clear = () => { if (latest.current.length) change([]); setLoop(null); };
+  const pick = (t: Tool) => { setTool(t); setSel(new Set()); setLoop(null); lasso.current = []; redraw(); };
+  const clearLoop = () => setLoop(null);
+  return { strokes, cv, tool, pick, color, setColor, width, setWidth, ruler, setRuler, sel, loop, clearLoop, delSel, doUndo, doRedo, clear, canUndo: undo.current.length > 0, canRedo: redo.current.length > 0, handlers: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up } };
 }
 
 export type Ink = ReturnType<typeof useInk>;
@@ -292,7 +299,8 @@ export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSav
   /** Send what is waiting now (Done on a blurt reads the page straight after). True once the server has the page. */
   const flush = useCallback(async () => { clearTimeout(timer.current); if (pendingPage(page.id)) await send(); return !pendingPage(page.id); }, [page.id, send]);
   return { k, bg, setBackground, saved, flush, strokes, node: (
-    <div className={"ip-sheetpg " + bg}>
+    <div className={"ip-sheetpg " + (page.image_id ? "blank has-img" : bg)}>
+      {page.image_id && <PageBg imageId={page.image_id} className="s3-pagebg" />}
       <canvas ref={k.cv} width={PAGE_W} height={PAGE_H} style={{ aspectRatio: `${PAGE_W}/${PAGE_H}` }} {...k.handlers} aria-label={`page ${n}`} />
       <span className="ip-pgn">{n}</span>
       {onDelete && <button className="ip-pgx" onClick={onDelete}>delete page</button>}

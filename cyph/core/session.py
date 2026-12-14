@@ -97,10 +97,23 @@ def page_png(mime: str, data: bytes, page: int) -> bytes | None:
         return None
     try:
         import pypdfium2 as pdfium
-        doc = pdfium.PdfDocument(data)
-        if not 1 <= page <= len(doc):
-            return None
-        img = doc[page - 1].render(scale=1.6).to_pil()
+        from .flow_import import PDFIUM_LOCK
+        with PDFIUM_LOCK:
+            doc = pdfium.PdfDocument(data)
+            try:
+                if not 1 <= page <= len(doc):
+                    return None
+                pg = doc[page - 1]
+                bm = None
+                try:
+                    bm = pg.render(scale=1.6)
+                    img = bm.to_pil().convert("RGB")
+                finally:
+                    if bm is not None:
+                        bm.close()
+                    pg.close()
+            finally:
+                doc.close()
         buf = io.BytesIO()
         img.save(buf, "PNG")
         return buf.getvalue()

@@ -215,20 +215,31 @@ def new_id(prefix: str) -> str:
 PAPER_INK = {"#5dff7a": "#1f8a3a", "#d9984a": "#b8641a", "#f08a73": "#c0392b", "#5b9fb8": "#2a6f93", "#b79df0": "#6a4bb5"}
 
 
-def render_page(page: dict):
+def render_page(page: dict, image: bytes | None = None):
     """A notebook page (as StudyStore.page returns it) drawn at the shared page size, 1000x1414, ink dark on white."""
     from PIL import Image, ImageColor, ImageDraw
     W, H = 1000, 1414
     im = Image.new("RGB", (W, H), "white")
+    if image:
+        try:
+            pic = Image.open(io.BytesIO(image)).convert("RGB")
+            pw, ph = pic.size
+            if pw > 0 and ph > 0:
+                s = min(W / pw, H / ph)
+                nw, nh = max(1, round(pw * s)), max(1, round(ph * s))
+                pic = pic.resize((nw, nh), Image.Resampling.LANCZOS)
+                im.paste(pic, ((W - nw) // 2, 0))
+        except Exception:
+            pass
     dr = ImageDraw.Draw(im)
     bg = page["background"]
-    if bg in ("lined", "grid"):
+    if not image and bg in ("lined", "grid"):
         for y in range(80, H, 40):
             dr.line([(0, y), (W, y)], fill="#cfd8e3", width=1)
-    if bg == "grid":
+    if not image and bg == "grid":
         for x in range(0, W, 40):
             dr.line([(x, 0), (x, H)], fill="#cfd8e3", width=1)
-    if bg == "dots":
+    if not image and bg == "dots":
         for y in range(40, H, 40):
             for x in range(40, W, 40):
                 dr.ellipse([x - 1, y - 1, x + 1, y + 1], fill="#9aa5b1")
@@ -290,6 +301,7 @@ class StudyStore:
                                      ("topics", "code", "TEXT DEFAULT ''"), ("topics", "level", "TEXT DEFAULT 'upper'"),
                                      ("sources", "topic_id", "TEXT DEFAULT ''"), ("sources", "reviewed", "INTEGER DEFAULT 0"),
                                      ("pages", "kind", "TEXT DEFAULT 'notes'"), ("pages", "topic_id", "TEXT DEFAULT ''"),
+                                     ("pages", "image_id", "TEXT DEFAULT ''"),
                                      ("page_checks", "fed", "TEXT DEFAULT '[]'"), ("patterns", "drill_failed", "TEXT DEFAULT ''"),
                                      ("mistakes", "root", "TEXT DEFAULT ''"), ("mistakes", "root_state", "TEXT DEFAULT ''"),
                                      ("mistakes", "root_q", "INTEGER DEFAULT -1"), ("mistakes", "root_at", "TEXT DEFAULT ''")):
@@ -960,8 +972,8 @@ class StudyStore:
         nb = self.one("SELECT * FROM notebooks WHERE id=?", (nid,))
         if not nb:
             raise StudyError("no such notebook", 404)
-        nb["pages"] = [{"id": p["id"], "idx": p["idx"], "background": p["background"]}
-                       for p in self.q("SELECT id, idx, background FROM pages WHERE notebook_id=? ORDER BY idx", (nid,))]
+        nb["pages"] = [{"id": p["id"], "idx": p["idx"], "background": p["background"], "image_id": p.get("image_id") or ""}
+                       for p in self.q("SELECT id, idx, background, image_id FROM pages WHERE notebook_id=? ORDER BY idx", (nid,))]
         return nb
 
     def set_notebook_subject(self, nid, subject_id):
@@ -976,7 +988,7 @@ class StudyStore:
         rows = self.q("SELECT id FROM notebooks" + (" WHERE subject_id=?" if subject_id else "") + " ORDER BY updated DESC", (subject_id,) if subject_id else ())
         return [self.notebook(r["id"]) for r in rows]
 
-    def add_page(self, nid, background="lined", kind="notes", topic_id=""):
+    def add_page(self, nid, background="lined", kind="notes", topic_id="", image_id=""):
         self.notebook_exists(nid)
         if background not in ("lined", "grid", "blank", "dots"):
             raise StudyError("background: lined, grid, dots or blank")
@@ -984,8 +996,8 @@ class StudyStore:
             raise StudyError("kind: notes or blurt")
         idx = (self.one("SELECT MAX(idx) m FROM pages WHERE notebook_id=?", (nid,))["m"] or 0) + 1
         pid = new_id("p")
-        self.run("INSERT INTO pages(id, notebook_id, idx, background, strokes, updated, kind, topic_id) VALUES(?,?,?,?,?,?,?,?)",
-                 (pid, nid, idx, background, "[]", now_iso(), kind, topic_id or ""))
+        self.run("INSERT INTO pages(id, notebook_id, idx, background, strokes, updated, kind, topic_id, image_id) VALUES(?,?,?,?,?,?,?,?,?)",
+                 (pid, nid, idx, background, "[]", now_iso(), kind, topic_id or "", image_id or ""))
         return pid
 
     def notebook_exists(self, nid):
@@ -1000,7 +1012,18 @@ class StudyStore:
         p["strokes"] = json.loads(p["strokes"] or "[]")
         p["kind"] = p.get("kind") or "notes"
         p["topic_id"] = p.get("topic_id") or ""
+        p["image_id"] = p.get("image_id") or ""
         return p
+
+    def page_image(self, page: dict) -> bytes | None:
+        fid = page.get("image_id") or ""
+        if not fid:
+            return None
+        try:
+            got = self.get_file(fid)
+            return got[1] if got else None
+        except Exception:
+            return None
 
     def save_page(self, pid, strokes, background=None):
         self.page(pid)
@@ -1108,6 +1131,27 @@ class StudyStore:
 
     def remove_source(self, sid):
         s = self.source(sid)
+        kept_notebook = False
+        if s.get("kind") == "flow":
+            out = self.one("SELECT body FROM source_outputs WHERE source_id=? AND kind='flow'", (sid,))
+            nid = None
+            if out and out.get("body"):
+                try:
+                    nid = json.loads(out["body"]).get("notebook_id")
+                except (ValueError, TypeError):
+                    nid = None
+            if nid and self.one("SELECT 1 FROM notebooks WHERE id=?", (nid,)):
+                wrote = self.one("SELECT 1 FROM pages WHERE notebook_id=? AND COALESCE(strokes,'[]') NOT IN ('[]','')", (nid,))
+                if wrote:
+                    kept_notebook = True
+                else:
+                    for p in self.q("SELECT id, image_id FROM pages WHERE notebook_id=?", (nid,)):
+                        self.run("DELETE FROM page_checks WHERE page_id=?", (p["id"],))
+                        if p.get("image_id"):
+                            self.run("DELETE FROM files WHERE id=?", (p["image_id"],))
+                            (self.folder / "files" / p["image_id"]).unlink(missing_ok=True)
+                    self.run("DELETE FROM pages WHERE notebook_id=?", (nid,))
+                    self.run("DELETE FROM notebooks WHERE id=?", (nid,))
         for n in self.q("SELECT id FROM notes WHERE source_id=?", (sid,)):
             self.remove_note(n["id"])
         self.drop_made(sid)
@@ -1116,6 +1160,7 @@ class StudyStore:
         if s.get("file_id"):
             self.run("DELETE FROM files WHERE id=?", (s["file_id"],))
             (self.folder / "files" / s["file_id"]).unlink(missing_ok=True)
+        return {"kept_notebook": kept_notebook}
 
     def drop_made(self, sid):
         """The cards and questions an import made (undoing it, or reading it again)."""
@@ -1145,6 +1190,17 @@ class StudyStore:
                 self.file_topic(table, r["id"], subject_id, name)      # same name, refiled in the new subject (Unfiled + hint if it has none)
         self.run("UPDATE chunks SET subject_id=? WHERE note_id IN (SELECT id FROM notes WHERE source_id=?)", (subject_id, sid))
         self.run("UPDATE sources SET subject_id=? WHERE id=?", (subject_id, sid))
+        src = self.source(sid)
+        if src.get("kind") == "flow":
+            out = self.one("SELECT body FROM source_outputs WHERE source_id=? AND kind='flow'", (sid,))
+            if out and out.get("body"):
+                try:
+                    nid = json.loads(out["body"]).get("notebook_id")
+                except (ValueError, TypeError):
+                    nid = None
+                if nid:
+                    self.run("UPDATE notebooks SET subject_id=?, updated=? WHERE id=?", (subject_id, now_iso(), nid))
+                    self.run("DELETE FROM page_checks WHERE page_id IN (SELECT id FROM pages WHERE notebook_id=?)", (nid,))
         for tid in old:                                 # an old free-text topic the move emptied does not stay behind as a ghost
             if (self.one("SELECT code FROM topics WHERE id=?", (tid,)) or {}).get("code") == "" and not any(self.one(f"SELECT 1 FROM {t} WHERE topic_id=?", (tid,)) for t in ("notes", "cards", "questions", "attempts", "homework")):
                 self.run("DELETE FROM topics WHERE id=?", (tid,))
@@ -1439,6 +1495,10 @@ class StudyService:
         self.engine = Engine(self)                      # sessions, marking, strength: the one START button
         from .notes_check import NotesCheck
         self.checks = NotesCheck(self)                  # reads his handwritten pages against the topic's points
+        from .flow_import import FlowImport
+        self.flow = FlowImport(self)
+        from .ink_card import InkCards
+        self.inkcards = InkCards(self)
         self._active: set[str] = set()                  # sources being read right now: one read at a time per source
         self._pool = ThreadPoolExecutor(max_workers=2)  # at most two model reads at once, the rest wait
 
@@ -1475,13 +1535,19 @@ class StudyService:
             self.changed("study")
         return self.store.source(src["id"])
 
-    def file_source(self, sid: str, subject_ref: str, topic_id: str | None = None) -> dict:
+    def file_source(self, sid: str, subject_ref: str, topic_id: str | None = None, flow: bool = False) -> dict:
         """He files a waiting upload: subject (and maybe topic) set, then it is read. The second device to try gets 409."""
-        self.store.source(sid)
+        src = self.store.source(sid)
         subj = self._his_choice(subject_ref, topic_id)
+        if flow:
+            meta = self.store.one("SELECT mime FROM files WHERE id=?", (src["file_id"],))
+            if not meta or meta["mime"] != "application/pdf":
+                raise StudyError("Only a PDF can go in as notebook pages.")
         with self.store.lock:
-            cur = self.store.db.execute("UPDATE sources SET subject_id=?, topic_id=?, status='processing', error='' WHERE id=? AND status='waiting'",
-                                        (subj["id"], topic_id or "", sid))
+            cur = self.store.db.execute(
+                "UPDATE sources SET subject_id=?, topic_id=?, status='processing', error=''"
+                + (", kind='flow'" if flow else "") + " WHERE id=? AND status='waiting'",
+                (subj["id"], topic_id or "", sid))
             self.store.db.commit()
             if cur.rowcount != 1:
                 raise StudyError("already filed", 409)
@@ -1518,9 +1584,18 @@ class StudyService:
             missing = json.loads(out.get("missing") or "[]")
         except ValueError:
             missing = []
+        nb_info = None
+        if s.get("kind") == "flow" and out.get("flow"):
+            try:
+                fl = json.loads(out["flow"])
+                nb_info = {"id": fl["notebook_id"], "title": s["title"], "pages": len(fl["images"]),
+                           "skipped": max(0, int(fl.get("total", 0)) - len(fl["images"]))}
+            except (ValueError, TypeError, KeyError):
+                nb_info = None
         return {"summary": out.get("summary", ""), "drafts": st.one("SELECT COUNT(*) n FROM cards WHERE source_id=? AND state='draft'", (s["id"],))["n"],
                 "questions": st.one("SELECT COUNT(*) n FROM questions WHERE source_id=? AND state='active'", (s["id"],))["n"],
-                "topic": (note or {}).get("name") or "", "missing": missing if isinstance(missing, list) else []}
+                "topic": (note or {}).get("name") or "", "missing": missing if isinstance(missing, list) else [],
+                "notebook": nb_info}
 
     def inbox_view(self) -> dict:
         """The one file he is looking at, the same on every device: the oldest one being read or read (not yet finished),
@@ -1583,16 +1658,34 @@ class StudyService:
             if not src["subject_id"]:                   # file_source makes this unreachable; never guess one
                 raise StudyError("pick a subject first")
             meta, data = st.get_file(src["file_id"])
-            if meta["mime"] == PPTX:                     # slides: the text in the prompt, the pictures as image parts
+            if src.get("kind") == "flow":
+                from .flow_import import MAX_READ_PAGES, for_model
+                fl = self.flow.pages_for(sid)
+                miss = []
+                n_img = len(fl["images"])
+                if n_img > MAX_READ_PAGES:
+                    miss.append(f"Pages {MAX_READ_PAGES + 1}-{n_img} are in your notebook but I didn't read them.")
+                if fl["total"] > len(fl["images"]) + len(fl["failed"]):
+                    miss.append(f"{fl['total'] - len(fl['images']) - len(fl['failed'])} pages after page 60 were left out.")
+                for fp in fl["failed"]:
+                    miss.append(f"Page {fp} couldn't be drawn.")
+                st.set_output(sid, "missing", json.dumps(miss))
+                parts = [{"mime": "image/jpeg", "data": for_model(st.get_file(fid)[1])} for fid in fl["images"][:MAX_READ_PAGES]]
+                text = ""
+                pg_list = ", ".join(str(p) for p in fl["pdf_pages"])
+                prompt = IMPORT_PROMPT + f"\n\nThese are pictures of his handwritten notebook pages (a Flow export), in order, PDF pages {pg_list}."
+            elif meta["mime"] == PPTX:                     # slides: the text in the prompt, the pictures as image parts
                 from .pptx_read import read_pptx
                 deck = read_pptx(data)
                 parts, text = deck["images"], deck["text"]
                 st.set_output(sid, "missing", json.dumps(deck["missing"]))
+                prompt = IMPORT_PROMPT + ("\n\nMaterial:\n" + text[:30000] if text else "")
             elif meta["mime"] == "text/plain":
                 parts, text = [], data.decode("utf-8", "replace")
+                prompt = IMPORT_PROMPT + ("\n\nMaterial:\n" + text[:30000] if text else "")
             else:
                 parts, text = [{"mime": meta["mime"], "data": data}], ""
-            prompt = IMPORT_PROMPT + ("\n\nMaterial:\n" + text[:30000] if text else "")
+                prompt = IMPORT_PROMPT
             names = [x["name"] for x in st.subjects()]
             known = st.one("SELECT name FROM subjects WHERE id=?", (src["subject_id"],))
             system = sysfor(known["name"]) if known else SYSTEM + " His subjects: " + ", ".join(names) + "."
@@ -1908,7 +2001,7 @@ class StudyService:
     # -- notebook export
     def notebook_pdf(self, nid) -> bytes:
         nb = self.store.notebook(nid)
-        imgs = [render_page(self.store.page(p["id"])) for p in nb["pages"]]
+        imgs = [render_page(pg, self.store.page_image(pg)) for pg in (self.store.page(p["id"]) for p in nb["pages"])]
         buf = io.BytesIO()
         imgs[0].save(buf, "PDF", save_all=True, append_images=imgs[1:], resolution=100)
         return buf.getvalue()

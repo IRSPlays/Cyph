@@ -7,7 +7,7 @@ import binascii
 from typing import Any, Optional
 
 from fastapi import Depends, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .study import RATINGS, StudyError
 
@@ -185,6 +185,11 @@ class InboxIn(BaseModel):
 class FileIn(BaseModel):
     subject: str
     topic: Optional[str] = None
+    flow: bool = False
+
+
+class InkCardIn(BaseModel):
+    box: list[float] = Field(min_length=4, max_length=4)
 
 
 class StartIn(BaseModel):
@@ -365,9 +370,9 @@ def add_study_routes(app, d, auth, changed):
 
     @app.delete("/study/sources/{rid}")
     def source_del(rid: str, dev: dict = Depends(auth)):
-        guard(lambda: svc().store.remove_source(rid))
+        got = guard(lambda: svc().store.remove_source(rid))
         changed("study")
-        return {"ok": True}
+        return {"ok": True, **(got or {})}
 
     def as_json(mime: str, data: bytes):
         return {"mime": mime, "data": base64.b64encode(data).decode()}
@@ -639,6 +644,12 @@ def add_study_routes(app, d, auth, changed):
         changed("study")
         return {"ok": True}
 
+    @app.post("/study/pages/{pid}/card")
+    def page_card(pid: str, body: InkCardIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().inkcards.propose(pid, body.box))
+        changed("study")
+        return got
+
     # ---- boards ---------------------------------------------------------------------------------------------
     @app.get("/study/boards")
     def boards_list(subject: Optional[str] = None, dev: dict = Depends(auth)):
@@ -803,7 +814,7 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/sources/{rid}/file")
     def source_file(rid: str, body: FileIn, dev: dict = Depends(auth)):
-        got = guard(lambda: svc().file_source(rid, body.subject, body.topic))
+        got = guard(lambda: svc().file_source(rid, body.subject, body.topic, flow=body.flow))
         changed("study")
         return got
 

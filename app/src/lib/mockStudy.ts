@@ -258,7 +258,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     if ((m = route.match(/^\/study\/sources\/([^/]+)$/))) {
       const i = sources.findIndex((s) => s.id === m![1]);
       if (i < 0) return fail(404, "no such source");
-      if (method === "DELETE") { sources.splice(i, 1); changed("study"); return { ok: true }; }
+      if (method === "DELETE") { const kept = !!(sources[i] as Rec).flow; sources.splice(i, 1); changed("study"); return { ok: true, ...(kept ? { kept_notebook: true } : {}) }; }
       return { ...sources[i], outputs: outputs[m[1]] ?? {} };
     }
     if ((m = route.match(/^\/study\/sources\/([^/]+)\/retry$/))) { const s = sources.find((x) => x.id === m![1]); if (!s) return fail(404, "no such source"); s.status = "ready"; s.error = ""; changed("study"); return s; }
@@ -493,6 +493,23 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       pages[pg3.id].strokes = ["speed is distance over time", "velocity has a direction"].flatMap((t, i) => writeLine(t, 96, 136 + i * 68).strokes);
       pages[pg3.id].updated = localIso(new Date(ph.updated));
     }
+    if ((m = route.match(/^\/study\/sources\/([^/]+)\/file$/)) && method === "POST") {
+      const s = sources.find((x) => x.id === m![1]) as Rec | undefined;
+      if (!s) return fail(404, "no such source");
+      const sj = sub(String(b.subject));
+      if (!sj) return fail(404, "no such subject");
+      s.subject_id = sj.id;
+      s.flow = !!b.flow;
+      s.status = "ready";
+      if (b.flow) {
+        const nb = { id: id("b"), subject_id: sj.id, title: String(s.title || "Flow notes"), updated: new Date().toISOString() };
+        notebooks.unshift(nb);
+        newPage(nb.id, "blank");
+        s.receipt = { summary: "Flow pages ready to ink.", drafts: 0, questions: 0, topic: "", missing: [], notebook: { id: nb.id, pages: 1 } };
+      }
+      changed("study");
+      return s;
+    }
     if (route === "/study/notebooks" && method === "GET") return { notebooks: notebooks.map(nbView) };
     if (route === "/study/notebooks" && method === "POST") { const nb = { id: id("b"), subject_id: sub(b.subject as string)?.id ?? null, title: String(b.title || "Notebook"), updated: new Date().toISOString() }; notebooks.unshift(nb); newPage(nb.id); changed("study"); return nbView(nb); }
     if ((m = route.match(/^\/study\/notebooks\/([^/]+)$/))) { const nb = notebooks.find((x) => x.id === m![1]); if (!nb) return fail(404, "no such notebook"); if (method === "PATCH") { const sj = sub(b.subject as string); if (!sj) return fail(404, "no such subject"); nb.subject_id = sj.id; nb.updated = new Date().toISOString(); for (const k of Object.keys(checks)) if (pages[k]?.notebook_id === nb.id && checks[k].state === "needs_subject") delete checks[k]; changed("study"); return nbView(nb); } if (method === "DELETE") { notebooks.splice(notebooks.indexOf(nb), 1); for (const k of Object.keys(pages)) if (pages[k].notebook_id === nb.id) delete pages[k]; changed("study"); return { ok: true }; } return nbView(nb); }
@@ -567,6 +584,14 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       return checkView(m[1]);
     }
     if ((m = route.match(/^\/study\/pages\/([^/]+)\/check$/)) && method === "POST") { if (!pages[m[1]]) return fail(404, "no such page"); const v = runCheck(m[1]); changed("study"); return v; }
+    if ((m = route.match(/^\/study\/pages\/([^/]+)\/card$/)) && method === "POST") {
+      const p = pages[m[1]];
+      if (!p) return fail(404, "no such page");
+      const nb = notebooks.find((x) => x.id === p.notebook_id);
+      const card = addCard(String(nb?.subject_id || chem), "What is sodium chloride?", "An ionic lattice of Na+ and Cl- ions.", "draft", null);
+      changed("study");
+      return { card, read: "Sodium chloride is an ionic lattice", conf: 0.92 };
+    }
     if ((m = route.match(/^\/study\/checks\/([^/]+)\/confirm$/)) && method === "POST") {
       const v = checks[m[1]]; if (!v) return fail(404, "no such check");
       const l = v.lines.find((x) => x.n === Number(b.n)); if (!l) return fail(404, "no such line");

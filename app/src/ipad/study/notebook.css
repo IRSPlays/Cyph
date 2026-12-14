@@ -30,7 +30,19 @@
 .nbf .ip-sheetpg.grid{background-image:linear-gradient(to bottom,transparent calc(100% - 1px),#e6e2d4 0),linear-gradient(to right,transparent calc(100% - 1px),#e6e2d4 0);background-size:var(--col) var(--rule)}
 .nbf .ip-sheetpg.dots{background-image:radial-gradient(circle at 50% 50%,#e6e2d4 0 1.5px,transparent 1.8px);background-size:var(--col) var(--rule)}
 .nbf .ip-sheetpg.lined::before{content:"";position:absolute;left:var(--margin);top:0;bottom:0;width:1.5px;background:#eab3aa}
+.nbf .ip-sheetpg.has-img::before{display:none}
 .nbf .ip-sheetpg .ip-pgn{display:none}
+
+/* circle-to-card pill + floating card */
+.nbf-mkcard{position:fixed;transform:translate(-50%,8px);z-index:28;padding:9px 18px;border-radius:99px;background:#1f8a3a;color:#fff;font:500 13px "DM Mono",monospace;box-shadow:0 10px 24px rgba(31,138,58,.32);transition:transform .18s var(--out,ease-out),background .18s;animation:nbf-in .2s}
+.nbf-mkcard:active{transform:translate(-50%,8px) scale(.97)}
+.nbf-inkcard{position:fixed;right:24px;bottom:calc(24px + var(--sbm,0px));width:min(380px,calc(100vw - 48px));z-index:35;display:flex;flex-direction:column;gap:12px;padding:18px 20px;border-radius:20px;background:#fbfbf9;color:#1c1c1e;box-shadow:0 0 0 1px #e6e4dc,0 24px 50px rgba(0,0,0,.18);font:13px/1.5 "DM Mono",ui-monospace,monospace;animation:nbf-in .24s cubic-bezier(.2,.8,.25,1)}
+.nbf-inkcard header{display:flex;align-items:center;justify-content:space-between}
+.nbf-eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#1f8a3a;font-weight:600}
+.nbf-inkread{font-size:12px;color:#555;padding:7px 10px;border-radius:10px;background:#f2f1ec}
+.nbf-inkread.unsure{background:rgba(217,152,74,.14);color:#8a5111;border:1px solid rgba(217,152,74,.4)}
+.nbf-inkcard input,.nbf-inkcard textarea{font:13.5px/1.45 "DM Mono",monospace;color:#1c1c1e;background:#fff;border:1px solid #dcdcdf;border-radius:12px;padding:9px 11px;resize:vertical}
+@media (prefers-reduced-motion:reduce){.nbf-mkcard,.nbf-inkcard{animation:none;transition:none}}
 .nbf-save{position:absolute;right:24px;top:calc(22px + var(--st,0px));z-index:3;font-size:11px;color:#8e8e93}
 
 /* page thumbnails in a column right of the sheet; they make way when Cyph floats in */

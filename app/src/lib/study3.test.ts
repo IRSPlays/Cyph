@@ -113,6 +113,16 @@ describe("mergeAlarms", () => {
   });
 });
 
+describe("flowLine and undoLine", () => {
+  it("formats Flow notebook page counts and delete toast copy", async () => {
+    const { flowLine, undoLine } = await import("./study3");
+    expect(flowLine(1)).toBe("1 page in your notebook");
+    expect(flowLine(4)).toBe("4 pages in your notebook");
+    expect(undoLine(true)).toBe("Removed the import. Your notebook stays.");
+    expect(undoLine(false)).toBe("Removed it.");
+  });
+});
+
 describe("nudges reach the phone", () => {
   it("pushes study nudges with plan alarms", async () => {
     const schedule = vi.fn();
