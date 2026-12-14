@@ -24,6 +24,8 @@ export interface Lesson {
   memory?: { mnemonic: string; tips: string[] };
   cards?: { front: string; back: string }[];
   check?: { ask: string; options: string[]; answer: number; why: string };
+  /** The note or worksheet a mistake lesson was built from. */
+  source?: string;
 }
 
 export interface CyphReply {

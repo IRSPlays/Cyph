@@ -39,5 +39,6 @@ export const studyInbox = () => resource("study:inbox", ["study"], async () => (
 export const studyLibrary = () => resource("study:library", ["study"], async () => (await api.studyLibrary()).subjects);
 export const studyTopic = (id: string) => resource(`study:topic:${id}`, ["study"], () => api.studyTopic(id));
 export const studyChecks = (days = 7) => resource(`study:checks:${days}`, ["study"], () => api.studyChecks(days));
+export const studyMistakes = (subject?: string) => resource(`study:mistakes:${subject ?? ""}`, ["study"], () => api.studyMistakes(subject));
 export const studyCheck = (pid: string) => resource(`study:check:${pid}`, ["study"], () => api.studyCheck(pid));
 export const studyPageRes = (pid: string) => resource(`study:page:${pid}`, ["study"], () => api.studyPage(pid));

@@ -1,10 +1,12 @@
 /** Every call the UI makes to the server, in one place. The server is the only owner of state: callers write through
  *  here and then let the sync feed (or an explicit refresh) bring the new truth back. */
 import { ipc } from "./ipc";
-import type { CyphReply } from "./lesson";
+import type { CyphReply, Lesson } from "./lesson";
 import type {
   BrainStatus,
   NotesPages,
+  Dissect,
+  MistakePattern,
   PageCheck,
   DraftCard,
   DueCard,
@@ -129,7 +131,11 @@ export const api = {
   studyDeleteBoard: (id: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/boards/${id}`),
   // the session engine
   studyNow: (device: string, minutes?: number) => ipc.api<StudyNow>("GET", `/study/now?${q({ device, ...(minutes ? { minutes } : {}) })}`),
-  studyStart: (device: string, kind = "", topic?: string, minutes?: number) => ipc.api<SessionView>("POST", "/study/session", { device, kind, topic, minutes }),
+  studyStart: (device: string, kind = "", topic?: string, minutes?: number, pattern?: string) => ipc.api<SessionView>("POST", "/study/session", { device, kind, topic, minutes, pattern }),
+  studyConfirmLine: (mid: string, ok: boolean, text = "") => ipc.api<{ dissect: Dissect | null; say?: string }>("POST", `/study/mistakes/${mid}/confirm`, { ok, text }),
+  studyFixLine: (mid: string, text: string) => ipc.api<{ ok: boolean; say: string; dissect: Dissect }>("POST", `/study/mistakes/${mid}/fix`, { text }),
+  studyMistakes: (subject?: string) => ipc.api<{ patterns: MistakePattern[] }>("GET", `/study/mistakes${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`),
+  studyMistakeLesson: (mid: string, fresh = false) => ipc.api<Lesson & { source: string }>("POST", `/study/mistakes/${mid}/lesson`, { fresh }),
   studySession: (id: string) => ipc.api<SessionView>("GET", `/study/session/${id}`),
   studyStep: (id: string, b: { grade?: number; rating?: 1 | 2 | 3 | 4; option?: number; value?: string; answer?: string; had?: boolean; ticks?: boolean[]; images?: { mime: string; data: string }[] }) =>
     ipc.api<StepResult>("POST", `/study/session/${id}/answer`, b),

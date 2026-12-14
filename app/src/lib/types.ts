@@ -400,7 +400,7 @@ export interface StudyNow {
   minutes_default: number;
   notes: { quiet: boolean; unchecked: number; gaps: number; pages: number; subjects: string[] };
 }
-export interface MissionStep { kind: "cards" | "questions" | "homework" | "paragraph" | "retry" | "notes"; label: string; sub: string; min: number; count: number; device: "any" | "desk" | "ipad" }
+export interface MissionStep { kind: "cards" | "questions" | "homework" | "paragraph" | "retry" | "notes" | "drill"; label: string; sub: string; min: number; count: number; device: "any" | "desk" | "ipad" }
 export interface Budget { new_today: number; new_limit: number; new_left: number; due: number; overdue: number; review_minutes: number }
 export interface Goal { done: number; target: number; met: boolean }
 export interface Streak { days: number; frozen: string[]; today_met: boolean }
@@ -416,9 +416,24 @@ export interface MarkPoint { point: string; got: boolean | null; quote: string; 
 export interface StepResult {
   grade?: number; rating?: number; correct?: boolean; answer?: number; explain?: string; attempt?: string; mode?: string; score?: number; max?: number;
   points?: MarkPoint[]; headline?: string; unsure?: boolean; slip?: string; tag?: string; had?: boolean; ticked?: number; of?: number; done?: boolean;
+  /** The first wrong line of a wrong full-mode answer; absent when the answer was not dissected, null when nothing is shown. */
+  dissect?: Dissect | null;
+}
+// ---- study: question dissection and the mistake notebook (server: dissect.py view, mistakes.py patterns)
+export interface DissectLine { n: number; text: string; ok: boolean | null; box: [number, number, number, number] | null }
+export interface Dissect {
+  mistake: string; line: number; lines: DissectLine[]; his: string; right: string; why: string; etype: string; label: string; skill: string;
+  checked: "sympy" | "units" | "sigfigs" | "balance" | "model" | string;
+  confirm: { text: string; conf: number } | null; state: "open" | "confirmed" | "fixed";
+  pattern: { id: string; name: string; week: number; subjects: string[] }; say: string;
+}
+export interface MistakePattern {
+  id: string; name: string; etype: string; label: string; subjects: string[]; weeks: number[]; count: number; recent: number; last: string;
+  trend: "still" | "fading"; example: { mistake: string; question: string; his: string; right: string };
+  drill: { state: "none" | "ready" | "done"; id: string | null };
 }
 export interface SessionQ {
-  id: string; text: string; marks: number; origin: "source" | "cyph"; ref: string; source: string; key: string; figure: string | null;
+  id: string; text: string; marks: number; origin: "source" | "cyph" | "drill"; ref: string; source: string; key: string; figure: string | null;
   topic: string; topic_id: string; subject: string; mode: "quick" | "full" | "plan" | "paragraph"; why: string;
   ask?: string; options?: string[]; final_label?: string; unit?: string; plan?: string[]; checklist?: string[];
 }

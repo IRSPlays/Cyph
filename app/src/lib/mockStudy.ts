@@ -5,6 +5,7 @@ import { createMockSession } from "./mockSession";
 import { writeLine } from "./mockInk";
 import { inkBoxes } from "./notesCheck";
 import { mockCyph } from "./mockLesson";
+import { mockDissect, mockMistakeLesson, mockPatterns } from "./mockMistakes";
 import type { BoardItem, CheckLine, InkStroke, NotesPage, PageCheck, StudyCard } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -484,6 +485,20 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
         changed("study");
       }
       return p;
+    }
+    if (route === "/study/mistakes" && method === "GET") {
+      const pats = mockPatterns(localIso(new Date()).slice(0, 10));
+      const s = qs.get("subject"); const name = s ? sub(s)?.name ?? s : "";
+      return { patterns: name ? pats.filter((p) => p.subjects.includes(name)) : pats };
+    }
+    const mm = route.match(/^\/study\/mistakes\/([^/]+)\/(confirm|fix|lesson)$/);
+    if (mm && method === "POST") {
+      if (mm[2] === "lesson") return mockMistakeLesson();
+      const d = mockDissect("x^2 - 5x + 6 = 0\n(x+2)(x+3) = 0\nx = -2 or x = -3", 1);
+      if (mm[2] === "confirm") return b.ok ? { dissect: d } : { dissect: null, say: "Then your working holds up. If the mark looks wrong, tap I THINK I'M RIGHT." };
+      const ok = String(b.text ?? "").replace(/\s/g, "") === "(x-2)(x-3)=0";
+      changed("study");
+      return { ok, say: ok ? `That's the step. Line ${d.line} is fixed.` : `Not yet: ${d.why}`, dissect: { ...d, state: ok ? "fixed" : d.state } };
     }
     if (route === "/study/checks" && method === "GET") {
       const rows: NotesPage[] = Object.values(pages).map((p) => {

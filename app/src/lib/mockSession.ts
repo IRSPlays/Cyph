@@ -1,5 +1,6 @@
 /** The session engine half of the mock server: same routes and shapes as cyph/core/session.py, with canned marking, so
  *  the one-button Study flow can be clicked through in a plain browser. */
+import { mockDissect } from "./mockMistakes";
 import type { MarkPoint, MissionStep, SessionStep, StepResult, Strength, StudyCard } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -258,6 +259,7 @@ export function createMockSession(c: Ctx) {
         } else {
           if (!String(b.answer ?? "").trim() && !((b.images as unknown[]) ?? []).length) return fail(422, "write an answer first");
           r = markFull(q, String(b.answer ?? "") || "0.30");
+          if ((r.score ?? 0) < (r.max ?? 0)) r.dissect = mockDissect(String(b.answer ?? ""), r.score ?? 0);   // a wrong full answer: dissected
         }
         r.attempt = record(q, r, st.hints?.length ?? 0);
       }
