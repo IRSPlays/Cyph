@@ -303,6 +303,7 @@ class StudyStore:
                                      ("pages", "kind", "TEXT DEFAULT 'notes'"), ("pages", "topic_id", "TEXT DEFAULT ''"),
                                      ("pages", "image_id", "TEXT DEFAULT ''"),
                                      ("page_checks", "fed", "TEXT DEFAULT '[]'"), ("patterns", "drill_failed", "TEXT DEFAULT ''"),
+                                     ("notebooks", "topic_id", "TEXT DEFAULT ''"), ("boards", "topic_id", "TEXT DEFAULT ''"),
                                      ("mistakes", "root", "TEXT DEFAULT ''"), ("mistakes", "root_state", "TEXT DEFAULT ''"),
                                      ("mistakes", "root_q", "INTEGER DEFAULT -1"), ("mistakes", "root_at", "TEXT DEFAULT ''")):
                 if not any(r[1] == col for r in self.db.execute(f"PRAGMA table_info({table})")):
@@ -977,17 +978,48 @@ class StudyStore:
         self.run("DELETE FROM tests WHERE id=?", (tid,))
 
     # -- notebooks and boards (ink is stored as JSON strokes; the pen device owns the drawing)
-    def add_notebook(self, subject_id, title):
+    def _shelf_topic(self, subject_id, ref) -> str:
+        """The topic a notebook or board is filed under: a topic id of that subject, else a name (his, so made if new)."""
+        ref = self._clean_topic(ref)
+        if not ref or not subject_id:
+            return ""
+        if self.one("SELECT 1 FROM topics WHERE id=? AND subject_id=?", (ref, subject_id)):
+            return ref
+        return self.topic(subject_id, ref, create=True)
+
+    def _topic_name(self, tid) -> str:
+        r = self.one("SELECT name FROM topics WHERE id=?", (tid,)) if tid else None
+        return r["name"] if r else ""
+
+    @staticmethod
+    def _shelf_title(title, default) -> str:
+        return " ".join(str(title or default).split())[:80]
+
+    def add_notebook(self, subject_id, title, topic=""):
         nid = new_id("b")
         ts = now_iso()
-        self.run("INSERT INTO notebooks VALUES(?,?,?,?,?)", (nid, subject_id, " ".join(str(title or "Notebook").split())[:80], ts, ts))
+        self.run("INSERT INTO notebooks(id, subject_id, title, created, updated, topic_id) VALUES(?,?,?,?,?,?)",
+                 (nid, subject_id, self._shelf_title(title, "Notebook"), ts, ts, self._shelf_topic(subject_id, topic)))
         self.add_page(nid)
+        return self.notebook(nid)
+
+    def edit_notebook(self, nid, subject_id=None, title=None, topic=None):
+        """Rename a notebook, move it to a subject, or file it under a topic. Only what is given changes."""
+        nb = self.notebook(nid)
+        if title is not None and not self._shelf_title(title, ""):
+            raise StudyError("a notebook needs a name")
+        subj = subject_id or nb["subject_id"]
+        tid = self._shelf_topic(subj, topic) if topic is not None else (nb["topic_id"] if subj == nb["subject_id"] else "")
+        self.run("UPDATE notebooks SET subject_id=?, title=?, topic_id=?, updated=? WHERE id=?",
+                 (subj, self._shelf_title(title, "") if title is not None else nb["title"], tid, now_iso(), nid))
         return self.notebook(nid)
 
     def notebook(self, nid):
         nb = self.one("SELECT * FROM notebooks WHERE id=?", (nid,))
         if not nb:
             raise StudyError("no such notebook", 404)
+        nb["topic_id"] = nb.get("topic_id") or ""
+        nb["topic"] = self._topic_name(nb["topic_id"])
         nb["pages"] = [{"id": p["id"], "idx": p["idx"], "background": p["background"], "image_id": p.get("image_id") or ""}
                        for p in self.q("SELECT id, idx, background, image_id FROM pages WHERE notebook_id=? ORDER BY idx", (nid,))]
         return nb
@@ -1075,10 +1107,21 @@ class StudyStore:
         self.run("DELETE FROM pages WHERE notebook_id=?", (nid,))
         self.run("DELETE FROM notebooks WHERE id=?", (nid,))
 
-    def add_board(self, subject_id, title):
+    def add_board(self, subject_id, title, topic=""):
         bid = new_id("d")
         ts = now_iso()
-        self.run("INSERT INTO boards VALUES(?,?,?,?,?)", (bid, subject_id, " ".join(str(title or "Board").split())[:80], ts, ts))
+        self.run("INSERT INTO boards(id, subject_id, title, created, updated, topic_id) VALUES(?,?,?,?,?,?)",
+                 (bid, subject_id, self._shelf_title(title, "Board"), ts, ts, self._shelf_topic(subject_id, topic)))
+        return self.board(bid)
+
+    def edit_board(self, bid, subject_id=None, title=None, topic=None):
+        b = self.board(bid)
+        if title is not None and not self._shelf_title(title, ""):
+            raise StudyError("a board needs a name")
+        subj = subject_id or b["subject_id"]
+        tid = self._shelf_topic(subj, topic) if topic is not None else (b["topic_id"] if subj == b["subject_id"] else "")
+        self.run("UPDATE boards SET subject_id=?, title=?, topic_id=?, updated=? WHERE id=?",
+                 (subj, self._shelf_title(title, "") if title is not None else b["title"], tid, now_iso(), bid))
         return self.board(bid)
 
     BOARD_KINDS = ("stroke", "text", "sticky", "shape", "connector", "image", "pdf_page", "link")
@@ -1087,11 +1130,17 @@ class StudyStore:
         b = self.one("SELECT * FROM boards WHERE id=?", (bid,))
         if not b:
             raise StudyError("no such board", 404)
+        b["topic_id"] = b.get("topic_id") or ""
+        b["topic"] = self._topic_name(b["topic_id"])
         b["items"] = [{**i, "data": json.loads(i["data"] or "{}")} for i in self.q("SELECT * FROM board_items WHERE board_id=? ORDER BY rowid", (bid,))]
         return b
 
     def boards(self, subject_id=None):
-        return self.q("SELECT id, subject_id, title, updated FROM boards" + (" WHERE subject_id=?" if subject_id else "") + " ORDER BY updated DESC", (subject_id,) if subject_id else ())
+        rows = self.q("SELECT b.id, b.subject_id, b.title, b.updated, COALESCE(b.topic_id,'') topic_id, COALESCE(t.name,'') topic, "
+                      "(SELECT COUNT(*) FROM board_items i WHERE i.board_id=b.id) items "
+                      "FROM boards b LEFT JOIN topics t ON t.id=b.topic_id" + (" WHERE b.subject_id=?" if subject_id else "") + " ORDER BY b.updated DESC",
+                      (subject_id,) if subject_id else ())
+        return rows
 
     def put_item(self, bid, item: dict):
         self.board(bid)

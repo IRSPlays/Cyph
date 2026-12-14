@@ -150,6 +150,13 @@ class TopicPatch(BaseModel):
 class TitleIn(BaseModel):
     subject: Optional[str] = None
     title: str = ""
+    topic: Optional[str] = None
+
+
+class ShelfEditIn(BaseModel):
+    subject: Optional[str] = None
+    title: Optional[str] = None
+    topic: Optional[str] = None
 
 
 class ConfirmIn(BaseModel):
@@ -609,7 +616,7 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/notebooks")
     def nb_add(body: TitleIn, dev: dict = Depends(auth)):
-        got = guard(lambda: svc().store.add_notebook(sid(body.subject), body.title))
+        got = guard(lambda: svc().store.add_notebook(sid(body.subject), body.title, body.topic or ""))
         changed("study")
         return got
 
@@ -618,8 +625,8 @@ def add_study_routes(app, d, auth, changed):
         return guard(lambda: svc().store.notebook(nid))
 
     @app.patch("/study/notebooks/{nid}")
-    def nb_subject(nid: str, body: TitleIn, dev: dict = Depends(auth)):
-        got = guard(lambda: svc().store.set_notebook_subject(nid, sid(body.subject)))
+    def nb_edit(nid: str, body: ShelfEditIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().store.edit_notebook(nid, sid(body.subject) if body.subject else None, body.title, body.topic))
         changed("study")
         return got
 
@@ -697,7 +704,13 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/boards")
     def board_add(body: TitleIn, dev: dict = Depends(auth)):
-        got = guard(lambda: svc().store.add_board(sid(body.subject), body.title))
+        got = guard(lambda: svc().store.add_board(sid(body.subject), body.title, body.topic or ""))
+        changed("study")
+        return got
+
+    @app.patch("/study/boards/{bid}")
+    def board_edit(bid: str, body: ShelfEditIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().store.edit_board(bid, sid(body.subject) if body.subject else None, body.title, body.topic))
         changed("study")
         return got
 
