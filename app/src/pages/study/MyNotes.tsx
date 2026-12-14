@@ -22,12 +22,13 @@ const usePage = (pid: string | null) => useResource<StudyPage | null>(pid ? stud
 /** My notes: his notebook pages with Cyph's marks (laid out as docs/mockups/study3/pc.html, v3-notes), then the drafts to
  *  sort, what needs a topic and old topics to match. `page` is the selected page (StudyPC owns it, so Cyph's column can
  *  talk about it). `sorting` opens the draft deck full width (from Cyph's "Sort cards" or the debrief receipt). */
-export function MyNotes({ sorting, onSort, page, onPage }: { sorting: boolean; onSort: (on: boolean) => void; page: string | null; onPage: (pid: string) => void }) {
+export function MyNotes({ sorting, onSort, page, onPage, onOpenBoard }: { sorting: boolean; onSort: (on: boolean) => void; page: string | null; onPage: (pid: string) => void; onOpenBoard?: (boardId: string) => void }) {
   const drafts = useResource(studyDrafts());
   const matches = useResource(studyMatches());
   const checks = useResource(studyChecks());
   const inbox = useResource(inboxCurrent());
   const [adding, setAdding] = useState(false);
+  const [accepting, setAccepting] = useState(false);
   const addRef = useRef<HTMLElement>(null);
   const n = drafts.data?.length ?? 0;
   const today = localDay();
@@ -63,20 +64,28 @@ export function MyNotes({ sorting, onSort, page, onPage }: { sorting: boolean; o
           {week.length > 0 && <h4>This week</h4>}
           {week.map(row)}
           {checks.data && !pages.length && <p className="s3-dim s3-shelf-empty">Pages you write on the iPad this week show up here, checked by Cyph.</p>}
-          <button className="s3-add" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>+ Add slides, PDF or a Flow export</button>
+          <button className="s3-add" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>+ Import (Notes · Exam paper · Freeform board)</button>
         </nav>
         {sel ? <PageView key={sel.page_id} p={sel} quiet={!!checks.data?.quiet} /> : <div className="s3-wide s3-wide-empty">{checks.data ? <p className="s3-empty">No page picked yet. Write one on the iPad and it shows up here.</p> : <p className="s3-dim">Loading your pages…</p>}</div>}
       </div>
       {(adding || busyInbox) && (
         <section className="pc-sec" ref={addRef}>
-          <h3>Add slides, PDF or a Flow export</h3>
-          <InboxCard showCyph={false} />
+          <h3>Import Station</h3>
+          <InboxCard showCyph={false} onOpenBoard={onOpenBoard} />
         </section>
       )}
       <section className="pc-sec">
         <h3>Drafts</h3>
         {drafts.error && !drafts.data ? <div className="s3-fail">Could not load your drafts. <button className="s3-btn" onClick={() => void drafts.refresh()}>Retry</button></div>
-          : n ? <div className="s3-row"><p>{n} card{n === 1 ? "" : "s"} Cyph drafted are waiting for you.</p><button className="s3-btn s3-main" onClick={() => onSort(true)}>Sort the {n} card{n === 1 ? "" : "s"}</button></div>
+          : n ? <div className="s3-row">
+              <p>{n} card{n === 1 ? "" : "s"} Cyph drafted are waiting for you.</p>
+              <button className="s3-go" disabled={accepting} onClick={async () => {
+                setAccepting(true);
+                try { const r = await api.studyApproveAll(); invalidate("study"); toast(`Accepted ${r.approved} card${r.approved === 1 ? "" : "s"}.`); }
+                catch (e) { toast(errText(e)); } finally { setAccepting(false); }
+              }}>{accepting ? "Accepting…" : `Accept all ${n} card${n === 1 ? "" : "s"}`}</button>
+              <button className="s3-btn s3-main" onClick={() => onSort(true)}>Sort the {n} card{n === 1 ? "" : "s"}</button>
+            </div>
           : <p className="s3-dim">No drafts waiting.</p>}
       </section>
       <section className="pc-sec"><h3>Needs a topic</h3><Unfiled /></section>

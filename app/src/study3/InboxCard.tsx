@@ -40,13 +40,21 @@ export async function uploadAll(files: File[]): Promise<void> {
   }
 }
 
-/** The inbox, one file at a time: drop files, then for each pick the subject (and maybe the topic), let Cyph read it,
- *  sort the cards he drafted, and move on. */
+const LANES: [ImportMode, string, string][] = [
+  ["notes", "Notes / Slides", "Clean notes + flashcards"],
+  ["flow", "Flow notebook", "Inkable PDF pages"],
+  ["exam", "Graded exam", "Marks & weak spots only"],
+  ["board", "Freeform board", "Infinite iPad canvas"],
+];
+
+/** The inbox, one file at a time: pick a lane, drop files, pick subject, let Cyph read/import it,
+ *  sort or accept cards, and move on. */
 export function InboxCard({ showCyph = true, onOpenNotebook, onOpenBoard }: { showCyph?: boolean; onOpenNotebook?: (nbId: string) => void; onOpenBoard?: (boardId: string) => void }) {
   const res = useResource(inboxCurrent());
   const lib = useResource(studyLibrary());
   const [sorting, setSorting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pickedMode, setPickedMode] = useState<ImportMode>("notes");
   const q = res.data;
   const cur = q?.current ?? null;
   // nothing pushes "done reading" to every client, so while Cyph reads, look again every 2 s
@@ -64,8 +72,8 @@ export function InboxCard({ showCyph = true, onOpenNotebook, onOpenBoard }: { sh
 
   const more = q && q.queued > 0 ? <p className="s3-dim s3-more">{q.queued} more waiting</p> : null;
   let body;
-  if (!cur) body = <Drop busy={busy} onFiles={(fs) => run(() => uploadAll(fs))} doneToday={q?.done_today ?? 0} />;
-  else if (cur.status === "waiting") body = <Waiting key={cur.id} f={cur} more={q?.queued ?? 0} subjects={lib.data ?? []} busy={busy} onFile={(s, t, mode) => run(() => api.sourceFile(cur.id, s, t, mode === "flow", mode))}
+  if (!cur) body = <Drop busy={busy} mode={pickedMode} onMode={setPickedMode} onFiles={(fs) => run(() => uploadAll(fs))} doneToday={q?.done_today ?? 0} />;
+  else if (cur.status === "waiting") body = <Waiting key={cur.id} f={cur} initialMode={pickedMode} more={q?.queued ?? 0} subjects={lib.data ?? []} busy={busy} onFile={(s, t, mode) => run(() => api.sourceFile(cur.id, s, t, mode === "flow", mode))}
     onFileAll={(s, t) => run(async () => { const r = await api.inboxFileAll(s, t); toast(`Reading ${r.filed} file${r.filed === 1 ? "" : "s"} as ${lib.data?.find((x) => x.id === s)?.name ?? s}.`); })} onUndo={() => run(async () => { const r = await api.sourceDelete(cur.id); toast(undoLine(r.kept_notebook)); })} />;
   else if (cur.status === "processing") body = (
     <div className="s3-card s3-inbox">
@@ -87,9 +95,11 @@ export function InboxCard({ showCyph = true, onOpenNotebook, onOpenBoard }: { sh
   return <div className="s3-inboxwrap">{body}{more}</div>;
 }
 
-function Drop({ busy, onFiles, doneToday }: { busy: boolean; onFiles: (f: File[]) => void; doneToday: number }) {
+function Drop({ busy, mode, onMode, onFiles, doneToday }: { busy: boolean; mode: ImportMode; onMode: (m: ImportMode) => void; onFiles: (f: File[]) => void; doneToday: number }) {
   const pick = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
+  const accept = mode === "flow" || mode === "board" ? ".pdf,application/pdf" : ACCEPT;
+  const activeLane = LANES.find(([m]) => m === mode) ?? LANES[0];
   return (
     <div
       className={"s3-drop" + (over ? " s3-over" : "")}
@@ -97,25 +107,35 @@ function Drop({ busy, onFiles, doneToday }: { busy: boolean; onFiles: (f: File[]
       onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}
     >
-      <p className="s3-h3">Add slides, PDF or a Flow export</p>
-      <p className="s3-dim">Drop them here, as many as you like. Pick one subject for all of them, or go one at a time.{doneToday ? ` ${doneToday} done today.` : ""}</p>
-      <button className="s3-btn s3-main" disabled={busy} onClick={() => pick.current?.click()}>{busy ? "Uploading…" : "Choose files"}</button>
-      <input ref={pick} type="file" multiple accept={ACCEPT} hidden aria-label="Choose files to add" onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
+      <p className="s3-h3">Import Station · choose what you're bringing in</p>
+      <div className="s3-modes" role="radiogroup" aria-label="Import lane" style={{ width: "100%", maxWidth: 640 }}>
+        {LANES.map(([m, label, sub]) => (
+          <button key={m} type="button" role="radio" aria-checked={mode === m} className={"s3-mode" + (mode === m ? " s3-on" : "")} onClick={() => onMode(m)}>
+            <b>{label}</b>
+            <small>{sub}</small>
+          </button>
+        ))}
+      </div>
+      <p className="s3-dim">Drop files here, or pick them below.{doneToday ? ` ${doneToday} done today.` : ""}</p>
+      <button className="s3-btn s3-main" disabled={busy} onClick={() => pick.current?.click()}>
+        {busy ? "Uploading…" : `Choose files for ${activeLane[1]}`}
+      </button>
+      <input ref={pick} type="file" multiple accept={accept} hidden aria-label="Choose files to add" onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
     </div>
   );
 }
 
-function Waiting({ f, more, subjects, busy, onFile, onFileAll, onUndo }: { f: InboxFile; more: number; subjects: LibSubject[]; busy: boolean; onFile: (subject: string, topic?: string, mode?: ImportMode) => void; onFileAll: (subject: string, topic?: string) => void; onUndo: () => void }) {
+function Waiting({ f, initialMode, more, subjects, busy, onFile, onFileAll, onUndo }: { f: InboxFile; initialMode: ImportMode; more: number; subjects: LibSubject[]; busy: boolean; onFile: (subject: string, topic?: string, mode?: ImportMode) => void; onFileAll: (subject: string, topic?: string) => void; onUndo: () => void }) {
   const [sid, setSid] = useState<string>("");
   const [tid, setTid] = useState<string>("");
-  const [mode, setMode] = useState<ImportMode>("notes");
   const isPdf = f.kind === "pdf" || f.title.toLowerCase().endsWith(".pdf");
   const isPhoto = f.kind === "photo";
   const modes: [ImportMode, string, string][] = isPdf
-    ? [["notes", "Notes / Slides", "Clean notes + cards"], ["flow", "Flow notebook", "Inkable pages"], ["exam", "Graded exam", "Weak spots only"], ["board", "Freeform board", "Infinite iPad canvas"]]
+    ? LANES
     : isPhoto
       ? [["notes", "Notes / Photo", "Clean notes + cards"], ["exam", "Graded exam", "Weak spots only"]]
       : [];
+  const [mode, setMode] = useState<ImportMode>(() => (modes.some(([m]) => m === initialMode) ? initialMode : "notes"));
   const s = subjects.find((x) => x.id === sid);
   const topics = s ? [...(s.upper ?? s.topics), ...(s.lower ?? [])] : [];
   const cta = mode === "flow" ? "Import pages" : mode === "board" ? "Open in Freeform" : mode === "exam" ? "Analyse exam" : "Read it";

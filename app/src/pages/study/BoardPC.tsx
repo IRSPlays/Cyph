@@ -1,41 +1,94 @@
-import { useEffect, useState } from "react";
+import "../../ipad/study/board.css";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { pageImage, studyBoards } from "../../lib/resources";
-import { useResource } from "../../lib/store";
+import { COLORS } from "../../lib/ink";
+import type { Cam } from "../../lib/pencil";
+import { studyBoards, studyLibrary } from "../../lib/resources";
+import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
-import type { StudyBoard } from "../../lib/types";
+import type { BoardItem, StudyBoard } from "../../lib/types";
+import { BoardCanvas, type BoardTool } from "../../ipad/study/BoardCanvas";
+import { ink } from "../../ipad/study/Ink";
 
-function PdfThumb({ fileId }: { fileId: string }) {
-  const res = useResource(pageImage(fileId));
-  if (!res.data) return <div className="s3-dim">Loading page…</div>;
-  return <img src={res.data} alt="" style={{ width: "100%", borderRadius: 8, background: "#fff" }} />;
+const STICKY_COLORS = ["#f3ecb2", "#c9f2c4", "#f6c9bd", "#c8e1ee"];
+const PILL_COLORS = [COLORS[0], COLORS[3], COLORS[2], COLORS[4]];
+
+async function toB64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
-/** PC companion view for Freeform boards synced with the iPad. */
-export function BoardPC() {
+/** PC companion Freeform board: real infinite canvas (pan, zoom, ink, stickies, shapes, PDF pages) + direct Freeform PDF import. */
+export function BoardPC({ initialBoardId }: { initialBoardId?: string }) {
   const list = useResource(studyBoards());
+  const lib = useResource(studyLibrary());
   const boards = list.data ?? [];
-  const [cur, setCur] = useState<string | null>(null);
+  const subjects = lib.data ?? [];
+  const [cur, setCur] = useState<string | null>(initialBoardId ?? null);
+  useEffect(() => { if (initialBoardId) setCur(initialBoardId); }, [initialBoardId]);
   const activeId = cur && boards.some((b) => b.id === cur) ? cur : boards[0]?.id ?? null;
-  const [board, setBoard] = useState<StudyBoard | null>(null);
-  const [stickyText, setStickyText] = useState("");
-  const [newTitle, setNewTitle] = useState("");
-  const [busy, setBusy] = useState(false);
 
-  const load = (id: string) => {
-    void api.studyBoard(id).then(setBoard).catch((e) => toast(String((e as Error)?.message ?? e)));
-  };
+  const [board, setBoard] = useState<StudyBoard | null>(null);
+  const [items, setItems] = useState<BoardItem[]>([]);
+  const [tool, setTool] = useState<BoardTool>("select");
+  const [color, setColor] = useState(COLORS[0]);
+  const [cam, setCam] = useState<Cam>({ x: 32, y: 32, scale: 0.75 });
+  const [sel, setSel] = useState<string | null>(null);
+  const [newTitle, setNewTitle] = useState("");
+  const [subId, setSubId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [askReply, setAskReply] = useState<string | null>(null);
+  const pdfPick = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!activeId) { setBoard(null); return; }
-    load(activeId);
+    if (!activeId) { setBoard(null); setItems([]); return; }
+    let dead = false;
+    void api.studyBoard(activeId).then((b) => {
+      if (dead) return;
+      setBoard(b);
+      setItems(b.items);
+    }).catch((e) => toast(String((e as Error)?.message ?? e)));
+    return () => { dead = true; };
   }, [activeId]);
+
+  const upsert = useCallback((it: BoardItem) => {
+    if (!activeId) return;
+    setItems((prev) => {
+      const idx = prev.findIndex((x) => x.id === it.id);
+      if (idx >= 0) { const copy = [...prev]; copy[idx] = it; return copy; }
+      return [...prev, it];
+    });
+    void api.studyPutItem(activeId, it).then(() => invalidate("study")).catch((e) => toast(String((e as Error)?.message ?? e)));
+  }, [activeId]);
+
+  const del = useCallback((iid: string) => {
+    if (!activeId) return;
+    setItems((prev) => prev.filter((x) => x.id !== iid));
+    setSel((s) => (s === iid ? null : s));
+    void api.studyDeleteItem(activeId, iid).catch((e) => toast(String((e as Error)?.message ?? e)));
+  }, [activeId]);
+
+  const place = (kind: "sticky" | "shape" | "text", x: number, y: number) => {
+    const item: BoardItem = {
+      id: "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      kind, x: Math.round(x), y: Math.round(y),
+      w: kind === "sticky" ? 200 : kind === "shape" ? 180 : 220,
+      h: kind === "sticky" ? 140 : kind === "shape" ? 110 : 64,
+      data: kind === "sticky" ? { text: "", color: STICKY_COLORS[items.length % STICKY_COLORS.length] } : { text: "" },
+    };
+    upsert(item);
+    setTool("select");
+    setSel(item.id);
+  };
 
   const makeBoard = async () => {
     if (!newTitle.trim() || busy) return;
     setBusy(true);
     try {
-      const b = await api.studyAddBoard(newTitle.trim());
+      const b = await api.studyAddBoard(newTitle.trim(), subId || subjects[0]?.id);
       setNewTitle("");
       setCur(b.id);
       void list.refresh();
@@ -43,28 +96,45 @@ export function BoardPC() {
     finally { setBusy(false); }
   };
 
-  const addSticky = async () => {
-    if (!activeId || !stickyText.trim() || busy) return;
+  const importPdf = async (file: File | undefined) => {
+    if (!file) return;
+    const sid = subId || subjects[0]?.id;
+    if (!sid) { toast("Add a subject first."); return; }
+    setImporting(true);
+    try {
+      const src = await api.inboxUpload(file.name, "application/pdf", await toB64(file));
+      await api.sourceFile(src.id, sid, undefined, false, "board");
+      for (let i = 0; i < 30; i++) {
+        const curSrc = await api.studySource(src.id);
+        if (curSrc.status === "ready") {
+          const bRes = await api.studyBoards();
+          await list.refresh();
+          if (bRes.boards.length) setCur(bRes.boards[0].id);
+          toast("Freeform PDF imported onto board.");
+          break;
+        }
+        if (curSrc.status === "failed") { toast(curSrc.error || "Could not import PDF."); break; }
+        await new Promise((r) => setTimeout(r, 800));
+      }
+    } catch (e) { toast(String((e as { detail?: string })?.detail ?? (e as Error)?.message ?? e)); }
+    finally { setImporting(false); }
+  };
+
+  const askCyph = async () => {
+    if (!activeId || busy) return;
     setBusy(true);
     try {
-      await api.studyPutItem(activeId, {
-        kind: "sticky",
-        x: 60 + ((board?.items.length ?? 0) % 4) * 230,
-        y: 60,
-        w: 200,
-        h: 140,
-        data: { text: stickyText.trim(), color: "#f3ecb2" },
-      });
-      setStickyText("");
-      load(activeId);
+      const r = await api.studyBoardAsk(activeId, "What should I check or add next on this board?", true);
+      setAskReply(r.reply);
+      if (r.sticky) setItems((prev) => [...prev, r.sticky!]);
     } catch (e) { toast(String((e as Error)?.message ?? e)); }
     finally { setBusy(false); }
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div className="pc-hd">
-        <p>Freeform PDF exports & synced iPad canvases</p>
+        <p>Infinite Freeform canvases & imported iPad PDF boards</p>
         <h2>Your <i>boards</i></h2>
       </div>
       <div className="s3-row" style={{ flexWrap: "wrap", gap: 8 }}>
@@ -73,37 +143,53 @@ export function BoardPC() {
             {b.title}
           </button>
         ))}
-        <input className="s3-root-in" style={{ maxWidth: 220 }} placeholder="New board title…" value={newTitle}
+        {subjects.length > 0 && (
+          <select className="s3-root-in" style={{ maxWidth: 150 }} value={subId || subjects[0]?.id || ""} onChange={(e) => setSubId(e.target.value)} aria-label="Board subject">
+            {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
+        <input className="s3-root-in" style={{ maxWidth: 190 }} placeholder="New board title…" value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void makeBoard()} />
         <button className="s3-btn s3-main" disabled={!newTitle.trim() || busy} onClick={() => void makeBoard()}>+ Board</button>
+        <button className="s3-go" disabled={importing} onClick={() => pdfPick.current?.click()}>
+          {importing ? "Importing PDF…" : "Import Freeform PDF"}
+        </button>
+        <input ref={pdfPick} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { void importPdf(e.target.files?.[0]); e.target.value = ""; }} />
       </div>
 
-      {!board ? (
-        <div className="s3-card"><p className="s3-dim">No Freeform boards yet. Import a Freeform PDF in My notes or create a board above.</p></div>
+      {!activeId ? (
+        <div className="s3-card"><p className="s3-dim">No Freeform boards yet. Click "Import Freeform PDF" or create a board above.</p></div>
       ) : (
-        <div className="s3-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div className="s3-row s3-between">
-            <p className="s3-h3">{board.title} · {board.items.length} item{board.items.length === 1 ? "" : "s"}</p>
-            <div className="s3-row">
-              <input className="s3-root-in" style={{ minWidth: 220 }} placeholder="Add a sticky note…" value={stickyText}
-                onChange={(e) => setStickyText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void addSticky()} />
-              <button className="s3-go" disabled={!stickyText.trim() || busy} onClick={() => void addSticky()}>Add sticky</button>
-            </div>
+        <div style={{ position: "relative", height: "68vh", minHeight: 500, borderRadius: 16, overflow: "hidden", border: "1px solid var(--s3-ln2)", background: "#f7f6f2" }}>
+          <div style={{ display: "flex", height: "100%", flexDirection: "column" }}>
+            <BoardCanvas
+              items={items} tool={tool} color={color} width={3} pencilOnly={false}
+              cam={cam} onCam={setCam} onUpsert={upsert} onDelete={del}
+              onSelect={setSel} selectedId={sel} onPlace={place}
+            />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
-            {board.items.filter((it) => it.kind !== "stroke").map((it) => (
-              <div key={it.id} style={{
-                padding: 12, borderRadius: 12,
-                background: it.kind === "sticky" ? String(it.data?.color || "#f3ecb2") : "rgba(255,255,255,.04)",
-                color: it.kind === "sticky" ? "#1c1c1e" : "var(--s3-tx)",
-                border: "1px solid var(--s3-ln2)",
-              }}>
-                <small style={{ opacity: 0.65, textTransform: "uppercase", fontSize: 10 }}>{it.kind}</small>
-                {it.kind === "pdf_page" && it.data?.file_id ? <PdfThumb fileId={String(it.data.file_id)} /> : null}
-                {it.data?.text ? <p style={{ marginTop: 6, fontSize: 13 }}>{String(it.data.text)}</p> : null}
-              </div>
+          <div className="bdf-dock" style={{ position: "absolute", bottom: 14 }} role="toolbar" aria-label="Board tools">
+            {([["select", "Select"], ["pen", "Pen"], ["hl", "Highlight"], ["erase", "Eraser"], ["sticky", "Sticky"], ["shape", "Box"], ["text", "Text"]] as [BoardTool, string][]).map(([t, label]) => (
+              <button key={t} className={"bdf-tl" + (tool === t ? " on" : "")} onClick={() => setTool(t)}>{label}</button>
             ))}
+            <i className="bdf-sep" />
+            {PILL_COLORS.map((c) => (
+              <button key={c} className={"nb-col" + (color === c ? " on" : "")} style={{ "--c": ink(c) } as React.CSSProperties} aria-label="colour" onClick={() => setColor(c)} />
+            ))}
+            <i className="bdf-sep" />
+            <button className="bdf-tl" onClick={() => setCam((c) => ({ ...c, scale: Math.min(3, c.scale * 1.2) }))}>+</button>
+            <button className="bdf-tl" onClick={() => setCam({ x: 32, y: 32, scale: 0.75 })}>{Math.round(cam.scale * 100)}%</button>
+            <button className="bdf-tl" onClick={() => setCam((c) => ({ ...c, scale: Math.max(0.25, c.scale / 1.2) }))}>-</button>
+            <button className="bdf-tl go" disabled={busy} onClick={() => void askCyph()}>{busy ? "Asking…" : "Ask Cyph"}</button>
           </div>
+          {askReply && (
+            <div className="bdf-cyph" style={{ position: "absolute", right: 16, bottom: 74 }} role="status">
+              <strong>Cyph</strong>
+              <p>{askReply}</p>
+              <button onClick={() => setAskReply(null)}>Dismiss</button>
+            </div>
+          )}
+          {board && null}
         </div>
       )}
     </div>

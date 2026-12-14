@@ -1,9 +1,9 @@
 import "./board.css";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { COLORS } from "../../lib/ink";
 import { flushBoardQueue, getPencilOnly, pendingBoardItems, queueBoardItem, setPencilOnly, type Cam } from "../../lib/pencil";
-import { studyBoards } from "../../lib/resources";
+import { studyBoards, studyLibrary } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { BoardItem, StudyBoard } from "../../lib/types";
@@ -18,9 +18,13 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
   boardId?: string; subject?: string; onClose: () => void; onNotebook: () => void;
 }) {
   const list = useResource(studyBoards());
+  const lib = useResource(studyLibrary());
   const boards = (list.data ?? []).filter((b) => !subject || b.subject_id === subject || !b.subject_id);
   const [curId, setCurId] = useState<string | null>(boardId ?? null);
+  useEffect(() => { if (boardId) setCurId(boardId); }, [boardId]);
   const activeId = curId && boards.some((b) => b.id === curId) ? curId : boards[0]?.id ?? null;
+  const [importing, setImporting] = useState(false);
+  const pdfPick = useRef<HTMLInputElement>(null);
   const [board, setBoard] = useState<StudyBoard | null>(null);
   const [items, setItems] = useState<BoardItem[]>([]);
   const [tool, setTool] = useState<BoardTool>("pen");
@@ -112,6 +116,33 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
     } catch (e) { toast(errText(e)); }
   };
 
+  const importPdf = async (file: File | undefined) => {
+    if (!file) return;
+    const sid = subject || lib.data?.[0]?.id;
+    if (!sid) { toast("Add a subject first."); return; }
+    setImporting(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let s = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const src = await api.inboxUpload(file.name, "application/pdf", btoa(s));
+      await api.sourceFile(src.id, sid, undefined, false, "board");
+      for (let i = 0; i < 30; i++) {
+        const curSrc = await api.studySource(src.id);
+        if (curSrc.status === "ready") {
+          const bRes = await api.studyBoards();
+          await list.refresh();
+          if (bRes.boards.length) setCurId(bRes.boards[0].id);
+          toast("Freeform PDF imported onto board.");
+          break;
+        }
+        if (curSrc.status === "failed") { toast(curSrc.error || "Could not import PDF."); break; }
+        await new Promise((r) => setTimeout(r, 800));
+      }
+    } catch (e) { toast(errText(e)); }
+    finally { setImporting(false); }
+  };
+
   const askCyph = async () => {
     if (!activeId || asking) return;
     setAsking(true);
@@ -131,6 +162,8 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
           {boards.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
         </select>
         <button className="nbf-btn" onClick={() => setNaming(true)}>+ Board</button>
+        <button className="nbf-btn go" disabled={importing} onClick={() => pdfPick.current?.click()}>{importing ? "Importing…" : "Import PDF"}</button>
+        <input ref={pdfPick} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { void importPdf(e.target.files?.[0]); e.target.value = ""; }} />
         <div className="nbf-seg" role="tablist" aria-label="Notebook or boards">
           <button role="tab" aria-selected="false" onClick={onNotebook}>Notebook</button>
           <button role="tab" aria-selected="true" className="on">Boards</button>

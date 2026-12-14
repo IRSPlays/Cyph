@@ -58,6 +58,7 @@ export function StudyPC() {
   const devs = useResource(devicesRes());
   const checks = useResource(studyChecks());
   const [pageSel, setPage] = useState<string | null>(null);
+  const [boardId, setBoardId] = useState<string | undefined>();
   const today = localDay();
   const notesPages = checks.data?.pages ?? [];
   const page = pageSel && notesPages.some((p) => p.page_id === pageSel) ? pageSel : firstPage(notesPages, today);
@@ -227,8 +228,8 @@ export function StudyPC() {
           {place === "today" && (down && !now.data ? null
             : !now.data ? <p className="s3-dim">Getting tonight ready…</p>
             : <Today now={now.data} ipad={ipad} onStart={(m) => void start(m)} onResize={(m) => setMinutes(m)} onNotes={() => go("notes")} />)}
-          {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} page={page} onPage={setPage} />}
-          {place === "boards" && <BoardPC />}
+          {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} page={page} onPage={setPage} onOpenBoard={(id) => { setBoardId(id); go("boards"); }} />}
+          {place === "boards" && <BoardPC initialBoardId={boardId} />}
           {place === "pen" && <PenPC />}
           {place === "exams" && <ExamsHub />}
           {place === "listen" && <Listen />}
