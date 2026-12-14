@@ -1570,6 +1570,8 @@ class StudyService:
         self.backup = StudyBackup(store)
         from .card_merge import CardMerger
         self.merger = CardMerger(self)                  # cards of the same fact merge into one, just after midnight
+        from .chapter_notes import ChapterNotes
+        self.chapters = ChapterNotes(self)              # Cyph's notes: one per chapter, from everything imported for it
         if background:
             self.backup.start()
             self.merger.start()

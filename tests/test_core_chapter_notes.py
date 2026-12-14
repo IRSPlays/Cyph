@@ -1,0 +1,96 @@
+"""Cyph's notes: one note per chapter, written from everything he imported for it. He can edit it; once he has, new
+imports are added as a marked section and his text is never rewritten."""
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from cyph.core.app import Deps, create_app
+from cyph.core.devices import DeviceStore
+from cyph.core.limiter import Limiter
+from cyph.core.study import StudyService, StudyStore
+from cyph.memory import MemoryStore
+
+
+class FakeAI:
+    def __init__(self):
+        self.prompts = []
+
+    def embed(self, texts):
+        return [[0.0] for _ in texts]
+
+    def generate(self, system, prompt, parts=()):
+        self.prompts.append(prompt)
+        return f"# Rate of reactions\n\nCombined note {len(self.prompts)}."
+
+
+def setup(tmp_path):
+    st = StudyStore(tmp_path / "study.db")
+    chem = st.subject("Chemistry")
+    ai = FakeAI()
+    svc = StudyService(st, ai, background=False)
+    st.add_note(chem["id"], "Lecture 1", "Dynamic equilibrium: forward and reverse rates are equal.", "import", "s1", "Rate of reactions")
+    st.add_note(chem["id"], "Worksheet", "Le Chatelier's principle: the position of equilibrium shifts to oppose a change.", "import", "s2", "Rate of reactions")
+    st.add_note(chem["id"], "My own page", "handwritten", "notes", "", "Rate of reactions")      # not an import
+    return st, chem, svc, ai
+
+
+def topic_id(st):
+    return st.one("SELECT id FROM topics WHERE name='Rate of reactions'")["id"]
+
+
+def test_a_chapter_is_written_from_every_import_for_it(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    got = svc.chapters.get(topic_id(st))
+    assert got["state"] == "ready" and got["body"].startswith("# Rate of reactions")
+    assert "Dynamic equilibrium" in ai.prompts[0] and "Le Chatelier" in ai.prompts[0]
+    assert "handwritten" not in ai.prompts[0]                    # his own pages are My notes, not Cyph's
+    assert "keyword" in ai.prompts[0].lower()
+    assert svc.chapters.get(topic_id(st))["body"] == got["body"] and len(ai.prompts) == 1     # written once, kept
+
+
+def test_the_list_shows_chapters_that_have_imports(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    st.add_note(chem["id"], "Mine", "only mine", "notes", "", "Not a real chapter")
+    rows = svc.chapters.list(chem["id"])
+    assert [(r["topic"], r["sources"]) for r in rows] == [("Rate of reactions", 2)]
+    assert ai.prompts == []                                      # listing never asks the model
+
+
+def test_a_new_import_rewrites_a_chapter_he_has_not_edited(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    tid = topic_id(st)
+    svc.chapters.get(tid)
+    st.add_note(chem["id"], "Lecture 2", "Kc expression.", "import", "s3", "Rate of reactions")
+    got = svc.chapters.get(tid)
+    assert got["body"].endswith("Combined note 2.") and "Kc expression" in ai.prompts[1]
+
+
+def test_his_edits_are_kept_and_new_imports_are_added_as_a_section(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    tid = topic_id(st)
+    svc.chapters.get(tid)
+    svc.chapters.edit(tid, "My version of the chapter.")
+    st.add_note(chem["id"], "Lecture 2", "Kc expression.", "import", "s3", "Rate of reactions")
+    got = svc.chapters.get(tid)
+    assert got["body"].startswith("My version of the chapter.")
+    assert "## New from Lecture 2" in got["body"] and "Kc expression." in got["body"]
+    assert got["edited"] and len(ai.prompts) == 1                # no rewrite
+    assert svc.chapters.get(tid)["body"].count("## New from Lecture 2") == 1
+
+
+def test_the_app_lists_reads_and_saves_chapters(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    devices = DeviceStore(tmp_path / "devices.db")
+    try:
+        deps = Deps(devices=devices, planner=None, store=MemoryStore(tmp_path / "mem.db"), brain=None, log=lambda *x: None,
+                    pair_limiter=Limiter(5, 600, 900), auth_limiter=Limiter(30, 60, 300), hub=None, study=svc)
+        c = TestClient(create_app(deps))
+        h = {"Authorization": "Bearer " + c.post("/pair", json={"code": devices.new_pair_code(), "name": "iPad"}).json()["token"]}
+        rows = c.get(f"/study/chapters?subject={chem['id']}", headers=h).json()["chapters"]
+        tid = rows[0]["topic_id"]
+        assert c.get(f"/study/chapters/{tid}", headers=h).json()["state"] == "ready"
+        assert c.put(f"/study/chapters/{tid}", json={"body": "Edited."}, headers=h).json()["edited"] is True
+        assert c.get(f"/study/chapters/{tid}", headers=h).json()["body"] == "Edited."
+        assert c.get("/study/chapters/nope", headers=h).status_code == 404
+    finally:
+        devices.close()

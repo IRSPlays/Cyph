@@ -13,6 +13,10 @@ from .session import interleave
 from .study import RATINGS, StudyError
 
 
+class ChapterIn(BaseModel):
+    body: str = Field(max_length=200000)
+
+
 class SubjectIn(BaseModel):
     name: str
     color: str = "#d9984a"
@@ -967,6 +971,21 @@ def add_study_routes(app, d, auth, changed):
     @app.get("/study/backup")
     def backup_status(dev: dict = Depends(auth)):
         return guard(lambda: svc().backup.status())
+
+    # ---- Cyph's notes: one per chapter, written from his imports; he can edit them -------------------------
+    @app.get("/study/chapters")
+    def chapters(subject: Optional[str] = None, dev: dict = Depends(auth)):
+        return {"chapters": guard(lambda: svc().chapters.list(subject))}
+
+    @app.get("/study/chapters/{tid}")
+    def chapter(tid: str, dev: dict = Depends(auth)):
+        return guard(lambda: svc().chapters.get(tid))
+
+    @app.put("/study/chapters/{tid}")
+    def chapter_edit(tid: str, body: ChapterIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().chapters.edit(tid, body.body))
+        changed("study")
+        return got
 
     # ---- cards merged in the night: what merged, and an undo for each ------------------------------------
     @app.get("/study/merges")
