@@ -84,8 +84,10 @@ class Mistakes:
         return self.st.one("SELECT * FROM drills WHERE pattern_id=? ORDER BY created DESC, rowid DESC LIMIT 1", (pattern_id,))
 
     def _drill_done(self, d: dict) -> bool:
-        qids = json.loads(d["questions"] or "[]")
-        return bool(qids) and all(self.st.one("SELECT 1 FROM attempts WHERE question_id=? AND at>=?", (q, d["created"])) for q in qids)
+        """Done when every question still in play has an attempt since the drill was written. A binned or deleted question can
+        never be answered, so it does not hold the drill open; a drill with none left in play is done (a fresh one is written)."""
+        qids = [q for q in json.loads(d["questions"] or "[]") if self.st.one("SELECT 1 FROM questions WHERE id=? AND state='active'", (q,))]
+        return all(self.st.one("SELECT 1 FROM attempts WHERE question_id=? AND at>=?", (q, d["created"])) for q in qids)
 
     def drill_state(self, pattern_id: str) -> dict:
         """done when every drill question has an attempt since the drill was written; ready otherwise; none with no drill."""

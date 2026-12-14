@@ -113,6 +113,25 @@ class TestDrills(DissectBase):
         self.assertEqual(self.eng.mistakes.patterns()[0]["drill"], {"state": "done", "id": d["id"]})
         self.assertIsNone(self.eng.mistakes.due_pattern())
 
+    def test_a_binned_drill_question_does_not_keep_the_drill_open(self):
+        d = self.eng.mistakes.make_drill(self.pid)
+        self.store.run("UPDATE questions SET state='binned' WHERE id=?", (d["questions"][0],))
+        for qid in d["questions"][1:]:
+            self.store.add_attempt(self.math, "Quadratics", "full", "q", "a", 1, 1, "", "", qid)
+        self.assertEqual(self.eng.mistakes.drill_state(self.pid), {"state": "done", "id": d["id"]})
+
+    def test_a_drill_with_every_question_binned_is_written_fresh_on_the_pc(self):
+        d = self.eng.mistakes.make_drill(self.pid)
+        self.store.run(f"UPDATE questions SET state='binned' WHERE id IN ({','.join('?' * len(d['questions']))})", tuple(d["questions"]))
+        self.eng.start("desk", "drill", pattern_id=self.pid)              # was: "None of that drill fits the phone" on the PC
+        self.assertNotEqual(self.eng.mistakes.drill_state(self.pid)["id"], d["id"])
+
+    def test_a_half_answered_drill_is_not_served_again(self):
+        d = self.eng.mistakes.make_drill(self.pid)
+        for qid in d["questions"]:                                     # he answered all of it, then a bin made it read open
+            self.store.add_attempt(self.math, "Quadratics", "full", "q", "a", 1, 1, "", "", qid)
+        self.assertNotEqual(self.eng.mistakes.make_drill(self.pid)["id"], d["id"])
+
 
 LESSON = {"title": "Signs in factorising", "hook": "Add to b, multiply to c.", "why": "-5x needs two negative numbers.",
           "scenes": [{"type": "callout", "tone": "idea", "say": "Two numbers that multiply to +6 and add to -5.", "text": "Multiply to c, add to b."},
