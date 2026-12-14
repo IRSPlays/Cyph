@@ -1,0 +1,263 @@
+{
+ "skills": [
+  {
+   "id": "rearranging",
+   "name": "Rearranging formulae",
+   "topic": "math.l.algebraic-manipulation-and-formulae",
+   "words": [
+    "rearrang",
+    "subject of",
+    "change the subject",
+    "make the subject",
+    "transpos",
+    "isolat"
+   ],
+   "used_by": [
+    "physics.u.kinematics",
+    "physics.u.dynamics",
+    "physics.u.turning-effect-of-forces",
+    "physics.u.pressure",
+    "physics.u.energy-work-and-power",
+    "physics.u.thermal-properties-of-matter",
+    "physics.u.general-wave-properties",
+    "physics.u.current-of-electricity",
+    "physics.u.d-c-circuits",
+    "physics.u.practical-electricity",
+    "chemistry.u.chemical-calculations-mole-concept",
+    "amath.u.linear-law"
+   ],
+   "checks": [
+    {
+     "text": "v = u + at. Find a when v = 20, u = 5 and t = 3.",
+     "answer": 5
+    },
+    {
+     "text": "P = F / A. Find A when P = 50 and F = 200.",
+     "answer": 4
+    },
+    {
+     "text": "E = ½mv². Find v when E = 100 and m = 8 (v > 0).",
+     "answer": 5
+    }
+   ]
+  },
+  {
+   "id": "signs",
+   "name": "Signs when expanding and dividing",
+   "topic": "math.l.algebraic-manipulation-and-formulae",
+   "words": [
+    "expand",
+    "bracket",
+    "dividing through",
+    "divide through",
+    "divide every term",
+    "negative sign",
+    "minus sign"
+   ],
+   "used_by": [
+    "amath.u.quadratic-functions-and-equations",
+    "amath.u.polynomials-and-partial-fractions",
+    "amath.u.binomial-expansion",
+    "amath.u.differentiation-and-its-applications",
+    "amath.u.kinematics",
+    "physics.u.kinematics"
+   ],
+   "checks": [
+    {
+     "text": "Expand −3(x − 4). What is the constant term?",
+     "answer": 12
+    },
+    {
+     "text": "Expand (x − 5)(x + 2). What is the coefficient of x?",
+     "answer": -3
+    },
+    {
+     "text": "Divide 6t² − 18t + 12 = 0 through by 6. What is the constant term?",
+     "answer": 2
+    }
+   ]
+  },
+  {
+   "id": "ratio",
+   "name": "Ratio and proportion",
+   "topic": "math.l.ratio-and-proportion",
+   "words": [
+    "ratio",
+    "proportion"
+   ],
+   "used_by": [
+    "chemistry.u.chemical-calculations-mole-concept",
+    "chemistry.u.acids-bases-and-salts",
+    "chemistry.u.electrolysis"
+   ],
+   "checks": [
+    {
+     "text": "Share 45 in the ratio 2 : 7. What is the smaller part?",
+     "answer": 10
+    },
+    {
+     "text": "2 mol of A react with 3 mol of B. How many mol of B react with 0.4 mol of A?",
+     "answer": 0.6
+    },
+    {
+     "text": "x : 12 = 5 : 4. Find x.",
+     "answer": 15
+    }
+   ]
+  },
+  {
+   "id": "gradient",
+   "name": "Gradient of a line",
+   "topic": "math.u.coordinate-geometry",
+   "words": [
+    "gradient",
+    "slope"
+   ],
+   "used_by": [
+    "physics.u.kinematics",
+    "amath.u.linear-law",
+    "amath.u.kinematics",
+    "chemistry.u.rate-of-reactions"
+   ],
+   "checks": [
+    {
+     "text": "Find the gradient of the line through (1, 3) and (5, 11).",
+     "answer": 2
+    },
+    {
+     "text": "A line passes through (0, 8) and (4, 0). Find its gradient.",
+     "answer": -2
+    },
+    {
+     "text": "y = 6 − 3x. What is the gradient?",
+     "answer": -3
+    }
+   ]
+  },
+  {
+   "id": "differentiation",
+   "name": "Differentiation",
+   "topic": "amath.u.differentiation-and-its-applications",
+   "words": [
+    "differentiat",
+    "derivative",
+    "dy/dx",
+    "ds/dt",
+    "dv/dt",
+    "rate of change"
+   ],
+   "used_by": [
+    "amath.u.kinematics",
+    "physics.u.kinematics"
+   ],
+   "checks": [
+    {
+     "text": "y = 4x³. Find dy/dx when x = 2.",
+     "answer": 48
+    },
+    {
+     "text": "s = 2t³ − 9t² + 12t. Find ds/dt when t = 0.",
+     "answer": 12
+    },
+    {
+     "text": "y = x² − 6x. Find x where dy/dx = 0.",
+     "answer": 3
+    }
+   ]
+  },
+  {
+   "id": "indices",
+   "name": "Indices and standard form",
+   "topic": "math.u.indices-and-standard-form",
+   "words": [
+    "standard form",
+    "indices",
+    "index law",
+    "power of 10",
+    "powers of ten"
+   ],
+   "used_by": [
+    "physics.u.physical-quantities-units-and-measurement",
+    "physics.u.general-wave-properties",
+    "physics.u.electromagnetic-spectrum",
+    "chemistry.u.chemical-calculations-mole-concept",
+    "amath.u.exponential-and-logarithmic-functions"
+   ],
+   "checks": [
+    {
+     "text": "0.00045 = 4.5 × 10ⁿ. Find n.",
+     "answer": -4
+    },
+    {
+     "text": "(3 × 10⁴) × (2 × 10³) = 6 × 10ⁿ. Find n.",
+     "answer": 7
+    },
+    {
+     "text": "Find 2⁵ ÷ 2².",
+     "answer": 8
+    }
+   ]
+  },
+  {
+   "id": "percentage",
+   "name": "Percentage",
+   "topic": "math.l.percentage",
+   "words": [
+    "percent",
+    "%",
+    "efficiency",
+    "yield",
+    "purity"
+   ],
+   "used_by": [
+    "chemistry.u.chemical-calculations-mole-concept",
+    "physics.u.energy-work-and-power"
+   ],
+   "checks": [
+    {
+     "text": "What is 18 as a percentage of 72?",
+     "answer": 25
+    },
+    {
+     "text": "A machine wastes 30 J of every 120 J put in. What is its efficiency in %?",
+     "answer": 75
+    },
+    {
+     "text": "Expected 40 g, got 34 g. What is the percentage yield?",
+     "answer": 85
+    }
+   ]
+  },
+  {
+   "id": "quadratics",
+   "name": "Solving quadratics",
+   "topic": "math.u.quadratic-equations-and-functions",
+   "words": [
+    "quadratic",
+    "factoris",
+    "roots",
+    "completing the square"
+   ],
+   "used_by": [
+    "amath.u.quadratic-functions-and-equations",
+    "amath.u.kinematics",
+    "amath.u.differentiation-and-its-applications",
+    "physics.u.kinematics"
+   ],
+   "checks": [
+    {
+     "text": "x² − 7x + 10 = 0. What is the larger root?",
+     "answer": 5
+    },
+    {
+     "text": "t² − 3t + 2 = 0. What is the sum of the roots?",
+     "answer": 3
+    },
+    {
+     "text": "x² = 2x + 15. What is the negative root?",
+     "answer": -3
+    }
+   ]
+  }
+ ]
+}
