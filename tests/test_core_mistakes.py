@@ -114,5 +114,87 @@ class TestDrills(DissectBase):
         self.assertIsNone(self.eng.mistakes.due_pattern())
 
 
+LESSON = {"title": "Signs in factorising", "hook": "Add to b, multiply to c.", "why": "-5x needs two negative numbers.",
+          "scenes": [{"type": "callout", "tone": "idea", "say": "Two numbers that multiply to +6 and add to -5.", "text": "Multiply to c, add to b."},
+                     {"type": "callout", "tone": "mnemonic", "say": "Signs follow b.", "text": "Signs follow b."},
+                     {"type": "expand", "say": "Check by expanding.", "lines": [{"tex": "(x-2)(x-3)", "note": "fixed"}, {"tex": "x^2-5x+6", "note": "matches"}]}],
+          "analogy": None, "memory": {"mnemonic": "Signs follow b", "tips": []},
+          "check": {"ask": "Factorise x^2 - 7x + 12.", "options": ["(x+3)(x+4)", "(x-3)(x-4)"], "answer": 1, "why": "Both negative."},
+          "source": "Quadratics notes"}
+
+
+class TestLessons(DissectBase):
+    def setUp(self):
+        super().setUp()
+        self.typed_mistake()
+        self.mid = self.store.one("SELECT id FROM mistakes ORDER BY at DESC")["id"]
+        nid = self.store.add_note(self.math, "Quadratics notes", "Factorise: find two numbers that multiply to c and add to b.")["id"]
+        self.store.run("UPDATE notes SET topic_id=? WHERE id=?", (self.topic, nid))
+
+    def seed_mistake(self, his, right):
+        m = self.store.one("SELECT * FROM mistakes WHERE id=?", (self.mid,))
+        mid = new_id("m")
+        self.store.run("INSERT INTO mistakes(id, subject_id, topic_id, pattern_id, etype, skill, line, his, right, why, question, lines, state, checked, at) "
+                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (mid, m["subject_id"], m["topic_id"], m["pattern_id"], m["etype"], m["skill"], 2, his, right, "-7x needs two negatives.",
+                        "Solve it.", "[]", "confirmed", "sympy", now_iso()))
+        return mid
+
+    def test_the_lesson_starts_from_what_he_wrote(self):
+        self.ai.mlesson = LESSON
+        L = self.eng.mistakes.lesson(self.mid)
+        self.assertEqual([s["type"] for s in L["scenes"][:2]], ["compare", "callout"])
+        self.assertEqual(L["scenes"][0]["left"]["items"], ["(x+2)(x+3) = 0"])
+        self.assertIn("check", L); self.assertEqual(L["source"], "Quadratics notes")
+
+    def test_cached_per_topic_and_type_but_personal_first_scene(self):
+        self.ai.mlesson = LESSON; self.eng.mistakes.lesson(self.mid); n = self.ai.lessons
+        other = self.seed_mistake(his="(x+1)(x+6) = 0", right="(x-1)(x-6) = 0")      # same topic, same etype
+        L2 = self.eng.mistakes.lesson(other)
+        self.assertEqual(self.ai.lessons, n)
+        self.assertEqual(L2["scenes"][0]["left"]["items"], ["(x+1)(x+6) = 0"])
+        self.assertEqual(L2["scenes"][1]["text"], "-7x needs two negatives.")
+
+    def test_only_an_exact_analogy_is_kept(self):
+        self.ai.mlesson = {**LESSON, "analogy": {"text": "Like a seesaw.", "exact": False}}
+        self.assertFalse(any("seesaw" in s.get("text", "") for s in self.eng.mistakes.lesson(self.mid)["scenes"]))
+        self.ai.mlesson = {**LESSON, "analogy": {"text": "Like a seesaw.", "exact": True}}
+        L = self.eng.mistakes.lesson(self.mid, fresh=True)
+        self.assertEqual(sum("seesaw" in s.get("text", "") for s in L["scenes"]), 1)
+        self.assertIn("seesaw", L["scenes"][3]["text"])                 # right after the first cached scene
+
+    def test_no_check_means_no_lesson_and_no_cache(self):
+        self.ai.mlesson = {**LESSON, "check": None}
+        with self.assertRaises(StudyError) as e: self.eng.mistakes.lesson(self.mid)
+        self.assertEqual(e.exception.code, 502)
+        self.assertEqual(self.store.one("SELECT COUNT(*) n FROM mistake_lessons")["n"], 0)
+
+    def test_a_model_failure_is_502(self):
+        self.ai.mlesson = "not json"
+        with self.assertRaises(StudyError) as e: self.eng.mistakes.lesson(self.mid)
+        self.assertEqual(e.exception.code, 502)
+
+    def test_a_made_up_source_is_not_cited(self):
+        self.ai.mlesson = {**LESSON, "source": "Chapter 9 of a book"}
+        self.assertEqual(self.eng.mistakes.lesson(self.mid)["source"], "")
+
+    def test_no_topic_means_no_cache(self):
+        self.store.run("UPDATE mistakes SET topic_id='' WHERE id=?", (self.mid,)); self.ai.mlesson = LESSON
+        self.eng.mistakes.lesson(self.mid); self.eng.mistakes.lesson(self.mid)
+        self.assertEqual(self.ai.lessons, 2)
+        self.assertEqual(self.store.one("SELECT COUNT(*) n FROM mistake_lessons")["n"], 0)
+
+    def test_his_projects_reach_the_prompt(self):
+        self.eng.projects = lambda: "building a robot arm"; self.ai.mlesson = LESSON
+        self.eng.mistakes.lesson(self.mid)
+        self.assertIn("building a robot arm", self.ai.calls[-1])
+        self.assertIn("Quadratics notes", self.ai.calls[-1])
+        self.assertIn("O-Level syllabus", self.ai.calls[-1])
+
+    def test_an_unknown_mistake_is_404(self):
+        with self.assertRaises(StudyError) as e: self.eng.mistakes.lesson("nope")
+        self.assertEqual(e.exception.code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()

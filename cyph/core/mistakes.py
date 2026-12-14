@@ -11,7 +11,8 @@ from datetime import datetime, timedelta
 
 from ..clock import TZ
 from .dissect import COUNTED, ETYPES
-from .study import QUESTION_SHAPE, StudyError, new_id, now_iso, parse_json, sysfor, today
+from .lessons import clean_lesson
+from .study import LESSON_SCENES, QUESTION_SHAPE, StudyError, new_id, now_iso, parse_json, sysfor, today
 
 log = logging.getLogger(__name__)
 
@@ -162,3 +163,72 @@ class Mistakes:
             if best is None or p["recent"] > best["recent"]:
                 best = p
         return best
+
+    # ------------------------------------------------------------------------------------------- mistake-led lessons
+    LESSON_PROMPT = ("Teach from his mistake. He is a Secondary 3 student in Singapore. Explain why his step is wrong and the idea that "
+                     "gets it right, in simple words. You may explain beyond his notes, but every fact the exam tests must match the O-Level "
+                     "syllabus for this topic. Use a link to his own projects for the hook only if the link is real; otherwise leave it out.\n")
+    LESSON_SHAPE = ('Reply JSON {"title", "hook", "why": one sentence on why his step is wrong, "scenes": 2-4 scenes (the idea, then a '
+                    'picture or memory hook, then an "expand" worked example), "analogy": {"text", "exact": true only if it is exactly '
+                    'right} or null, "memory": {"mnemonic", "tips"}, "check": {"ask", "options", "answer": index, "why"}, '
+                    '"source": the title of the note you used, or ""}. Scene kinds: ')
+
+    def lesson(self, mid: str, fresh: bool = False) -> dict:
+        """A lesson that starts from what he wrote: his line beside the right one and why it is wrong (built here from this
+        mistake every time), then the model's teaching, cached per topic and mistake type."""
+        m = self.st.one("SELECT * FROM mistakes WHERE id=?", (mid,))
+        if not m:
+            raise StudyError("no such mistake", 404)
+        tid, etype = m["topic_id"] or "", m["etype"] or ""
+        topic = self.st.one("SELECT * FROM topics WHERE id=?", (tid,)) if tid else None
+        notes = self.engine._notes_for(topic) if topic else []
+        titles = [n["title"] for n in notes]
+        body = None
+        if tid and not fresh:
+            row = self.st.one("SELECT body FROM mistake_lessons WHERE topic_id=? AND etype=?", (tid, etype))
+            body = json.loads(row["body"]) if row else None
+        if body is None:
+            body = self._teach(m, topic, notes)
+            if tid:
+                self.st.run("INSERT OR REPLACE INTO mistake_lessons(topic_id, etype, body, created) VALUES(?,?,?,?)",
+                            (tid, etype, json.dumps(body), now_iso()))
+        why = (m["why"] or body.get("why") or "").strip()
+        scenes = [{"type": "compare", "say": "Here's what you wrote, next to what it should be.",
+                   "left": {"title": "What you wrote", "items": [m["his"] or ""]}, "right": {"title": "What it should be", "items": [m["right"] or ""]}}]
+        if why:
+            scenes.append({"type": "callout", "tone": "warn", "say": why, "text": why})
+        taught = list(body["scenes"])
+        an = body.get("analogy")
+        if isinstance(an, dict) and an.get("exact") is True and str(an.get("text") or "").strip() and taught:
+            text = str(an["text"]).strip()[:240]
+            taught.insert(1, {"type": "callout", "tone": "idea", "say": text, "text": text})
+        out = clean_lesson({**body, "scenes": scenes + taught, "made_by": "cyph"})
+        if not out or "check" not in out:
+            raise StudyError("I couldn't build that lesson, try again", 502)
+        src = str(body.get("source") or "").strip()
+        if src not in titles:
+            q = self.st.one("SELECT source_id FROM questions WHERE id=?", (m["question_id"],)) if m["question_id"] else None
+            s = self.st.one("SELECT title FROM sources WHERE id=?", (q["source_id"],)) if q and q["source_id"] else None
+            src = (s["title"] if s else "") or ""
+        if topic:
+            out["topic"] = topic["name"]
+        return {**out, "source": src}
+
+    def _teach(self, m, topic, notes) -> dict:
+        """The model's part of a mistake lesson, checked: it must clean to a playable lesson with his turn (a check)."""
+        subject = (self.st.one("SELECT name FROM subjects WHERE id=?", (m["subject_id"],)) or {}).get("name", "")
+        noted = "\n\n".join(f"[{n['title']}]\n{str(n['body'] or '')[:2500]}" for n in notes[:3]) or "(no notes on this topic)"
+        projects = (self.engine.projects() or "").strip()[:1500]
+        prompt = (self.LESSON_PROMPT +
+                  f"Topic: {topic['name'] if topic else 'unknown'}\nMistake type: {ETYPES.get(m['etype'] or '', m['etype'] or '')}\n"
+                  f"Question: {str(m['question'] or '')[:600]}\nHis step: {m['his']}\nThe right step: {m['right']}\n\n"
+                  f"His notes:\n{noted}\n\n" + (f"His projects (hook only if the link is real):\n{projects}\n\n" if projects else "") +
+                  self.LESSON_SHAPE + LESSON_SCENES)
+        try:
+            got = parse_json(self.engine.ai.generate(sysfor(subject), prompt))
+        except Exception as e:                            # the model or its JSON failed: no lesson, nothing cached
+            log.warning("mistake lesson failed: %s", e)
+            got = None
+        if not isinstance(got, dict) or not clean_lesson(got) or "check" not in (clean_lesson(got) or {}):
+            raise StudyError("I couldn't build that lesson, try again", 502)
+        return {k: got.get(k) for k in ("title", "hook", "why", "scenes", "analogy", "memory", "check", "source")}
