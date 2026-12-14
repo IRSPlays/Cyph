@@ -1004,8 +1004,11 @@ class StudyStore:
         return self.notebook(nid)
 
     def edit_notebook(self, nid, subject_id=None, title=None, topic=None):
-        """Rename a notebook, move it to a subject, or file it under a topic. Only what is given changes."""
+        """Rename a notebook, move it to a subject (a loose one, so its pages can be checked), or file it under a topic.
+        Only what is given changes."""
         nb = self.notebook(nid)
+        if subject_id is None and title is None and topic is None:
+            raise StudyError("nothing to change: give a subject, a name or a topic")
         if title is not None and not self._shelf_title(title, ""):
             raise StudyError("a notebook needs a name")
         subj = subject_id or nb["subject_id"]
@@ -1023,14 +1026,6 @@ class StudyStore:
         nb["pages"] = [{"id": p["id"], "idx": p["idx"], "background": p["background"], "image_id": p.get("image_id") or ""}
                        for p in self.q("SELECT id, idx, background, image_id FROM pages WHERE notebook_id=? ORDER BY idx", (nid,))]
         return nb
-
-    def set_notebook_subject(self, nid, subject_id):
-        """File a notebook under a subject (one made without one), so its pages can be checked."""
-        self.notebook_exists(nid)
-        if not subject_id:
-            raise StudyError("subject is required")
-        self.run("UPDATE notebooks SET subject_id=?, updated=? WHERE id=?", (subject_id, now_iso(), nid))
-        return self.notebook(nid)
 
     def notebooks(self, subject_id=None):
         rows = self.q("SELECT id FROM notebooks" + (" WHERE subject_id=?" if subject_id else "") + " ORDER BY updated DESC", (subject_id,) if subject_id else ())
@@ -1116,6 +1111,8 @@ class StudyStore:
 
     def edit_board(self, bid, subject_id=None, title=None, topic=None):
         b = self.board(bid)
+        if subject_id is None and title is None and topic is None:
+            raise StudyError("nothing to change: give a subject, a name or a topic")
         if title is not None and not self._shelf_title(title, ""):
             raise StudyError("a board needs a name")
         subj = subject_id or b["subject_id"]

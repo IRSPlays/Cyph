@@ -68,5 +68,6 @@ def test_boards_have_topics_too(tmp_path):
         got = c.patch(f"/study/boards/{b['id']}", headers=h, json={"title": "Lattices", "topic": "Metallic bonding"}).json()
         assert (got["title"], got["topic"]) == ("Lattices", "Metallic bonding")
         assert st.add_board(chem["id"], "No topic")["topic"] == ""
+        assert c.patch(f"/study/boards/{b['id']}", headers=h, json={}).status_code == 422     # nothing to change is refused
     finally:
         devices.close()
