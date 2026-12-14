@@ -50,7 +50,7 @@ export function ChapterView({ note, onSave, onAsk, onBack, onRetry }: { note: Ch
       </div>
       <p className="ip-small">Written from {note.sources.join(", ")}{note.edited ? " · edited by you; new imports are added at the end" : ""}</p>
       {note.state === "writing"
-        ? <div className="ip-row2"><span className="ip-spin" /><p className="ip-small">Cyph is writing this chapter from your imports. It takes about a minute.</p></div>
+        ? <div className="ip-row2"><span className="ip-spin" /><p className="ip-small">Loading notes…</p></div>
         : note.state === "failed"
           ? <div className="ip-err">{note.error || "Cyph could not write this chapter just now."} {onRetry && <button className="ip-chip sm" onClick={onRetry}>Try again</button>}</div>
         : note.state === "empty"

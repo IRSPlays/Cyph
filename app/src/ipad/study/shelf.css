@@ -66,3 +66,9 @@
 .ip-chapter{display:flex;flex-direction:column;gap:12px;max-width:860px}
 .ip-chapter .ip-rd{font-size:16px;line-height:1.65}
 .ip-chedit{min-height:60vh;font:14px/1.6 "DM Mono",ui-monospace,monospace}
+
+/* a long chapter scrolls inside its card instead of running out of it; wide maths and tables scroll sideways */
+.ip-sbody>.ip-card.ip-chapter{overflow:auto;-webkit-overflow-scrolling:touch}
+.ip-chapter .ip-rd{min-width:0;overflow-wrap:anywhere}
+.ip-chapter .ip-rd .katex-display,.ip-chapter .ip-rd table,.ip-chapter .ip-rd pre{display:block;max-width:100%;overflow-x:auto}
+.ip-chapter .ip-rd img{max-width:100%;height:auto}

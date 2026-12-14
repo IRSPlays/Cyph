@@ -184,9 +184,12 @@
 .ip-nbrow u{text-decoration:none;font-size:11px;padding:2px 9px;border-radius:99px;border:1px solid rgba(240,138,115,.5);color:var(--co);white-space:nowrap}
 
 /* Cyph, small, in the top-right corner of the notebook and board: a tap opens him */
-.nbf-cyph{position:absolute;top:calc(62px + var(--st));right:calc(16px + var(--sr));z-index:32;width:52px;height:52px;border-radius:50%;
-  background:#11160f;border:1px solid rgba(93,255,122,.35);box-shadow:0 6px 18px rgba(0,0,0,.25);overflow:hidden;display:grid;place-items:center;padding:0}
-.nbf-cyph canvas{width:100%!important;height:100%!important}
+/* Cyph waits at the right end of the top bar, in line with its buttons (the same row as ‹ Study and Touch + Pencil) */
+.nbf-right{margin-left:auto;display:flex;align-items:center;gap:10px;padding-right:var(--sr,0px)}
+.nbf-cyph{position:relative;flex:none;width:44px;height:44px;border-radius:50%;
+  background:#11160f;border:1px solid rgba(93,255,122,.35);box-shadow:0 6px 18px rgba(0,0,0,.25);display:grid;place-items:center;padding:0}
+.nbf-cyph canvas{width:100%!important;height:100%!important;border-radius:50%}
+.nbf-right .nbf-blz{margin:0}
 .nbf-cyph:active{transform:scale(.94)}
 .nbf-cyph-ph{width:60%;height:60%;border-radius:50%;background:rgba(93,255,122,.25)}
-.nbf-cyph-dot{position:absolute;top:6px;right:6px;width:11px;height:11px;border-radius:50%;background:#5dff7a;box-shadow:0 0 0 2px #11160f}
+.nbf-cyph-dot{position:absolute;top:1px;right:1px;width:10px;height:10px;border-radius:50%;background:#5dff7a;box-shadow:0 0 0 2px #11160f}

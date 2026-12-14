@@ -246,6 +246,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
           <button role="tab" aria-selected="true" className="on">Notebook</button>
           <button role="tab" aria-selected="false" onClick={onBoards}>Boards</button>
         </div>
+        <div className="nbf-right">
         <button className={"nbf-btn" + (pencilOnly ? " go" : "")} aria-pressed={pencilOnly} onClick={togglePencil} title="Apple Pencil only mode">
           {pencilOnly ? "Pencil only" : "Touch + Pencil"}
         </button>
@@ -257,6 +258,8 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
               : <button className="nbf-btn go" disabled={reading} onClick={() => void finish()}>Done</button>}
           </div>
         )}
+        {!marked && <CyphButton open={ov.open} waiting={cyphWaits} onToggle={openCyph} />}
+        </div>
       </header>
 
       {!nb && (list.ready && !waiting ? <MakeNotebook subject={subject} onMade={() => { void list.refresh(); setPid(null); }} /> : <div className="nbf-empty"><span className="ip-spin" /></div>)}
@@ -281,9 +284,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
         <BlurtResult check={c} topic={blurtTopic || c.topic} open={resOpen} onClose={() => setResOpen(false)}
           onSort={sortCards} onExplain={lesson} onAgain={() => { setResOpen(false); setAgain(true); }} />
       )}
-      {marked
-        ? <button className="nbf-handle" aria-label={resOpen ? "Push the sheet away" : "Pull in what you left out"} onClick={() => setResOpen(!resOpen)}><i /></button>
-        : <CyphButton open={ov.open} waiting={cyphWaits} onToggle={openCyph} />}
+      {marked && <button className="nbf-handle" aria-label={resOpen ? "Push the sheet away" : "Pull in what you left out"} onClick={() => setResOpen(!resOpen)}><i /></button>}
       {mode === "quiet" && !blurt && !ov.open && <Chip mood="rest" text={QUIET} />}
       {reading && !ov.open && <Chip mood="think" text="Reading your page…" />}
       {again && c && (

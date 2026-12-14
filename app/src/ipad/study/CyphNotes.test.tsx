@@ -21,15 +21,16 @@ describe("Cyph's notes", () => {
     expect(html).toContain(">Ask Cyph<");
     expect(html).toContain("Written from L1, L2");
   });
-  it("tells him Cyph is still writing it", () => {
+  it("just says the notes are loading while Cyph writes them", () => {
     const html = renderToStaticMarkup(<ChapterView note={{ topic_id: "t", topic: "Redox", state: "writing", body: "", edited: false, sources: ["L1"], updated: null }} onSave={async () => {}} onAsk={() => {}} onBack={() => {}} />);
-    expect(html).toContain("Cyph is writing this chapter");
+    expect(html).toContain("Loading notes…");
+    expect(html).not.toContain("Cyph is writing");
   });
   it("says when Cyph could not write it, why, and offers to try again", () => {
     const html = renderToStaticMarkup(<ChapterView note={{ topic_id: "t", topic: "Redox", state: "failed", error: "Today's free AI requests are used up.", body: "", edited: false, sources: ["L1"], updated: null }} onSave={async () => {}} onAsk={() => {}} onBack={() => {}} onRetry={() => {}} />);
     expect(html).toContain("Today&#x27;s free AI requests are used up.");
     expect(html).toContain(">Try again<");
-    expect(html).not.toContain("Cyph is writing");
+    expect(html).not.toContain("Loading notes");
   });
   it("says there is nothing to write from yet", () => {
     const html = renderToStaticMarkup(<ChapterView note={{ topic_id: "t", topic: "Redox", state: "empty", body: "", edited: false, sources: [], updated: null }} onSave={async () => {}} onAsk={() => {}} onBack={() => {}} />);

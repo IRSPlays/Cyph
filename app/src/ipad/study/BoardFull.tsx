@@ -218,6 +218,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
             {importing ? <span className="ip-spin" /> : <Icon k="pdf" size={18} />}
           </button>
           <input ref={pdfPick} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { void importPdf(e.target.files?.[0]); e.target.value = ""; }} />
+          <CyphButton open={ov.open} onToggle={openCyph} />
         </div>
       </header>
 
@@ -242,7 +243,6 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
               onTool={pickTool} onColor={setColor} onUndo={doUndo} onRedo={doRedo} onDelete={() => sel && del(sel)} />
           </div>
           <ZoomPill zoom={cam.scale} onReset={() => setCam(HOME)} />
-          <CyphButton open={ov.open} onToggle={openCyph} />
         </>
       )}
 
