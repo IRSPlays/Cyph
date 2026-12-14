@@ -43,14 +43,17 @@ def paragraphs(lines: list[dict]) -> list[dict]:
     """Join lines (top-down) into paragraphs: same size and weight, left edges close, and a gap under 0.8 of a line."""
     out: list[dict] = []
     for ln in sorted(lines, key=lambda l: (l["y0"], l["x0"])):
-        p = out[-1] if out else None
         h = ln["y1"] - ln["y0"]
-        if (p and abs(p["size"] - ln["size"]) < 0.6 and p["bold"] == ln["bold"] and abs(p["x0"] - ln["x0"]) < 2.5 * ln["size"]
-                and 0 <= ln["y0"] - p["y1"] < 0.8 * max(h, ln["size"]) and not ln["text"].lstrip().startswith(("•", "-", "–", "▪"))):
+        joins = lambda p: (abs(p["size"] - ln["size"]) < 0.6 and p["bold"] == ln["bold"] and abs(p["x0"] - ln["x0"]) < 2.5 * ln["size"]
+                           and 0 <= ln["y0"] - p["y1"] < 0.8 * max(h, ln["size"]))
+        # the paragraph this line continues: the nearest open one in the same column (two columns interleave by y)
+        p = None if ln["text"].lstrip().startswith(("•", "-", "–", "▪")) else next((q for q in reversed(out[-6:]) if joins(q)), None)
+        if p:
             p["text"] = (p["text"][:-1] if p["text"].endswith("-") else p["text"] + " ") + ln["text"]
             p["x0"], p["x1"], p["y1"] = min(p["x0"], ln["x0"]), max(p["x1"], ln["x1"]), ln["y1"]
+            p["lines"] += 1
         else:
-            out.append(dict(ln))
+            out.append({**ln, "lines": 1})
     return out
 
 
@@ -65,6 +68,27 @@ def _bold(tp, idx) -> bool:
     return any(k in name for k in ("bold", "black", "heavy", "semibold"))
 
 
+def _form_has_text(form, depth=0) -> bool:
+    for i in range(pdfium_c.FPDFFormObj_CountObjects(form)):
+        k = pdfium_c.FPDFFormObj_GetObject(form, i)
+        kind = pdfium_c.FPDFPageObj_GetType(k)
+        if kind == pdfium_c.FPDF_PAGEOBJ_TEXT or (kind == pdfium_c.FPDF_PAGEOBJ_FORM and depth < 4 and _form_has_text(k, depth + 1)):
+            return True
+    return False
+
+
+def _size(tp, idx) -> float:
+    """The size the text is drawn at: the font size times the text matrix's vertical scale (many exports set 1 Tf
+    and scale with Tm, so the font size alone would be 1)."""
+    size = float(pdfium_c.FPDFText_GetFontSize(tp.raw, idx))
+    m = pdfium_c.FS_MATRIX()
+    if pdfium_c.FPDFText_GetMatrix(tp.raw, idx, ctypes.byref(m)):
+        k = (m.c * m.c + m.d * m.d) ** 0.5
+        if k > 0:
+            size *= k
+    return size
+
+
 def _page(page) -> tuple[list[dict], list[tuple], float, float]:
     """Lines of text and diagram boxes, in points from the top-left."""
     w, h = page.get_size()
@@ -77,7 +101,7 @@ def _page(page) -> tuple[list[dict], list[tuple], float, float]:
             if not text:
                 continue
             idx = tp.get_index(l + 1, (b + t) / 2, 3, 3)
-            size = pdfium_c.FPDFText_GetFontSize(tp.raw, idx) if idx >= 0 else (t - b)
+            size = _size(tp, idx) if idx >= 0 else (t - b)
             runs.append({"x0": l, "y0": h - t, "x1": r, "y1": h - b, "text": text, "size": round(float(size), 1), "bold": _bold(tp, idx)})
     finally:
         tp.close()
@@ -91,8 +115,11 @@ def _page(page) -> tuple[list[dict], list[tuple], float, float]:
         else:
             lines.append(dict(r))
     shapes = []
-    for o in page.get_objects(max_depth=3):
-        if o.type not in (pdfium_c.FPDF_PAGEOBJ_PATH, pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_SHADING):
+    for o in page.get_objects(max_depth=1):        # top level only: a form's own bounds are in page space, its children's are not
+        if o.type == pdfium_c.FPDF_PAGEOBJ_FORM:
+            if _form_has_text(o.raw):
+                continue                           # a form with text in it is a slide or a text block, not a diagram
+        elif o.type not in (pdfium_c.FPDF_PAGEOBJ_PATH, pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_SHADING):
             continue
         l, b, r, t = o.get_pos()
         if (r - l) * (t - b) > 0.85 * w * h:
@@ -137,7 +164,8 @@ def pdf_board_items(data: bytes, limit: int = MAX_PAGES) -> dict:
                 body = [ln for ln in lines if not any(_inside(ln, f) for f in figs)]
                 for p in paragraphs(body):
                     items.append({"kind": "text", "x": round(p["x0"] * s), "y": round(y_at + p["y0"] * s),
-                                  "w": round(max(p["x1"] - p["x0"], 4 * p["size"]) * s + 24), "h": round((p["y1"] - p["y0"]) * s + 16),
+                                  "w": round(max(p["x1"] - p["x0"], 4 * p["size"]) * s * 1.08 + 24),          # room for a wider font
+                                  "h": round(max(p["y1"] - p["y0"], p["lines"] * p["size"] * 1.4) * s + 16),     # every line at the box's line height
                                   "data": {"text": p["text"], "size": round(p["size"] * s), "bold": p["bold"], "page": pi + 1}})
                 for f in figs:
                     pad = 4
