@@ -48,6 +48,30 @@ export function pinchTransform(prev: FingerPair, curr: FingerPair, cam: Cam): Ca
   };
 }
 
+/** The notebook's zoom range: a little out to see the whole page, up to 3x to write small. */
+export const ZOOM = { min: 0.75, max: 3 };
+
+/** A Pencil's eraser end (the barrel flipped, or the Pencil Pro squeeze mapped to erase): buttons 32, only on a pen. */
+export function isEraserEnd(e: { pointerType: string; buttons: number }): boolean {
+  return e.pointerType === "pen" && e.buttons === 32;
+}
+
+/** The notebook zoom after a two-finger pinch moved from `prev` to `curr`. */
+export function pinchZoom(prev: FingerPair, curr: FingerPair, zoom: number): number {
+  const pd = Math.hypot(prev.x2 - prev.x1, prev.y2 - prev.y1) || 1;
+  const cd = Math.hypot(curr.x2 - curr.x1, curr.y2 - curr.y1) || 1;
+  return Math.max(ZOOM.min, Math.min(ZOOM.max, zoom * (cd / pd)));
+}
+
+/** Where to scroll the notebook so the page point under the fingers' old midpoint `m0` (at `prev.zoom`) sits under their
+ *  new midpoint `m1` at `zoom`. `pad` is the scroller's padding before the page; points are relative to the scroller. */
+export function zoomScroll(prev: { zoom: number; left: number; top: number }, zoom: number, pad: { x: number; y: number },
+  m0: { x: number; y: number }, m1: { x: number; y: number }): { left: number; top: number } {
+  const px = (m0.x + prev.left - pad.x) / prev.zoom;
+  const py = (m0.y + prev.top - pad.y) / prev.zoom;
+  return { left: Math.max(0, pad.x + px * zoom - m1.x), top: Math.max(0, pad.y + py * zoom - m1.y) };
+}
+
 export function queueBoardItem(boardId: string, item: BoardItem): void {
   try {
     const raw = localStorage.getItem(BOARD_Q_PREFIX + boardId);

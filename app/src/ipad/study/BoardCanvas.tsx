@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { COLORS, simplify } from "../../lib/ink";
-import { PALM_GUARD_MS, pinchTransform, type Cam, type FingerPair } from "../../lib/pencil";
+import { isEraserEnd, pinchTransform, shouldIgnoreTouch, type Cam, type FingerPair } from "../../lib/pencil";
 import { pageImage } from "../../lib/resources";
 import { useResource } from "../../lib/store";
 import type { BoardItem } from "../../lib/types";
+import { useIPadPrefs } from "../kit";
 import { ink } from "./Ink";
 
 export type BoardTool = "select" | "pen" | "hl" | "erase" | "sticky" | "shape" | "text";
@@ -17,7 +18,9 @@ function PdfItemImg({ fileId }: { fileId: string }) {
 /** Full-bleed Freeform infinite canvas with Apple Pencil "no-lift" optimization:
  *  - Cached DOMRect (zero layout thrash in pointermove)
  *  - requestAnimationFrame stroke batching + coalesced events
- *  - 2-finger pinch-zoom & pan + 150ms post-pen palm guard + Safari Scribble/callout suppression */
+ *  - 2-finger pinch-zoom & pan + 150ms post-pen palm guard + Safari Scribble/callout suppression
+ *  - the notebook's palm rejection (once a Pencil is seen, fingers pan), its eraser end, and erasing by sweeping
+ *  Changes carry a key per gesture (a drag, an eraser sweep, typing in a note), so one gesture is one undo step. */
 export function BoardCanvas({
   items, tool, color, width, pencilOnly, cam, onCam, onUpsert, onDelete, onSelect, selectedId, onPlace,
 }: {
@@ -28,8 +31,8 @@ export function BoardCanvas({
   pencilOnly: boolean;
   cam: Cam;
   onCam: (c: Cam) => void;
-  onUpsert: (it: BoardItem) => void;
-  onDelete: (id: string) => void;
+  onUpsert: (it: BoardItem, key?: string) => void;
+  onDelete: (id: string, key?: string) => void;
   onSelect: (id: string | null) => void;
   selectedId: string | null;
   onPlace?: (kind: "sticky" | "shape" | "text", x: number, y: number) => void;
@@ -46,6 +49,10 @@ export function BoardCanvas({
   const prevPair = useRef<FingerPair | null>(null);
   const camRef = useRef(cam);
   camRef.current = cam;
+  const prefs = useIPadPrefs();
+  const sawPen = useRef(false);
+  const erasing = useRef<string | null>(null);     // the sweep's undo key while the eraser is down
+  const dragKey = useRef("");
 
   const toWorld = (cx: number, cy: number): [number, number] => {
     const r = rectRef.current ?? (rectRef.current = wrapRef.current!.getBoundingClientRect());
@@ -132,19 +139,37 @@ export function BoardCanvas({
     return { x1: vals[0].x, y1: vals[0].y, x2: vals[1].x, y2: vals[1].y };
   };
 
+  const hitAt = (wx: number, wy: number) => items.find((it) => {
+    if (it.kind === "stroke") {
+      const pts = (it.data?.pts as number[][] | undefined) ?? [];
+      return pts.some((p) => Math.hypot(it.x + p[0] - wx, it.y + p[1] - wy) < 20 / camRef.current.scale);
+    }
+    return wx >= it.x && wx <= it.x + it.w && wy >= it.y && wy <= it.y + it.h;
+  });
+  const gone = useRef(new Set<string>());
+  const eraseAt = (cx: number, cy: number) => {
+    const [wx, wy] = toWorld(cx, cy);
+    const hit = hitAt(wx, wy);
+    if (hit && !gone.current.has(hit.id)) { gone.current.add(hit.id); onDelete(hit.id, erasing.current ?? undefined); }
+  };
+
   const down = (e: React.PointerEvent) => {
     rectRef.current = wrapRef.current?.getBoundingClientRect() ?? null;
+    if (e.pointerType === "pen") sawPen.current = true;
     if (e.pointerType === "touch") {
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.current.size >= 2) {
         liveStroke.current = null;
+        erasing.current = null;
+        dragItem.current = null;
         penId.current = null;
         prevPair.current = pairOf();
         return;
       }
-      if (pencilOnly || (lastPenUp.current > 0 && performance.now() - lastPenUp.current < PALM_GUARD_MS)) {
-        // single finger pan when Pencil-only is enabled
-        if (pencilOnly) {
+      const palm = pencilOnly || (sawPen.current && prefs.palm);
+      if (shouldIgnoreTouch(lastPenUp.current, performance.now(), "touch", palm)) {
+        // a finger pans instead of drawing (Pencil only, or palm rejection once a Pencil has been seen)
+        if (palm && penId.current == null) {
           (e.currentTarget as Element).setPointerCapture(e.pointerId);
           penId.current = e.pointerId;
           dragItem.current = { id: "__pan__", startX: e.clientX, startY: e.clientY, origX: camRef.current.x, origY: camRef.current.y };
@@ -157,20 +182,15 @@ export function BoardCanvas({
     penId.current = e.pointerId;
     const [wx, wy] = toWorld(e.clientX, e.clientY);
 
-    if (tool === "sticky" || tool === "shape" || tool === "text") {
+    if ((tool === "sticky" || tool === "shape" || tool === "text") && !isEraserEnd(e)) {
       onPlace?.(tool, wx, wy);
       penId.current = null;
       return;
     }
-    if (tool === "erase") {
-      const hit = items.find((it) => {
-        if (it.kind === "stroke") {
-          const pts = (it.data?.pts as number[][] | undefined) ?? [];
-          return pts.some((p) => Math.hypot(it.x + p[0] - wx, it.y + p[1] - wy) < 20 / camRef.current.scale);
-        }
-        return wx >= it.x && wx <= it.x + it.w && wy >= it.y && wy <= it.y + it.h;
-      });
-      if (hit) onDelete(hit.id);
+    if (tool === "erase" || isEraserEnd(e)) {
+      erasing.current = "erase:" + e.pointerId + ":" + Math.round(e.timeStamp);
+      gone.current = new Set();
+      eraseAt(e.clientX, e.clientY);
       return;
     }
     if (tool === "select") {
@@ -205,13 +225,18 @@ export function BoardCanvas({
       onCam({ ...camRef.current, x: d.origX + (e.clientX - d.startX), y: d.origY + (e.clientY - d.startY) });
       return;
     }
+    if (erasing.current) {
+      const evs = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const ev of (evs.length ? evs : [e.nativeEvent])) eraseAt(ev.clientX, ev.clientY);
+      return;
+    }
     if (dragItem.current) {
       const d = dragItem.current;
       const it = items.find((x) => x.id === d.id);
       if (it) {
         const dx = (e.clientX - d.startX) / camRef.current.scale;
         const dy = (e.clientY - d.startY) / camRef.current.scale;
-        onUpsert({ ...it, x: Math.round(d.origX + dx), y: Math.round(d.origY + dy) });
+        onUpsert({ ...it, x: Math.round(d.origX + dx), y: Math.round(d.origY + dy) }, dragKey.current);
       }
       return;
     }
@@ -232,6 +257,7 @@ export function BoardCanvas({
     }
     if (e.pointerId !== penId.current) return;
     penId.current = null;
+    if (erasing.current) { erasing.current = null; return; }
     if (dragItem.current) {
       dragItem.current = null;
       return;
@@ -261,6 +287,7 @@ export function BoardCanvas({
     <div
       ref={wrapRef}
       className="bdf-stage"
+      style={{ backgroundPosition: `${cam.x}px ${cam.y}px`, backgroundSize: `${24 * cam.scale}px ${24 * cam.scale}px` }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -278,13 +305,15 @@ export function BoardCanvas({
               ...(it.kind === "sticky" && it.data?.color ? { background: String(it.data.color) } : {}),
             }}
             onPointerDown={(e) => {
-              if (tool !== "select" && tool !== "erase") return;
+              if (tool !== "select" && tool !== "erase" && !isEraserEnd(e)) return;
+              if (e.pointerType === "touch" && (pencilOnly || (sawPen.current && prefs.palm))) return;   // a palm on a note is not a drag
               e.stopPropagation();
-              if (tool === "erase") { onDelete(it.id); return; }
+              if (tool === "erase" || isEraserEnd(e)) { onDelete(it.id); return; }
               onSelect(it.id);
               (e.currentTarget as Element).setPointerCapture(e.pointerId);
               penId.current = e.pointerId;
               dragItem.current = { id: it.id, startX: e.clientX, startY: e.clientY, origX: it.x, origY: it.y };
+              dragKey.current = "move:" + it.id + ":" + Math.round(e.timeStamp);
             }}
           >
             {it.kind === "pdf_page" && !!it.data?.file_id && <PdfItemImg fileId={String(it.data.file_id)} />}
@@ -293,7 +322,7 @@ export function BoardCanvas({
                 value={String(it.data?.text ?? "")}
                 placeholder="Sticky note…"
                 onPointerDown={(e) => e.stopPropagation()}
-                onChange={(e) => onUpsert({ ...it, data: { ...it.data, text: e.target.value } })}
+                onChange={(e) => onUpsert({ ...it, data: { ...it.data, text: e.target.value } }, "type:" + it.id)}
               />
             )}
             {it.kind === "text" && (
@@ -301,7 +330,7 @@ export function BoardCanvas({
                 value={String(it.data?.text ?? "")}
                 placeholder="Type text…"
                 onPointerDown={(e) => e.stopPropagation()}
-                onChange={(e) => onUpsert({ ...it, data: { ...it.data, text: e.target.value } })}
+                onChange={(e) => onUpsert({ ...it, data: { ...it.data, text: e.target.value } }, "type:" + it.id)}
               />
             )}
             {it.kind === "shape" && <div className="bdf-shape">{String(it.data?.text ?? "")}</div>}

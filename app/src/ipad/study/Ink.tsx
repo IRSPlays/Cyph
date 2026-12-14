@@ -9,7 +9,7 @@ import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { BoardItem, InkStroke, StudyBoard, StudyPage } from "../../lib/types";
 import { errText, Icon, Sheet, useIPadPrefs, useTwice } from "../kit";
-import { getPencilOnly, shouldIgnoreTouch } from "../../lib/pencil";
+import { getPencilOnly, isEraserEnd, shouldIgnoreTouch } from "../../lib/pencil";
 import { PageBg } from "../../study3/PageCanvas";
 
 /** The shared palette, as ink on cream paper. */
@@ -81,6 +81,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   const moveBase = useRef<InkStroke[] | null>(null);
   const sawPen = useRef(false);
   const penId = useRef<number | null>(null);
+  const penType = useRef("");
   const lastPenUp = useRef(0);
   const rectRef = useRef<DOMRect | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -127,8 +128,10 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   };
   const scroller = () => cv.current?.closest(".ip-paper") as HTMLElement | null;
 
+  const pinching = () => !!scroller()?.dataset.pinch;
   const down = (e: React.PointerEvent) => {
     if (opts.disabled) return;
+    if (e.pointerType === "touch" && pinching()) { dropTouch(); return; }     // a second finger: the page zooms instead
     rectRef.current = cv.current?.getBoundingClientRect() ?? null;
     const pencilOnly = getPencilOnly();
     if (e.pointerType === "pen") sawPen.current = true;
@@ -141,9 +144,10 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     if (penId.current != null) return;
     (e.target as Element).setPointerCapture(e.pointerId);
     penId.current = e.pointerId;
+    penType.current = e.pointerType;
     pan.current = null;
     const p = at(e.clientX, e.clientY);
-    const t: Tool = e.pointerType === "pen" && e.buttons === 32 ? "erase" : tool;   // a pen's eraser end
+    const t: Tool = isEraserEnd(e) ? "erase" : tool;   // a pen's eraser end
     if (t === "erase") {
       drag.current = { x: p[0], y: p[1] };
       moveBase.current = latest.current;
@@ -161,14 +165,23 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
       redraw();
     }
   };
+  // two fingers are pinching: whatever the first finger started (a stroke, a pan) is dropped, never saved
+  const dropTouch = () => {
+    pan.current = null;
+    if (penId.current != null && penType.current === "touch") { penId.current = null; live.current = null; lasso.current = []; drag.current = null;
+      if (moveBase.current) { latest.current = moveBase.current; setStrokes(moveBase.current); }   // put back what that finger erased or moved
+      moveBase.current = null; redraw();
+    }
+  };
   const move = (e: React.PointerEvent) => {
+    if (e.pointerType === "touch" && pinching()) { dropTouch(); return; }
     if (pan.current) {
       if (e.pointerId === pan.current.id) { const sc = scroller(); if (sc) { sc.scrollTop = pan.current.t - (e.clientY - pan.current.y); sc.scrollLeft = pan.current.l - (e.clientX - pan.current.x); } }
       return;
     }
     if (e.pointerId !== penId.current) return;
     const p = at(e.clientX, e.clientY);
-    const t: Tool = e.pointerType === "pen" && e.buttons === 32 ? "erase" : tool;
+    const t: Tool = isEraserEnd(e) ? "erase" : tool;
     if (t === "erase" && drag.current) {
       let next = latest.current;
       for (const ev of coalesced(e)) { const q = at(ev.clientX, ev.clientY); next = eraseAt(next, q[0], q[1], 16); }

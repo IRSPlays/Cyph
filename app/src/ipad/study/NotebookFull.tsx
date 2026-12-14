@@ -24,8 +24,10 @@ import { askHandoff, closeCyph, errText, openCyph, openNotebook, studyHandoff, u
 import { setOverStudy, type StudyLine } from "../Over";
 import { BlurtResult, BlurtStart, explainPrompt } from "./Blurt";
 import { Tools, usePage } from "./Ink";
+import { ZoomPill } from "./BoardParts";
 import { InkCard } from "./InkCard";
 import { DEVICE } from "./Session";
+import { usePinchZoom } from "./usePinchZoom";
 
 const PAPER = { "--rule": `${(RULE / PAGE_H) * 100}%`, "--margin": `${(MARGIN_X / PAGE_W) * 100}%`, "--col": `${(RULE / PAGE_W) * 100}%` } as React.CSSProperties;
 const NOT_NOW = (label = "Not now") => ({ label, onPick: () => closeCyph() });
@@ -54,6 +56,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   const [page, setPage] = useState<StudyPage | null>(null);
   const [said, setSaid] = useState<StudyLine | null>(null);
   const [pencilOnly, setPO] = useState(() => getPencilOnly());
+  const [zoom, setZoom] = useState(1);                  // pinch the page: 75% to 300%, kept across pages
   const togglePencil = () => { const next = !pencilOnly; setPO(next); setPencilOnly(next); toast(next ? "Pencil only: fingers scroll." : "Touch + Pencil can draw."); };
   const check = useCheck(cur?.id ?? null);
   const c = check.data && check.data.page_id === cur?.id ? check.data : null;
@@ -234,7 +237,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   const reading = blurt ? finishing || mode === "reading" : mode === "reading";
   const pushed = ov.open || (blurt && resOpen);
   return (
-    <div className="nbf" role="dialog" aria-label="Notebook" style={PAPER}>
+    <div className="nbf" role="dialog" aria-label="Notebook" style={{ ...PAPER, "--z": zoom } as React.CSSProperties}>
       <header className="nbf-bar">
         <button className="nbf-back" onClick={onClose}>‹ Study</button>
         <span className="nbf-nm">{subjName || nb?.title || "Notebook"}{info && <small>{info}</small>}</span>
@@ -257,12 +260,12 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
 
       {!nb && (list.ready && !waiting ? <MakeNotebook subject={subject} onMade={() => { void list.refresh(); setPid(null); }} /> : <div className="nbf-empty"><span className="ip-spin" /></div>)}
       {nb && cur && (page && page.id === cur.id
-        ? <Sheet key={page.id} page={page} n={n} onSaved={onSaved} check={mode === "marks" ? c : null} hidePal={pushed} flush={flush} />
+        ? <Sheet key={page.id} page={page} n={n} onSaved={onSaved} check={mode === "marks" ? c : null} hidePal={pushed} flush={flush} zoom={zoom} onZoom={setZoom} />
         : <div className="nbf-scroll"><div className="nbf-pagebox nbf-loading"><span className="ip-spin" /></div></div>)}
       {nb && !cur && <div className="nbf-empty"><button className="nbf-btn go" onClick={() => void addPage()}>Add the first page</button></div>}
 
       {nb && !blurt && (
-        <nav className={"nbf-thumbs" + (ov.open ? " away" : "")} aria-label="Pages" aria-hidden={ov.open}>
+        <nav className={"nbf-thumbs" + (ov.open || zoom > 1.05 ? " away" : "")} aria-label="Pages" aria-hidden={ov.open || zoom > 1.05}>
           {nb.pages.map((p, i) => (
             <button key={p.id} className={p.id === cur?.id ? "on" : ""} aria-current={p.id === cur?.id ? "page" : undefined} aria-label={`page ${i + 1}`} onClick={() => setPid(p.id)}>p{i + 1}</button>
           ))}
@@ -270,6 +273,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
         </nav>
       )}
 
+      {nb && cur && <ZoomPill zoom={zoom} onReset={() => setZoom(1)} />}
       {!quiet && c && (c.state === "needs_topic" || c.state === "needs_subject") && nb && <Pick c={c} nb={nb} />}
 
       {marked && c && (
@@ -290,10 +294,13 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
 }
 
 /** The page he writes on, with Cyph's marks over it when the check is done, and the pen palette. */
-function Sheet({ page, n, onSaved, check, hidePal, flush }: {
+function Sheet({ page, n, onSaved, check, hidePal, flush, zoom, onZoom }: {
   page: StudyPage; n: number; onSaved: () => void; check: PageCheck | null; hidePal: boolean; flush?: React.RefObject<(() => Promise<boolean>) | null>;
+  zoom: number; onZoom: (z: number) => void;
 }) {
   const pg = usePage({ page, onSaved, n });
+  const scroll = useRef<HTMLDivElement>(null);
+  usePinchZoom(scroll, zoom, onZoom);
   const [making, setMaking] = useState(false);
   const [inkCard, setInkCard] = useState<{ card: StudyCard; read: string; conf: number } | null>(null);
   useEffect(() => { if (flush) flush.current = pg.flush; });
@@ -315,15 +322,14 @@ function Sheet({ page, n, onSaved, check, hidePal, flush }: {
   const ink = useMemo(() => (check && !check.changed ? inkBoxes(pg.strokes) : []), [marking]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <div className="nbf-scroll ip-paper">
+      <div ref={scroll} className="nbf-scroll ip-paper" style={{ "--z": zoom } as React.CSSProperties}>
         <div className="nbf-pagebox">
           {pg.node}
           {check && <CheckMarks check={check} ink={ink} onConfirm={(ln, text) => void confirmLine(page.id, ln, text)} />}
         </div>
       </div>
       {box && !inkCard && (
-        <button className="nbf-mkcard" disabled={making} onClick={() => void makeCard()}
-          style={{ left: `calc(var(--sl) + ${(box[0] + box[2]) / 2 / PAGE_W} * var(--sw))`, top: `calc(64px + ${(box[3]) / PAGE_H} * (var(--sw) * ${PAGE_H / PAGE_W}))` }}>
+        <button className="nbf-mkcard" disabled={making} onClick={() => void makeCard()} style={cardSpot(box, pg.k.cv.current)}>
           {making ? "Reading…" : "Make a card"}
         </button>
       )}
@@ -332,6 +338,13 @@ function Sheet({ page, n, onSaved, check, hidePal, flush }: {
       <div className={"nbf-pal" + (hidePal ? " away" : "")}><Tools k={pg.k} layout="pill" /></div>
     </>
   );
+}
+
+/** Under the circled ink, wherever the page is zoomed and scrolled to (where it is when the circle closes). */
+function cardSpot(box: number[], cv: HTMLCanvasElement | null): React.CSSProperties {
+  const r = cv?.getBoundingClientRect();
+  if (!r) return { left: `calc(var(--sl) + ${(box[0] + box[2]) / 2 / PAGE_W} * var(--sw))`, top: `calc(64px + ${box[3] / PAGE_H} * (var(--sw) * ${PAGE_H / PAGE_W}))` };
+  return { left: r.left + ((box[0] + box[2]) / 2 / PAGE_W) * r.width, top: r.top + (box[3] / PAGE_H) * r.height };
 }
 
 /** The dark chip bottom right: Cyph's resting face and one line (in class, or while he reads the page). */

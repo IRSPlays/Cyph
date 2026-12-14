@@ -17,7 +17,9 @@
 /* the sheet: white, ruled every RULE page units in #e6e2d4, the red margin line at MARGIN_X */
 .nbf .nbf-scroll{position:absolute;inset:0;overflow:auto;padding:calc(70px + var(--st,0px)) 0 0 var(--sl);-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;scrollbar-width:none}
 .nbf .nbf-scroll::-webkit-scrollbar{display:none}
-.nbf-pagebox{position:relative;width:var(--sw);container-type:inline-size}
+.nbf-pagebox{position:relative;width:calc(var(--sw) * var(--z,1));container-type:inline-size}
+/* pinch zoom: the pill bottom left says how far in, a tap goes back to 100% (board.html .zoom) */
+.nbf-zoom{position:absolute;left:16px;bottom:calc(16px + var(--sbm,0px));z-index:3;min-height:34px;padding:0 12px;border-radius:10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.1);font:12.5px "DM Mono",monospace;color:#1f8a3a;font-variant-numeric:tabular-nums}
 .nbf-loading{aspect-ratio:1000/1414;background:#fff;box-shadow:0 0 0 1px #ececec;display:grid;place-items:center}
 .nbf .ip-sheetpg{margin:0;max-width:none;border-radius:0;background-color:#fff;box-shadow:0 0 0 1px #ececec,0 10px 30px rgba(0,0,0,.06);-webkit-touch-callout:none;user-select:none}
 /* Cyph's marks sit between the paper and the ink, so what he writes into a red box shows on top of it; only the
