@@ -11,6 +11,9 @@ import type { BoardItem, InkStroke, StudyBoard, StudyPage } from "../../lib/type
 import { errText, Icon, Sheet, useIPadPrefs, useTwice } from "../kit";
 import { getPencilOnly, isEraserEnd, logPen, markPencil, sawPencil, shouldIgnoreTouch } from "../../lib/pencil";
 import { canvasScale } from "../../lib/bookView";
+import { Hold, straighten } from "../../lib/hold";
+import { edgeAt, onEdge, rulerNow, type Ruler } from "../../lib/ruler";
+import { RulerButton } from "./RulerOn";
 import { PageBg } from "../../study3/PageCanvas";
 import { useStylusGuard } from "./useStylusGuard";
 
@@ -62,6 +65,7 @@ export function paint(ctx: CanvasRenderingContext2D, W: number, H: number, strok
 type Tool = "pen" | "hl" | "erase" | "lasso" | "line" | "rect" | "ellipse";
 const TOOL_ICON: [Tool, string, string][] = [["pen", "pen", "Pen"], ["hl", "hl", "Highlighter"], ["erase", "erase", "Eraser"], ["lasso", "lasso", "Lasso"], ["line", "line", "Line"], ["rect", "rect", "Box"], ["ellipse", "ellipse", "Oval"]];
 
+const isShape = (t: Tool): t is "line" | "rect" | "ellipse" => t === "line" || t === "rect" || t === "ellipse";
 const NO_SEL = new Set<number>();
 
 /** Everything that turns pointer events into strokes on one page: tools, palm rejection, undo, lasso. */
@@ -80,6 +84,9 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   const redo = useRef<InkStroke[][]>([]);
   const cv = useRef<HTMLCanvasElement>(null);
   const live = useRef<InkStroke | null>(null);
+  const aid = useRef<{ edge?: { r: Ruler; side: -1 | 1 }; clean?: string; at?: number[] }>({});      // the ruler's edge, or hold to straighten
+  const hold = useRef(new Hold());
+  useEffect(() => { const h = hold.current; return () => h.stop(); }, []);
   const lasso = useRef<number[][]>([]);
   const base = useRef<{ cv: HTMLCanvasElement; strokes: InkStroke[] | null; sel: Set<number> } | null>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -164,6 +171,13 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     const r = rectRef.current ?? (rectRef.current = cv.current!.getBoundingClientRect());
     return [Math.round(((x - r.left) / r.width) * W * 10) / 10, Math.round(((y - r.top) / r.height) * H * 10) / 10];
   };
+  /** Where the Pencil's ink goes: under it, or on the ruler's edge for a stroke begun there. */
+  const along = (x: number, y: number, w: number) => {
+    const g = aid.current.edge;
+    if (!g) return at(x, y);
+    const [ex, ey] = onEdge(g.r, g.side, x, y, (w * (rectRef.current?.width ?? W)) / W / 2);
+    return at(ex, ey);
+  };
   const scroller = () => cv.current?.closest(".ip-paper") as HTMLElement | null;
 
   const pinching = () => !!scroller()?.dataset.pinch;
@@ -203,13 +217,22 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
       else { lasso.current = [p]; setLoop(null); if (sel.size) setSel(new Set()); }
     } else {
       const hl = t === "hl";
-      live.current = { c: color, w: hl ? width * 6 : e.pointerType === "pen" ? width * (0.5 + (e.pressure || 0.5)) : width, pts: [p], ...(hl ? { k: "hl" } : t !== "pen" ? { k: t } : {}) };
+      const r = sharp && !isShape(t) ? rulerNow() : null, side = r ? edgeAt(r, e.clientX, e.clientY) : 0;
+      aid.current = r && side ? { edge: { r, side } } : {};
+      const s: InkStroke = { c: color, w: hl ? width * 6 : e.pointerType === "pen" ? width * (0.5 + (e.pressure || 0.5)) : width, pts: [p], ...(hl ? { k: "hl" } : t !== "pen" ? { k: t } : {}) };
+      s.pts = [along(e.clientX, e.clientY, s.w)];
+      live.current = s;
+      if (sharp && !side && !isShape(t)) hold.current.start(e.clientX, e.clientY, () => {
+        const c = live.current === s ? straighten(s.pts) : null;
+        if (c) { s.pts = c.pts; aid.current.clean = c.kind; draw.current(); }
+      });
       redraw();
     }
   };
   // two fingers are pinching: whatever the first finger started (a stroke, a pan) is dropped, never saved
   const dropTouch = () => {
     pan.current = null;
+    hold.current.stop();
     if (penId.current != null && penType.current === "touch") { penId.current = null; live.current = null; lasso.current = []; drag.current = null;
       if (moveBase.current) { latest.current = moveBase.current; setStrokes(moveBase.current); }   // put back what that finger erased or moved
       moveBase.current = null; redraw();
@@ -241,8 +264,17 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     }
     const s = live.current;
     if (!s) return;
-    if (t === "line" || t === "rect" || t === "ellipse") s.pts = shapePoints(t, s.pts[0], p);
-    else for (const ev of coalesced(e)) s.pts.push(at(ev.clientX, ev.clientY));
+    const a = aid.current;
+    if (a.clean) {                                          // straightened: a line still follows the Pencil, by its end
+      if (a.clean !== "line") return;
+      a.at ??= [e.clientX, e.clientY];
+      if (Math.hypot(e.clientX - a.at[0], e.clientY - a.at[1]) <= 10) return;
+      s.pts = [s.pts[0], p];
+    } else if (isShape(t)) s.pts = shapePoints(t, s.pts[0], p);
+    else {
+      hold.current.move(e.clientX, e.clientY);
+      for (const ev of coalesced(e)) s.pts.push(along(ev.clientX, ev.clientY, s.w));
+    }
     scheduleRedraw();
   };
   const up = (e: React.PointerEvent) => {
@@ -251,6 +283,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     if (pan.current) { if (e.pointerId === pan.current.id) pan.current = null; return; }
     if (e.pointerId !== penId.current) return;
     penId.current = null;
+    hold.current.stop();
     if (drag.current && moveBase.current && (tool === "erase" || tool === "lasso" || e.pointerType === "pen")) {
       const base = moveBase.current;
       drag.current = null;
@@ -271,7 +304,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     const s = live.current;
     live.current = null;
     if (!s) return;
-    const done = tool === "pen" || tool === "hl" ? { ...s, pts: simplify(ruler ? ruled(s.pts) : s.pts) } : s;
+    const done = aid.current.clean ? s : tool === "pen" || tool === "hl" ? { ...s, pts: simplify(ruler ? ruled(s.pts) : s.pts) } : s;
     change([...latest.current, done]);
   };
   const doUndo = () => { const prev = undo.current.pop(); if (!prev) return; redo.current.push(latest.current); change(prev, true, null); bump((n) => n + 1); };
@@ -287,8 +320,8 @@ export type Ink = ReturnType<typeof useInk>;
 /** The pens, the colours and undo for one page. `pill` is the full-screen notebook's vertical white palette
  *  (docs/mockups/study3/devices.html): pen nibs, then navy/red/orange/blue, then the eraser and the lasso; its look is in
  *  notebook.css. The bar is the dark strip under every other page. */
-export function Tools({ k, full = true, extra, layout = "bar" }: { k: Ink; full?: boolean; extra?: React.ReactNode; layout?: "bar" | "pill" }) {
-  if (layout === "pill") return <Pill k={k} />;
+export function Tools({ k, full = true, extra, layout = "bar", ruler }: { k: Ink; full?: boolean; extra?: React.ReactNode; layout?: "bar" | "pill"; ruler?: { on: boolean; toggle: () => void } }) {
+  if (layout === "pill") return <Pill k={k} ruler={ruler} />;
   const tools = full ? TOOL_ICON : TOOL_ICON.filter(([t]) => t === "pen" || t === "hl" || t === "erase");
   return (
     <div className="ip-tools" role="toolbar" aria-label="pen tools">
@@ -309,7 +342,7 @@ export function Tools({ k, full = true, extra, layout = "bar" }: { k: Ink; full?
 // the pill's nibs (tool, pen width, name) and its four colours (navy, red, orange, blue as ink on paper)
 const NIBS: [Tool, number, string][] = [["pen", 3, "Pen"], ["pen", 6, "Marker"], ["hl", 3, "Highlighter"]];
 const PILL = [COLORS[0], COLORS[3], COLORS[2], COLORS[4]];
-function Pill({ k }: { k: Ink }) {
+function Pill({ k, ruler }: { k: Ink; ruler?: { on: boolean; toggle: () => void } }) {
   return (
     <div className="nb-pal" role="toolbar" aria-label="pens" aria-orientation="vertical">
       {NIBS.map(([t, w, name]) => {
@@ -320,6 +353,7 @@ function Pill({ k }: { k: Ink }) {
       {PILL.map((c) => <button key={c} className={"nb-col" + (k.color === c ? " on" : "")} aria-label={"colour " + ink(c)} aria-pressed={k.color === c} style={{ "--c": ink(c) } as React.CSSProperties} onClick={() => k.setColor(c)} />)}
       <button className={"nb-tl" + (k.tool === "erase" ? " on" : "")} aria-label="Eraser" title="Eraser" aria-pressed={k.tool === "erase"} onClick={() => k.pick("erase")}><Icon k="erase" size={18} /></button>
       <button className={"nb-tl" + (k.tool === "lasso" ? " on" : "")} aria-label="Lasso" title="Lasso" aria-pressed={k.tool === "lasso"} onClick={() => k.pick("lasso")}><Icon k="lasso" size={18} /></button>
+      {ruler && <RulerButton {...ruler} />}
       <button className="nb-tl" aria-label="undo" disabled={!k.canUndo} onClick={k.doUndo}><Icon k="undo" size={17} /></button>
       <button className="nb-tl" aria-label="redo" disabled={!k.canRedo} onClick={k.doRedo}><Icon k="redo" size={17} /></button>
       {k.sel.size > 0 && <button className="nb-del" onClick={k.delSel}>Delete {k.sel.size}</button>}

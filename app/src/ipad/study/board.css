@@ -28,3 +28,16 @@
 .bdf-k-text textarea.doc{font-family:-apple-system,"SF Pro Text","Helvetica Neue",sans-serif;line-height:1.35;overflow:hidden;padding:4px 6px}
 .bdf-size{position:absolute;right:-14px;bottom:-14px;width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid #1f8a3a;
   box-shadow:0 2px 8px rgba(0,0,0,.18);touch-action:none;cursor:nwse-resize;z-index:3}
+
+/* a Freeform import's pictures sit on the paper: no card behind them */
+.bdf-k-image.clear{background:none;box-shadow:none;border-radius:0}
+.bdf-stage{z-index:0}
+/* a pen draws across notes and text boxes; only Select types in them */
+.bdf-stage.inking .bdf-item textarea{pointer-events:none}
+.bdf-guide{position:absolute;background:#e0a100;z-index:5;pointer-events:none}
+.bdf-held{position:absolute;z-index:5;border:1.5px dashed #1f8a3a;border-radius:10px;background:rgba(31,138,58,.05);pointer-events:none}
+.bdf-heldbar{position:absolute;z-index:6;transform:translateX(-50%)}
+.bdf-lb{display:flex;align-items:center;gap:4px;padding:4px 10px;border-radius:24px;background:#fff;box-shadow:0 6px 24px rgba(0,0,0,.16);white-space:nowrap}
+.bdf-lbt{min-height:44px;padding:0 12px;font:600 14px -apple-system,"Segoe UI",system-ui,sans-serif;color:#1f8a3a}
+.bdf-lbt.del{color:#a8402c}
+.bdf-lbt:disabled{opacity:.5}

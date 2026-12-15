@@ -4,11 +4,13 @@
 import "./notebook.css";
 import "./board.css";
 import { CyphButton } from "./CyphButton";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { EMPTY, record, redo, undo, type Op } from "../../lib/boardHistory";
+import { EMPTY, record, redo, undo, type Change, type Op } from "../../lib/boardHistory";
+import { fitCam, moveBy, nextZoom, recolour, textBoxFor } from "../../lib/boardInk";
+import { BoardOutbox } from "../../lib/boardOutbox";
 import { COLORS } from "../../lib/ink";
-import { dequeueBoardItem, flushBoardQueue, getPencilOnly, pendingBoardItems, queueBoardItem, setPencilOnly, type Cam } from "../../lib/pencil";
+import { getPencilOnly, setPencilOnly, type Cam } from "../../lib/pencil";
 import { studyBoards, studyLibrary } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
@@ -16,11 +18,20 @@ import type { BoardItem } from "../../lib/types";
 import { closeCyph, errText, holdFullBoard, Icon, openCyph, Sheet, useOver } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
 import { BoardCanvas, type BoardTool } from "./BoardCanvas";
-import { BoardPalette, ZoomPill } from "./BoardParts";
+import { BoardPalette, LassoBar, ZoomPill } from "./BoardParts";
+import { RulerOn } from "./RulerOn";
 
 const STICKY_COLORS = ["#f3ecb2", "#c9f2c4", "#f6c9bd", "#c8e1ee"];
 const HOME: Cam = { x: 40, y: 90, scale: 1 };
 const newId = () => "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/** One outbox per board for as long as the app runs: leaving a board does not stop what it is still sending. */
+const boxes = new Map<string, BoardOutbox>();
+function outbox(bid: string): BoardOutbox {
+  let o = boxes.get(bid);
+  if (!o) boxes.set(bid, (o = new BoardOutbox(bid, (puts, dels) => api.studyBoardBatch(bid, puts, dels).then(() => invalidate("study")), localStorage, (e) => toast(errText(e)))));
+  return o;
+}
 
 export function BoardFull({ boardId, subject, onClose, onNotebook }: {
   boardId?: string; subject?: string; onClose: () => void; onNotebook: () => void;
@@ -44,31 +55,34 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
   const [pencilOnly, setPO] = useState(() => getPencilOnly());
   const [cam, setCam] = useState<Cam>(HOME);
   const [sel, setSel] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [reading, setReading] = useState(false);
+  const [ruler, setRuler] = useState(false);
   const [naming, setNaming] = useState(false);
   const [newName, setNewName] = useState("");
 
   useEffect(() => {
     setHist(EMPTY);
     setSel(null);
-    if (!activeId) { setItems([]); return; }
+    setPicked(new Set());
+    setItems([]);
+    if (!activeId) return;
     let dead = false;
     void api.studyBoard(activeId).then((b) => {
       if (dead) return;
-      const pending = pendingBoardItems(b.id);
-      const map = new Map<string, BoardItem>();
-      for (const it of b.items) map.set(it.id, it);
-      for (const it of pending) map.set(it.id, it);
-      setItems([...map.values()]);
-      if (pending.length) void flushBoardQueue(b.id, (it) => api.studyPutItem(b.id, it));
+      const all = outbox(b.id).over(b.items);
+      setItems(all);
+      setCam(fitCam(all, innerWidth, innerHeight));
+      void outbox(b.id).flush();
     }).catch((e) => toast(errText(e)));
     return () => { dead = true; };
   }, [activeId]);
 
   useEffect(() => {
     if (!activeId) return;
-    const onOnline = () => void flushBoardQueue(activeId, (it) => api.studyPutItem(activeId, it));
+    const onOnline = () => void outbox(activeId).flush();
     addEventListener("online", onOnline);
-    return () => removeEventListener("online", onOnline);
+    return () => { removeEventListener("online", onOnline); void outbox(activeId).flush(); };
   }, [activeId]);
 
   const togglePencil = () => {
@@ -78,40 +92,65 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
     toast(next ? "Pencil only: fingers pan and zoom." : "Touch and Pencil both draw.");
   };
 
-  // save / drop change the board and the server; upsert / del also go on the undo history
-  const save = useCallback((it: BoardItem) => {
-    if (!activeId) return;
+  // commit changes the board and the server in one go; upsert / del / step also go on the undo history
+  const commit = useCallback((puts: BoardItem[], dels: string[]) => {
+    if (!activeId || (!puts.length && !dels.length)) return;
     setItems((prev) => {
-      const idx = prev.findIndex((x) => x.id === it.id);
-      if (idx >= 0) { const copy = [...prev]; copy[idx] = it; return copy; }
-      return [...prev, it];
+      const put = new Map(puts.map((i) => [i.id, i])), gone = new Set(dels);
+      const next = prev.filter((x) => !gone.has(x.id)).map((x) => { const p = put.get(x.id); put.delete(x.id); return p ?? x; });
+      return [...next, ...put.values()];
     });
-    queueBoardItem(activeId, it);
-    void api.studyPutItem(activeId, it).then(() => { dequeueBoardItem(activeId, it.id); invalidate("study"); }).catch(() => { /* stays in the offline queue */ });
+    if (dels.length) setSel((s) => (s && dels.includes(s) ? null : s));
+    outbox(activeId).change(puts, dels);
   }, [activeId]);
-  const drop = useCallback((iid: string) => {
-    if (!activeId) return;
-    setItems((prev) => prev.filter((x) => x.id !== iid));
-    setSel((s) => (s === iid ? null : s));
-    dequeueBoardItem(activeId, iid);
-    void api.studyDeleteItem(activeId, iid).catch((e) => toast(errText(e)));
-  }, [activeId]);
+  const step = (changes: Change[]) => {
+    setHist((h) => record(h, changes));
+    commit(changes.flatMap((c) => (c.after ? [c.after] : [])), changes.flatMap((c) => (c.after ? [] : [c.before!.id])));
+  };
   const upsert = useCallback((it: BoardItem, key?: string) => {
     const before = itemsRef.current.find((x) => x.id === it.id) ?? null;
     setHist((h) => record(h, [{ before, after: it }], key));
-    save(it);
-  }, [save]);
+    commit([it], []);
+  }, [commit]);
   const del = useCallback((iid: string, key?: string) => {
     const before = itemsRef.current.find((x) => x.id === iid);
     if (!before) return;
     setHist((h) => record(h, [{ before, after: null }], key));
-    drop(iid);
-  }, [drop]);
-  const apply = (ops: Op[]) => { for (const o of ops) if ("put" in o) save(o.put); else drop(o.del); };
+    commit([], [iid]);
+  }, [commit]);
+  const apply = (ops: Op[]) => commit(ops.flatMap((o) => ("put" in o ? [o.put] : [])), ops.flatMap((o) => ("del" in o ? [o.del] : [])));
   const doUndo = () => { const r = undo(hist); setHist(r.history); apply(r.apply); };
   const doRedo = () => { const r = redo(hist); setHist(r.history); apply(r.apply); };
 
-  const pickTool = (t: BoardTool, w?: number) => { setTool(t); if (w) setWidth(w); if (t !== "select") setSel(null); };
+  // what the lasso holds: each of these is one undo step
+  const swap = (next: BoardItem[]) => { const was = new Map(itemsRef.current.map((i) => [i.id, i])); if (next.length) step(next.map((after) => ({ before: was.get(after.id)!, after }))); };
+  const movePicked = (dx: number, dy: number) => swap(moveBy(itemsRef.current, picked, dx, dy));
+  const colorPicked = (c: string) => swap(recolour(itemsRef.current, picked, c));
+  const dropPicked = () => { step(itemsRef.current.filter((i) => picked.has(i.id)).map((before) => ({ before, after: null }))); setPicked(new Set()); };
+  const inkPicked = useMemo(() => items.filter((i) => i.kind === "stroke" && picked.has(i.id)).length, [items, picked]);
+  const boardNow = useRef(activeId);
+  boardNow.current = activeId;
+  const readPicked = async () => {
+    if (!activeId || reading) return;
+    const bid = activeId, mine = (i: BoardItem) => i.kind === "stroke" && picked.has(i.id);
+    setReading(true);
+    try {
+      if (!(await outbox(bid).flush())) { toast("Cyph needs the internet to read your handwriting."); return; }
+      const { text } = await api.studyBoardText(bid, itemsRef.current.filter(mine).map((i) => i.id));
+      const ink = boardNow.current === bid ? itemsRef.current.filter(mine) : [];        // as it is now: he may have undone or left
+      if (!ink.length) return;
+      const n: Record<string, number> = {};
+      for (const i of ink) { const c = String(i.data.c); n[c] = (n[c] ?? 0) + 1; }
+      const box = textBoxFor(newId(), text, ink, Object.keys(n).sort((a, b) => n[b] - n[a])[0]);
+      step([...ink.map((before) => ({ before, after: null })), { before: null, after: box }]);
+      setPicked(new Set());
+      setTool("select");
+      setSel(box.id);
+    } catch (e) { toast(errText(e)); }
+    finally { setReading(false); }
+  };
+
+  const pickTool = (t: BoardTool, w?: number) => { setTool(t); if (w) setWidth(w); if (t !== "select") setSel(null); if (t !== "lasso") setPicked(new Set()); };
 
   const place = (kind: "sticky" | "shape" | "text", x: number, y: number) => {
     const item: BoardItem = {
@@ -147,18 +186,20 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
       for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const src = await api.inboxUpload(file.name, "application/pdf", btoa(s));
       await api.sourceFile(src.id, sid, undefined, false, "board");
-      for (let i = 0; i < 30; i++) {
+      let done = false;
+      for (let i = 0; i < 225 && !done; i++) {                        // a big Freeform board takes the server a while: up to 3 minutes
         const curSrc = await api.studySource(src.id);
         if (curSrc.status === "ready") {
           const bRes = await api.studyBoards();
           await list.refresh();
           if (bRes.boards.length) setCurId(bRes.boards[0].id);
           toast("PDF imported onto a board.");
-          break;
+          done = true;
         }
-        if (curSrc.status === "failed") { toast(curSrc.error || "Could not import the PDF."); break; }
-        await new Promise((r) => setTimeout(r, 800));
+        if (curSrc.status === "failed") { toast(curSrc.error || "Could not import the PDF."); done = true; }
+        if (!done) await new Promise((r) => setTimeout(r, 800));
       }
+      if (!done) toast("Still importing. The board will be in your list when it's ready.");
     } catch (e) { toast(errText(e)); }
     finally { setImporting(false); }
   };
@@ -195,6 +236,8 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
           items={items} tool={tool} color={color} width={width} pencilOnly={pencilOnly}
           cam={cam} onCam={setCam} onUpsert={upsert} onDelete={del}
           onSelect={setSel} selectedId={sel} onPlace={place}
+          assist picked={picked} onPick={(ids) => setPicked(new Set(ids))} onMovePicked={movePicked}
+          pickedBar={<LassoBar ink={inkPicked} reading={reading} onColor={colorPicked} onText={() => void readPicked()} onDelete={dropPicked} />}
         />
       )}
 
@@ -239,10 +282,11 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
       {activeId && (
         <>
           <div className={"nbf-pal" + (ov.open ? " away" : "")}>
-            <BoardPalette tool={tool} width={width} color={color} canUndo={hist.past.length > 0} canRedo={hist.future.length > 0} selected={!!sel}
+            <BoardPalette tool={tool} width={width} color={color} canUndo={hist.past.length > 0} canRedo={hist.future.length > 0} selected={!!sel} ruler={{ on: ruler, toggle: () => setRuler(!ruler) }}
               onTool={pickTool} onColor={setColor} onUndo={doUndo} onRedo={doRedo} onDelete={() => sel && del(sel)} />
           </div>
-          <ZoomPill zoom={cam.scale} onReset={() => setCam(HOME)} />
+          <ZoomPill zoom={cam.scale} onReset={() => setCam((c) => nextZoom(c, items, innerWidth, innerHeight))} />
+          {ruler && <RulerOn />}
         </>
       )}
 

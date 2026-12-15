@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PALM_GUARD_MS, flushBoardQueue, getPencilOnly, isEraserEnd, pendingBoardItems, pinchTransform, queueBoardItem, setPencilOnly, shouldIgnoreTouch } from "./pencil";
-import type { BoardItem } from "./types";
+import { PALM_GUARD_MS, getPencilOnly, isEraserEnd, pinchTransform, setPencilOnly, shouldIgnoreTouch } from "./pencil";
 
 describe("pencil no-lift helpers", () => {
   beforeEach(() => {
@@ -32,17 +31,6 @@ describe("pencil no-lift helpers", () => {
     expect(cam.scale).toBeCloseTo(2);
     expect(cam.x).toBeCloseTo(20);
     expect(cam.y).toBeCloseTo(10);
-  });
-
-  it("queues and flushes offline board items", async () => {
-    const it: BoardItem = { id: "i1", kind: "sticky", x: 10, y: 20, w: 180, h: 120, data: { text: "Bonding" } };
-    queueBoardItem("b1", it);
-    expect(pendingBoardItems("b1")).toHaveLength(1);
-    const send = vi.fn().mockResolvedValue({});
-    const n = await flushBoardQueue("b1", send);
-    expect(n).toBe(1);
-    expect(send).toHaveBeenCalledWith(it);
-    expect(pendingBoardItems("b1")).toHaveLength(0);
   });
 });
 

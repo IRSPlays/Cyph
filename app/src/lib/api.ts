@@ -144,7 +144,8 @@ export const api = {
   studyDeleteItem: (bid: string, iid: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/boards/${bid}/items/${iid}`),
   studyDeleteBoard: (id: string) => ipc.api<{ ok: boolean }>("DELETE", `/study/boards/${id}`),
   studyBoardBatch: (bid: string, upserts: Partial<BoardItem>[], deletes: string[] = []) =>
-    ipc.api<{ board: StudyBoard; upserted: number; deleted: number }>("POST", `/study/boards/${bid}/items/batch`, { upserts, deletes }),
+    ipc.api<{ upserted: number; deleted: number }>("POST", `/study/boards/${bid}/items/batch`, { upserts, deletes, light: true }),
+  studyBoardText: (bid: string, ids: string[]) => ipc.api<{ text: string }>("POST", `/study/boards/${bid}/text`, { ids }),
   studyBoardAsk: (bid: string, question: string, add_sticky = false) =>
     ipc.api<{ reply: string; sticky: BoardItem | null }>("POST", `/study/boards/${bid}/ask`, { question, add_sticky }),
   studyPresence: (view: string, ref = "") => ipc.api<{ ok: boolean }>("POST", "/study/presence", { view, ref }),

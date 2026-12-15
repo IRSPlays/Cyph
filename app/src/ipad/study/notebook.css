@@ -211,3 +211,12 @@
 .nbf-cyph:active{transform:scale(.94)}
 .nbf-cyph-ph{width:60%;height:60%;border-radius:50%;background:rgba(93,255,122,.25)}
 .nbf-cyph-dot{position:absolute;top:1px;right:1px;width:10px;height:10px;border-radius:50%;background:#5dff7a;box-shadow:0 0 0 2px #11160f}
+
+/* the ruler on the notebook and the board: frosted, with ticks along both edges (RulerOn.tsx) */
+.rul-on{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
+.rul{position:absolute;left:0;top:0;transform-origin:50% 50%;border-top:1px solid #9a9a94;border-bottom:1px solid #9a9a94;background:
+  repeating-linear-gradient(90deg,rgba(60,60,67,.6) 0 1px,transparent 1px 50px) 0 0/100% 16px no-repeat,
+  repeating-linear-gradient(90deg,rgba(60,60,67,.35) 0 1px,transparent 1px 10px) 0 0/100% 9px no-repeat,
+  repeating-linear-gradient(90deg,rgba(60,60,67,.6) 0 1px,transparent 1px 50px) 0 100%/100% 16px no-repeat,
+  repeating-linear-gradient(90deg,rgba(60,60,67,.35) 0 1px,transparent 1px 10px) 0 100%/100% 9px no-repeat,rgba(236,236,230,.82)}
+.rul b{position:absolute;left:50%;top:50%;font:600 15px -apple-system,"Segoe UI",system-ui,sans-serif;color:#3a3a3c;font-variant-numeric:tabular-nums}

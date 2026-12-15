@@ -673,7 +673,12 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       }
       bd.updated = new Date().toISOString();
       changed("study");
-      return { board: bd, upserted: ups.length, deleted: dels.length };
+      return { ...(b.light ? {} : { board: bd }), upserted: ups.length, deleted: dels.length };
+    }
+    if ((m = route.match(/^\/study\/boards\/([^/]+)\/text$/)) && method === "POST") {
+      const bd = boards.find((x) => x.id === m![1]), ids = (b.ids as string[]) ?? [];
+      if (!bd) return fail(404, "no such board");
+      return bd.items.some((x) => ids.includes(x.id) && x.kind === "stroke") ? { text: "tan 60° = √3" } : fail(422, "There's no handwriting in that circle.");
     }
     if (route === "/study/presence") return method === "POST" ? { ok: true } : { devices: [] };
     if (route.startsWith("/study/live-ink")) return method === "POST" ? { seq: 1 } : { packets: [] };

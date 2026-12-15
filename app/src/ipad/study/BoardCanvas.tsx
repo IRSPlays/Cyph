@@ -1,6 +1,10 @@
 import { canGrab, resizeTo, textLook } from "../../lib/boardResize";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { boundsOf, gridStep, hitItem, lassoItems, MIN_ZOOM, onScreen } from "../../lib/boardInk";
+import { alignTo, type Guide } from "../../lib/guides";
+import { Hold, straighten } from "../../lib/hold";
 import { COLORS, simplify } from "../../lib/ink";
+import { edgeAt, onEdge, rulerNow, type Ruler } from "../../lib/ruler";
 import { isEraserEnd, logPen, markPencil, pinchBegan, sawPencil, pinchTransform, shouldIgnoreTouch, touchEndsStroke, type Cam, type FingerPair } from "../../lib/pencil";
 import { useStylusGuard } from "./useStylusGuard";
 import { pageImage } from "../../lib/resources";
@@ -9,7 +13,19 @@ import type { BoardItem } from "../../lib/types";
 import { useIPadPrefs } from "../kit";
 import { ink } from "./Ink";
 
-export type BoardTool = "select" | "pen" | "hl" | "erase" | "sticky" | "shape" | "text";
+export type BoardTool = "select" | "pen" | "hl" | "erase" | "lasso" | "sticky" | "shape" | "text";
+
+/** One stroke as a path from its own corner, kept for as long as the stroke is unchanged (moving it changes only x and y). */
+const paths = new WeakMap<object, Path2D>();
+function pathOf(pts: number[][]): Path2D {
+  const p = new Path2D();
+  p.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) p.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+  const last = pts[pts.length - 1];
+  p.lineTo(last[0] + (pts.length === 1 ? 0.01 : 0), last[1]);          // one point: the round cap makes the dot
+  return p;
+}
+const MANY = 600;                                  // more ink than this on screen: a moving board shows its last picture, then sharpens
 
 function PdfItemImg({ fileId }: { fileId: string }) {
   const res = useResource(pageImage(fileId));
@@ -17,14 +33,19 @@ function PdfItemImg({ fileId }: { fileId: string }) {
   return <img src={res.data} alt="" draggable={false} />;
 }
 
+const NONE: Set<string> = new Set();
+
 /** Full-bleed Freeform infinite canvas with Apple Pencil "no-lift" optimization:
  *  - Cached DOMRect (zero layout thrash in pointermove)
  *  - requestAnimationFrame stroke batching + coalesced events
  *  - 2-finger pinch-zoom & pan + 150ms post-pen palm guard + Safari Scribble/callout suppression
  *  - the notebook's palm rejection (once a Pencil is seen, fingers pan), its eraser end, and erasing by sweeping
+ *  - a board of thousands of strokes (a Freeform import): paths are cached, ink off the screen is skipped, and while the
+ *    Pencil writes or a lasso moves things, everything else is one kept picture
+ *  - `assist` (the iPad) adds the ruler, hold to straighten and alignment guides; the lasso needs `picked` and its callbacks
  *  Changes carry a key per gesture (a drag, an eraser sweep, typing in a note), so one gesture is one undo step. */
 export function BoardCanvas({
-  items, tool, color, width, pencilOnly, cam, onCam, onUpsert, onDelete, onSelect, selectedId, onPlace,
+  items, tool, color, width, pencilOnly, cam, onCam, onUpsert, onDelete, onSelect, selectedId, onPlace, assist = false, picked = NONE, onPick, onMovePicked, pickedBar,
 }: {
   items: BoardItem[];
   tool: BoardTool;
@@ -38,6 +59,12 @@ export function BoardCanvas({
   onSelect: (id: string | null) => void;
   selectedId: string | null;
   onPlace?: (kind: "sticky" | "shape" | "text", x: number, y: number) => void;
+  assist?: boolean;
+  /** what the lasso holds, and what to do with it; `pickedBar` sits above the selection */
+  picked?: Set<string>;
+  onPick?: (ids: string[]) => void;
+  onMovePicked?: (dx: number, dy: number) => void;
+  pickedBar?: React.ReactNode;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const cvRef = useRef<HTMLCanvasElement>(null);
@@ -45,7 +72,16 @@ export function BoardCanvas({
   const rafRef = useRef<number | null>(null);
   const lastPenUp = useRef(0);
   const penId = useRef<number | null>(null);
-  const liveStroke = useRef<{ pts: number[][]; c: string; w: number; k: "pen" | "hl" } | null>(null);
+  const liveStroke = useRef<{ pts: number[][]; c: string; w: number; k: "pen" | "hl"; clean?: string; cleanAt?: number[]; edge?: { r: Ruler; side: -1 | 1 } } | null>(null);
+  const loop = useRef<number[][] | null>(null);                // the lasso being drawn
+  const lift = useRef<{ x: number; y: number } | null>(null);  // the lasso's things being dragged, from here
+  const [off, setOff] = useState<{ x: number; y: number } | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
+  const hold = useRef(new Hold());
+  useEffect(() => { const h = hold.current; return () => h.stop(); }, []);
+  const still = useMemo(() => items.filter((it) => it.kind !== "stroke"), [items]);
+  const held = useMemo(() => (picked.size ? items.filter((it) => picked.has(it.id)) : []), [items, picked]);
+  const heldBox = useMemo(() => boundsOf(held), [held]);
   const dragItem = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number; size?: { w: number; h: number } } | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const prevPair = useRef<FingerPair | null>(null);
@@ -65,68 +101,81 @@ export function BoardCanvas({
     return [Math.round(((cx - r.left - c.x) / c.scale) * 10) / 10, Math.round(((cy - r.top - c.y) / c.scale) * 10) / 10];
   };
 
-  const drawStrokes = useCallback(() => {
+  const pic = useRef<{ cv: HTMLCanvasElement; items: BoardItem[] | null; cam: Cam; lifted: boolean; many: boolean; settle?: ReturnType<typeof setTimeout> } | null>(null);
+  const drawStrokes = useCallback((sharp = false) => {
     const cv = cvRef.current;
-    if (!cv) return;
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
     const dpr = globalThis.devicePixelRatio || 1;
-    const w = cv.clientWidth;
-    const h = cv.clientHeight;
-    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-      cv.width = Math.round(w * dpr);
-      cv.height = Math.round(h * dpr);
-    }
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-    ctx.translate(cam.x, cam.y);
-    ctx.scale(cam.scale, cam.scale);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
+    const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    if (!W || !H) return;
 
-    const paintOne = (pts: number[][], c: string, lw: number, hl: boolean) => {
-      if (!pts.length) return;
-      ctx.globalAlpha = hl ? 0.3 : 1;
-      ctx.strokeStyle = ctx.fillStyle = ink(c);
-      ctx.lineWidth = lw;
-      if (pts.length === 1) {
-        ctx.beginPath();
-        ctx.arc(pts[0][0], pts[0][1], lw / 2, 0, Math.PI * 2);
-        ctx.fill();
-        return;
-      }
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length - 1; i++) {
-        ctx.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
-      }
-      const last = pts[pts.length - 1];
-      ctx.lineTo(last[0], last[1]);
-      ctx.stroke();
+    const stroke = (g: CanvasRenderingContext2D, path: Path2D, x: number, y: number, c: string, lw: number, hl: boolean) => {
+      const k = dpr * cam.scale;
+      g.setTransform(k, 0, 0, k, dpr * (cam.x + x * cam.scale), dpr * (cam.y + y * cam.scale));
+      g.globalAlpha = hl ? 0.3 : 1;
+      g.strokeStyle = ink(c);
+      g.lineWidth = lw;
+      g.stroke(path);
     };
+    const item = (g: CanvasRenderingContext2D, it: BoardItem, dx = 0, dy = 0) => {
+      const pts = it.data?.pts as number[][] | undefined;
+      if (!pts?.length) return;
+      let path = paths.get(it.data);
+      if (!path) paths.set(it.data, (path = pathOf(pts)));
+      stroke(g, path, it.x + dx, it.y + dy, String(it.data.c || COLORS[0]), Number(it.data.w || 3), it.data.k === "hl");
+    };
+    const round = (g: CanvasRenderingContext2D) => { g.lineCap = "round"; g.lineJoin = "round"; };
 
-    for (const it of items) {
-      if (it.kind !== "stroke") continue;
-      const pts = (it.data?.pts as number[][] | undefined) ?? [];
-      const abs = pts.map((p) => [it.x + p[0], it.y + p[1]]);
-      paintOne(abs, String(it.data?.c || COLORS[0]), Number(it.data?.w || 3), it.data?.k === "hl");
+    // everything that is not being touched right now is one picture, redrawn only when it or the view changes
+    const p = (pic.current ??= { cv: document.createElement("canvas"), items: null, cam, lifted: false, many: false });
+    const lifted = !!off;
+    const fits = p.cv.width === W && p.cv.height === H && p.items === items && p.lifted === lifted;
+    const moved = p.cam.x !== cam.x || p.cam.y !== cam.y || p.cam.scale !== cam.scale;
+    const rough = fits && moved && p.many && !sharp;
+    clearTimeout(p.settle);
+    if (rough) p.settle = setTimeout(() => drawRef.current(true), 90);
+    else if (!fits || moved) {
+      if (p.cv.width !== W || p.cv.height !== H) { p.cv.width = W; p.cv.height = H; }
+      const g = p.cv.getContext("2d")!;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, W, H);
+      round(g);
+      const view = { x: -cam.x / cam.scale, y: -cam.y / cam.scale, w: cv.clientWidth / cam.scale, h: cv.clientHeight / cam.scale };
+      let n = 0;
+      for (const it of items) if (it.kind === "stroke" && !(lifted && picked.has(it.id)) && onScreen(it, view)) { item(g, it); n++; }
+      Object.assign(p, { items, cam, lifted, many: n > MANY });
     }
-    if (liveStroke.current) {
-      const l = liveStroke.current;
-      paintOne(l.pts, l.c, l.w, l.k === "hl");
-    }
-    ctx.restore();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-  }, [items, cam]);
+    ctx.clearRect(0, 0, W, H);
+    const k = cam.scale / p.cam.scale;
+    ctx.drawImage(p.cv, dpr * (cam.x - p.cam.x * k), dpr * (cam.y - p.cam.y * k), W * k, H * k);
+    round(ctx);
+    if (off) for (const it of held) if (it.kind === "stroke") item(ctx, it, off.x, off.y);
+    const l = liveStroke.current;
+    if (l?.pts.length) stroke(ctx, pathOf(l.pts), 0, 0, l.c, l.w, l.k === "hl");
+    if (loop.current && loop.current.length > 1) {
+      const path = new Path2D();
+      loop.current.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      ctx.setLineDash([8 / cam.scale, 6 / cam.scale]);
+      stroke(ctx, path, 0, 0, "#1f8a3a", 2 / cam.scale, false);
+      ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = 1;
+  }, [items, cam, off, picked, held]);
+  const drawRef = useRef(drawStrokes);
+  drawRef.current = drawStrokes;
+  useEffect(() => () => { const p = pic.current; if (p) { clearTimeout(p.settle); p.cv.width = 0; pic.current = null; } }, []);    // Safari keeps canvas memory until told
 
   const scheduleDraw = useCallback(() => {
     if (rafRef.current != null) return;
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = null;
-      drawStrokes();
+      drawRef.current();
     });
-  }, [drawStrokes]);
+  }, []);
 
   useEffect(() => { drawStrokes(); }, [drawStrokes]);
   useEffect(() => {
@@ -144,20 +193,28 @@ export function BoardCanvas({
     return { x1: vals[0].x, y1: vals[0].y, x2: vals[1].x, y2: vals[1].y };
   };
 
-  const hitAt = (wx: number, wy: number) => items.find((it) => {
-    if (it.kind === "stroke") {
-      const pts = (it.data?.pts as number[][] | undefined) ?? [];
-      return pts.some((p) => Math.hypot(it.x + p[0] - wx, it.y + p[1] - wy) < 20 / camRef.current.scale);
-    }
-    return wx >= it.x && wx <= it.x + it.w && wy >= it.y && wy <= it.y + it.h;
-  });
+  /** A pen position on the board; a stroke begun at the ruler stays on its edge. */
+  const along = (l: { w: number; edge?: { r: Ruler; side: -1 | 1 } }, cx: number, cy: number): [number, number] => {
+    if (!l.edge) return toWorld(cx, cy);
+    const [x, y] = onEdge(l.edge.r, l.edge.side, cx, cy, (l.w * camRef.current.scale) / 2);
+    return toWorld(x, y);
+  };
   const gone = useRef(new Set<string>());
-  const eraseAt = (cx: number, cy: number) => {
+  const tapped = useRef<{ x: number; y: number } | null>(null);
+  /** The eraser rubs out ink; a picture, note or text box goes only when it is tapped, not when ink on it is rubbed out. */
+  const eraseAt = (cx: number, cy: number, tap = false) => {
     const [wx, wy] = toWorld(cx, cy);
-    const hit = hitAt(wx, wy);
-    if (hit && !gone.current.has(hit.id)) { gone.current.add(hit.id); onDelete(hit.id, erasing.current ?? undefined); }
+    const hit = hitItem(items, wx, wy, 10 / camRef.current.scale);
+    if (hit && (tap || hit.kind === "stroke") && !gone.current.has(hit.id)) { gone.current.add(hit.id); onDelete(hit.id, erasing.current ?? undefined); }
   };
 
+  /** Forgets whatever is half done: a stroke, an eraser sweep, a drag, a lasso. */
+  const letGo = () => {
+    hold.current.stop();
+    liveStroke.current = null; erasing.current = null; dragItem.current = null; loop.current = null; lift.current = null;
+    setOff(null); setGuides([]);
+    scheduleDraw();
+  };
   const down = (e: React.PointerEvent) => {
     rectRef.current = wrapRef.current?.getBoundingClientRect() ?? null;
     if (e.pointerType === "pen") { sawPen.current = true; markPencil(); }
@@ -166,9 +223,7 @@ export function BoardCanvas({
       if (touches.current.size >= 2) {
         if (penId.current != null && !touchEndsStroke(activeType.current)) return;   // a palm while the Pencil writes: ignored
         if (penId.current != null) logPen({ kind: "drop", type: "touch", note: "second finger: finger stroke dropped" });
-        liveStroke.current = null;
-        erasing.current = null;
-        dragItem.current = null;
+        letGo();
         penId.current = null;
         activeType.current = null;
         pinchFrom.current = pairOf();
@@ -189,7 +244,7 @@ export function BoardCanvas({
     }
     if (penId.current != null) {
       if (e.pointerType !== "pen" || activeType.current === "pen") return;
-      liveStroke.current = null; erasing.current = null; dragItem.current = null;     // the Pencil beats a finger's pan or stroke
+      letGo();     // the Pencil beats a finger's pan or stroke
     }
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     penId.current = e.pointerId;
@@ -204,6 +259,7 @@ export function BoardCanvas({
     if (tool === "erase" || isEraserEnd(e)) {
       erasing.current = "erase:" + e.pointerId + ":" + Math.round(e.timeStamp);
       gone.current = new Set();
+      tapped.current = { x: e.clientX, y: e.clientY };
       eraseAt(e.clientX, e.clientY);
       return;
     }
@@ -211,13 +267,21 @@ export function BoardCanvas({
       onSelect(null);
       return;
     }
-    const hl = tool === "hl";
-    liveStroke.current = {
-      pts: [[wx, wy]],
-      c: color,
-      w: hl ? width * 6 : e.pointerType === "pen" ? width * (0.55 + (e.pressure || 0.5)) : width,
-      k: hl ? "hl" : "pen",
-    };
+    if (tool === "lasso") {
+      const pad = 14 / camRef.current.scale, b = heldBox;
+      if (b && wx > b.x - pad && wx < b.x + b.w + pad && wy > b.y - pad && wy < b.y + b.h + pad) lift.current = { x: wx, y: wy };
+      else { loop.current = [[wx, wy]]; if (picked.size) onPick?.([]); }
+      return;
+    }
+    const hl = tool === "hl", w = hl ? width * 6 : e.pointerType === "pen" ? width * (0.55 + (e.pressure || 0.5)) : width;
+    const ruler = assist ? rulerNow() : null, side = ruler ? edgeAt(ruler, e.clientX, e.clientY) : 0;
+    const l: NonNullable<typeof liveStroke.current> = { pts: [], c: color, w, k: hl ? "hl" : "pen", ...(ruler && side ? { edge: { r: ruler, side } } : {}) };
+    l.pts.push(along(l, e.clientX, e.clientY));
+    liveStroke.current = l;
+    if (assist && !l.edge) hold.current.start(e.clientX, e.clientY, () => {
+      const s = liveStroke.current === l ? straighten(l.pts) : null;
+      if (s) { l.pts = s.pts; l.clean = s.kind; l.cleanAt = undefined; scheduleDraw(); }
+    });
     scheduleDraw();
   };
 
@@ -228,7 +292,7 @@ export function BoardCanvas({
         const cur = pairOf();
         if (cur && !prevPair.current && pinchBegan(pinchFrom.current, cur)) prevPair.current = cur;   // a resting palm never zooms
         else if (cur && prevPair.current) {
-          onCam(pinchTransform(prevPair.current, cur, camRef.current));
+          onCam(pinchTransform(prevPair.current, cur, camRef.current, MIN_ZOOM));
           prevPair.current = cur;
         }
         return;
@@ -251,16 +315,32 @@ export function BoardCanvas({
       if (it) {
         const dx = (e.clientX - d.startX) / camRef.current.scale;
         const dy = (e.clientY - d.startY) / camRef.current.scale;
-        onUpsert(d.size ? resizeTo(it, d.size.w, d.size.h, dx, dy) : { ...it, x: Math.round(d.origX + dx), y: Math.round(d.origY + dy) }, dragKey.current);
+        if (d.size) { onUpsert(resizeTo(it, d.size.w, d.size.h, dx, dy), dragKey.current); return; }
+        const at = { x: d.origX + dx, y: d.origY + dy, w: it.w || 0, h: it.h || 0 };
+        const c = camRef.current, view = { x: -c.x / c.scale, y: -c.y / c.scale, w: (cvRef.current?.clientWidth ?? 0) / c.scale, h: (cvRef.current?.clientHeight ?? 0) / c.scale };
+        const g = assist ? alignTo(at, still.filter((o) => o.id !== it.id && onScreen(o, view)), 6 / c.scale) : { dx: 0, dy: 0, lines: [] };
+        setGuides((was) => (was.length || g.lines.length ? g.lines : was));
+        onUpsert({ ...it, x: Math.round(at.x + g.dx), y: Math.round(at.y + g.dy) }, dragKey.current);
       }
       return;
     }
+    const evs = e.nativeEvent.getCoalescedEvents?.() ?? [], all = evs.length ? evs : [e.nativeEvent];
+    if (lift.current) {
+      const [wx, wy] = toWorld(e.clientX, e.clientY);
+      setOff({ x: wx - lift.current.x, y: wy - lift.current.y });
+      return;
+    }
+    if (loop.current) { for (const ev of all) loop.current.push(toWorld(ev.clientX, ev.clientY)); scheduleDraw(); return; }
     const l = liveStroke.current;
     if (!l) return;
-    const evs = e.nativeEvent.getCoalescedEvents?.() ?? [];
-    for (const ev of (evs.length ? evs : [e.nativeEvent])) {
-      l.pts.push(toWorld(ev.clientX, ev.clientY));
+    if (l.clean) {                                                     // straightened: a line still follows the Pencil, by its end
+      if (l.clean !== "line") return;
+      l.cleanAt ??= [e.clientX, e.clientY];
+      if (Math.hypot(e.clientX - l.cleanAt[0], e.clientY - l.cleanAt[1]) > 10) { l.pts = [l.pts[0], toWorld(e.clientX, e.clientY)]; scheduleDraw(); }
+      return;
     }
+    hold.current.move(e.clientX, e.clientY);
+    for (const ev of all) l.pts.push(along(l, ev.clientX, ev.clientY));
     scheduleDraw();
   };
 
@@ -277,15 +357,36 @@ export function BoardCanvas({
     if (e.pointerId !== penId.current) return;
     penId.current = null;
     activeType.current = null;
-    if (erasing.current) { erasing.current = null; return; }
-    if (dragItem.current) {
-      dragItem.current = null;
+    if (erasing.current) {
+      const t = tapped.current;
+      if (t && !gone.current.size && e.type === "pointerup" && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8) eraseAt(e.clientX, e.clientY, true);
+      erasing.current = null;
       return;
     }
+    if (dragItem.current) {
+      dragItem.current = null;
+      setGuides([]);
+      return;
+    }
+    if (lift.current) {
+      lift.current = null;
+      if (off && e.type !== "pointercancel" && Math.hypot(off.x, off.y) * camRef.current.scale > 2) onMovePicked?.(off.x, off.y);
+      setOff(null);
+      return;
+    }
+    if (loop.current) {
+      const path = loop.current, far = path.some((q) => Math.hypot(q[0] - path[0][0], q[1] - path[0][1]) * camRef.current.scale > 12);
+      loop.current = null;
+      const tap = far ? undefined : hitItem(items, path[0][0], path[0][1], 10 / camRef.current.scale);
+      onPick?.(far ? lassoItems(items, path) : tap ? [tap.id] : []);
+      scheduleDraw();
+      return;
+    }
+    hold.current.stop();
     const l = liveStroke.current;
     liveStroke.current = null;
     if (!l || !l.pts.length) return;
-    const simp = simplify(l.pts);
+    const simp = l.clean ? l.pts : simplify(l.pts, Math.min(0.6, 0.6 / camRef.current.scale));
     const xs = simp.map((p) => p[0]);
     const ys = simp.map((p) => p[1]);
     const minX = Math.min(...xs);
@@ -306,8 +407,8 @@ export function BoardCanvas({
   return (
     <div
       ref={wrapRef}
-      className="bdf-stage"
-      style={{ backgroundPosition: `${cam.x}px ${cam.y}px`, backgroundSize: `${24 * cam.scale}px ${24 * cam.scale}px` }}
+      className={"bdf-stage" + (tool === "select" ? "" : " inking")}
+      style={{ backgroundPosition: `${cam.x}px ${cam.y}px`, backgroundSize: `${gridStep(cam.scale)}px ${gridStep(cam.scale)}px` }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -315,19 +416,19 @@ export function BoardCanvas({
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="bdf-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>
-        {items.filter((it) => it.kind !== "stroke").map((it) => (
+        {still.map((it) => (
           <div
             key={it.id}
-            className={"bdf-item bdf-k-" + it.kind + (selectedId === it.id ? " sel" : "")}
+            className={"bdf-item bdf-k-" + it.kind + (it.data?.clear ? " clear" : "") + (selectedId === it.id ? " sel" : "")}
             style={{
               left: it.x, top: it.y, width: it.w || undefined, height: it.h || undefined,
+              ...(off && picked.has(it.id) ? { transform: `translate(${off.x}px, ${off.y}px)` } : {}),
               ...(it.kind === "sticky" && it.data?.color ? { background: String(it.data.color) } : {}),
             }}
             onPointerDown={(e) => {
-              if (tool !== "select" && tool !== "erase" && !isEraserEnd(e)) return;
+              if (tool !== "select" || isEraserEnd(e)) return;
               if (!grabs(e)) return;                                       // a palm on a note is not a drag
               e.stopPropagation();
-              if (tool === "erase" || isEraserEnd(e)) { onDelete(it.id); return; }
               onSelect(it.id);
               (e.currentTarget as Element).setPointerCapture(e.pointerId);
               penId.current = e.pointerId;
@@ -349,7 +450,7 @@ export function BoardCanvas({
               return (
                 <textarea
                   className={look.doc ? "doc" : undefined}
-                  style={look.doc ? { fontSize: look.fontSize, fontWeight: look.fontWeight } : undefined}
+                  style={look.doc ? { fontSize: look.fontSize, fontWeight: look.fontWeight, ...(it.data?.c ? { color: ink(String(it.data.c)) } : {}) } : undefined}
                   value={String(it.data?.text ?? "")}
                   placeholder="Type text…"
                   onPointerDown={(e) => e.stopPropagation()}
@@ -378,8 +479,23 @@ export function BoardCanvas({
             )}
           </div>
         ))}
+        {guides.map((g) => <i key={g.axis} className="bdf-guide" style={g.axis === "x"
+          ? { left: g.at, top: g.from, width: 1.5 / cam.scale, height: g.to - g.from } : { left: g.from, top: g.at, width: g.to - g.from, height: 1.5 / cam.scale }} />)}
       </div>
       <canvas ref={cvRef} className="bdf-ink" aria-label="Freeform board canvas" />
+      {heldBox && (() => {
+        const x = cam.x + (heldBox.x + (off?.x ?? 0)) * cam.scale, y = cam.y + (heldBox.y + (off?.y ?? 0)) * cam.scale, w = heldBox.w * cam.scale, h = heldBox.h * cam.scale;
+        const W = cvRef.current?.clientWidth ?? 1180, H = cvRef.current?.clientHeight ?? 820;
+        return (
+          <>
+            <div className="bdf-held" style={{ left: x - 8, top: y - 8, width: w + 16, height: h + 16 }} />
+            {!off && pickedBar && (
+              <div className="bdf-heldbar" onPointerDown={(e) => e.stopPropagation()}
+                style={{ left: Math.max(190, Math.min(W - 270, x + w / 2)), top: y > 140 ? y - 64 : Math.min(H - 70, y + h + 18) }}>{pickedBar}</div>
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }

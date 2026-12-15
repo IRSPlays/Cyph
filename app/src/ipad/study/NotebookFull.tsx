@@ -32,6 +32,7 @@ import { InkCard } from "./InkCard";
 import { DEVICE } from "./Session";
 import { BookPaper, PagesButton, PagesDrawer } from "./NotebookPages";
 import { useBook } from "./useBook";
+import { RulerOn } from "./RulerOn";
 import { useStylusGuard } from "./useStylusGuard";
 
 const NOT_NOW = (label = "Not now") => ({ label, onPick: () => closeCyph() });
@@ -175,6 +176,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
 
   // Cyph starts closed, small in the top-right corner. He never opens by himself on a page: when he has something
   // to say, a dot shows on him. Only a blurt he pressed Done on opens him, to say it could not be marked.
+  const [ruler, setRuler] = useState(false);
   useEffect(() => { closeCyph(); return () => closeCyph(); }, []);
   const opened = useRef("");
   const cyphWaits = !!cur && !!c && !blurt && !quiet && (mode === "marks" || c.state === "needs_topic" || c.state === "needs_subject" || c.state === "failed");
@@ -279,8 +281,9 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
 
       {!nb && (list.ready && !waiting ? <MakeNotebook subject={subject} onMade={() => { void list.refresh(); setPid(null); }} /> : <div className="nbf-empty"><span className="ip-spin" /></div>)}
       {nb && cur && (page && page.id === cur.id
-        ? <Sheet key={page.id} page={page} n={n} onSaved={onSaved} check={mode === "marks" ? c : null} hidePal={pushed} flush={flush} zoom={zoom} onZoom={setZoom} turn={turn} enter={enter} toggle={toggleZoom} />
+        ? <Sheet key={page.id} page={page} n={n} onSaved={onSaved} check={mode === "marks" ? c : null} hidePal={pushed} flush={flush} zoom={zoom} onZoom={setZoom} turn={turn} enter={enter} toggle={toggleZoom} ruler={{ on: ruler, toggle: () => setRuler(!ruler) }} />
         : <div className="nbf-empty nbf-late"><span className="ip-spin" /></div>)}
+      {ruler && cur && <RulerOn />}
       {nb && !cur && <div className="nbf-empty"><button className="nbf-btn go" onClick={() => void addPage()}>Add the first page</button></div>}
 
       {nb && !blurt && <PagesDrawer pages={nb.pages} cur={cur?.id} open={pagesOpen} onPick={(id) => { setPagesOpen(false); setEnter(0); setPid(id); }} onAdd={() => void addPage()} onClose={() => setPagesOpen(false)} />}
@@ -304,9 +307,10 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
 }
 
 /** The page he writes on, with Cyph's marks over it when the check is done, and the pen palette. */
-function Sheet({ page, n, onSaved, check, hidePal, flush, zoom, onZoom, turn, enter, toggle }: {
+function Sheet({ page, n, onSaved, check, hidePal, flush, zoom, onZoom, turn, enter, toggle, ruler }: {
   page: StudyPage; n: number; onSaved: () => void; check: PageCheck | null; hidePal: boolean; flush?: React.RefObject<(() => Promise<boolean>) | null>;
   zoom: number; onZoom: (z: number) => void; turn: (step: -1 | 1) => (() => void) | null; enter: number; toggle: React.RefObject<(() => void) | null>;
+  ruler: { on: boolean; toggle: () => void };
 }) {
   const pg = usePage({ page, onSaved, n, paper: (bg) => <BookPaper bg={bg} /> });
   const { palm } = useIPadPrefs();
@@ -352,7 +356,7 @@ function Sheet({ page, n, onSaved, check, hidePal, flush, zoom, onZoom, turn, en
       </div>
       {inkCard && <InkCard card={inkCard.card} read={inkCard.read} conf={inkCard.conf} onDone={() => setInkCard(null)} />}
       {pg.saved !== "saved" && <span className="nbf-save" role="status">{pg.saved === "saving" ? "saving…" : "on this iPad, sends when back online"}</span>}
-      <div className={"nbf-pal" + (hidePal ? " away" : "")}><Tools k={pg.k} layout="pill" /></div>
+      <div className={"nbf-pal" + (hidePal ? " away" : "")}><Tools k={pg.k} layout="pill" ruler={ruler} /></div>
     </>
   );
 }
