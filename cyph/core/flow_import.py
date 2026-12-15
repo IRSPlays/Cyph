@@ -119,10 +119,72 @@ def crop_box(image_bytes: bytes, box: list[int | float]) -> bytes:
     return _cut(im, _pixels(im.size, box))
 
 
-def crop_whole(image_bytes: bytes, box: list[int | float]) -> bytes:
-    """crop_box for a box the AI gave, which is only rough: it grows until it cuts through nothing."""
+def crop_whole(image_bytes: bytes, box: list[int | float], figures=()) -> bytes:
+    """crop_box for a box the AI gave, which is only rough: the page's own diagram it points at, or else the box grown until
+    it cuts through nothing."""
     im = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    return _cut(im, whole(im, _pixels(im.size, box)))
+    px = _pixels(im.size, box)
+    return _cut(im, snap(im.size, px, figures) or whole(im, px))
+
+
+def pdf_figures(data: bytes) -> dict[int, list[list[float]]]:
+    """The pictures placed on each page of a PDF (1-based), as 0..1000 [ymin, xmin, ymax, xmax] boxes: a slide's diagrams and
+    photos. Page backgrounds, tiny marks and whatever sits in the same place on many pages (a logo) are left out."""
+    if not data or data[:5] != b"%PDF-":
+        return {}
+    out: dict[int, list[list[float]]] = {}
+    seen: dict[tuple, int] = {}
+    with PDFIUM_LOCK:
+        try:
+            doc = pdfium.PdfDocument(data)
+        except Exception:
+            return {}
+        try:
+            for i in range(min(len(doc), MAX_FLOW_PAGES)):
+                out[i + 1] = []
+                try:
+                    page = doc[i]
+                    w, h = page.get_size()
+                    got = [o.get_pos() for o in page.get_objects(max_depth=1) if o.type == pdfium_c.FPDF_PAGEOBJ_IMAGE]
+                    page.close()
+                except Exception:
+                    continue
+                for l, b, r, t in got:
+                    box = [max(0.0, (h - t) / h * 1000), max(0.0, l / w * 1000), min(1000.0, (h - b) / h * 1000), min(1000.0, r / w * 1000)]
+                    bh, bw = box[2] - box[0], box[3] - box[1]
+                    if bh >= 50 and bw >= 50 and bh * bw <= 700_000:
+                        out[i + 1].append(box)
+                        key = tuple(round(v / 5) for v in box)
+                        seen[key] = seen.get(key, 0) + 1
+        finally:
+            doc.close()
+    often = max(4, 0.3 * len(out))
+    return {p: [b for b in boxes if seen[tuple(round(v / 5) for v in b)] < often] for p, boxes in out.items()}
+
+
+def source_figures(store, source_id: str) -> dict[int, list[list[float]]]:
+    got = store.get_file(store.source(source_id)["file_id"])
+    return pdf_figures(got[1]) if got and got[0]["mime"] == "application/pdf" else {}
+
+
+def snap(size: tuple[int, int], px, figures) -> tuple[int, int, int, int] | None:
+    """The diagram a rough box points at: the one it shares the most with, or the one it sits right beside."""
+    best, near = None, None
+    cx, cy = (px[0] + px[2]) / 2, (px[1] + px[3]) / 2
+    area = lambda b: (b[2] - b[0]) * (b[3] - b[1])
+    for f in figures:
+        b = _pixels(size, f)
+        shared = max(0, min(px[2], b[2]) - max(px[0], b[0])) * max(0, min(px[3], b[3]) - max(px[1], b[1]))
+        score = shared / (area(px) + area(b) - shared)
+        if shared >= 0.4 * min(area(px), area(b)) and (best is None or score > best[0]):
+            best = (score, b)
+        away = max(b[0] - cx, cx - b[2], 0) / size[0] + max(b[1] - cy, cy - b[3], 0) / size[1]
+        if away < 0.03 and (near is None or away < near[0]):
+            near = (away, b)
+    if not (best or near):
+        return None
+    x0, y0, x1, y1 = (best or near)[1]
+    return max(0, x0 - 6), max(0, y0 - 6), min(size[0], x1 + 6), min(size[1], y1 + 6)
 
 
 def whole(im: Image.Image, px) -> tuple[int, int, int, int]:

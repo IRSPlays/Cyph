@@ -150,17 +150,19 @@ class ExamImport:
             save_questions(st, src, qs_raw, (items[0].get("topic") if items else None), meta, data, origin="exam")
 
         page_cache: dict[int, bytes] = {}
+        figs = None
         for c in (got.get("cards") or [])[:min(15, AI_CARD_CEILING)]:
             if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("back") or "").strip():
                 card_img_id = None
                 img_spec = c.get("image")
                 if isinstance(img_spec, dict) and img_spec.get("box") and is_visual(img_spec):
                     try:
-                        from .flow_import import crop_whole, source_page_image
+                        from .flow_import import crop_whole, source_figures, source_page_image
                         pg_num = max(1, int(img_spec.get("page") or 1))
                         if pg_num not in page_cache:
                             page_cache[pg_num] = source_page_image(st, sid, pg_num)
-                        card_img_id = st.put_file(f"exam-c-p{pg_num}.png", "image/png", crop_whole(page_cache[pg_num], img_spec["box"]))
+                        figs = source_figures(st, sid) if figs is None else figs
+                        card_img_id = st.put_file(f"exam-c-p{pg_num}.png", "image/png", crop_whole(page_cache[pg_num], img_spec["box"], figs.get(pg_num, ())))
                     except Exception:
                         card_img_id = None
                 st.add_card(src["subject_id"], c["front"], c["back"], "draft", None, None, image_id=card_img_id, source_id=sid)

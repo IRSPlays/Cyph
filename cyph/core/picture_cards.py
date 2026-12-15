@@ -10,7 +10,7 @@ import threading
 
 from PIL import Image
 
-from .flow_import import _cut, crop_whole, find_crop, for_model, pdf_pages, source_page_image, whole
+from .flow_import import _cut, crop_whole, find_crop, for_model, pdf_figures, pdf_pages, snap, source_figures, source_page_image, whole
 from .study import CARD_RULES, PICTURE_KINDS, PICTURE_RULE, StudyError, is_visual, parse_json, sysfor
 
 log = logging.getLogger(__name__)
@@ -105,10 +105,13 @@ class PictureCards:
             return
         rows = self.st.q("SELECT c.id, c.source_id, c.image_id, f.name FROM cards c JOIN files f ON f.id=c.image_id "
                          "WHERE c.source_id IS NOT NULL AND (f.name LIKE 'card-p%' OR f.name LIKE 'exam-c-p%') ORDER BY c.source_id, f.name")
-        at, page, fixed = None, None, 0
+        at, page, figs, fixed = (None, 0), None, {}, 0
         for r in rows:
             try:
                 where = (r["source_id"], int(r["name"].rsplit("-p", 1)[1].split(".")[0]))
+                if where[0] != at[0]:
+                    figs = {}
+                    figs = source_figures(self.st, where[0])
                 if where != at:
                     at, page = where, None
                     page = Image.open(io.BytesIO(source_page_image(self.st, *where))).convert("RGB")
@@ -116,7 +119,7 @@ class PictureCards:
                 px = find_crop(page, Image.open(io.BytesIO(got[1])).convert("RGB")) if page and got else None
                 if not px:
                     continue
-                new = whole(page, px)
+                new = snap(page.size, px, figs.get(where[1], ())) or whole(page, px)
                 if new == px:
                     continue
                 fid = self.st.put_file(r["name"], "image/png", _cut(page, new))
@@ -160,7 +163,7 @@ class PictureCards:
         if not got:
             raise StudyError("the original is gone")
         drawn = pdf_pages(got[1], MAX_PAGES)
-        pages = drawn["pages"]
+        pages, figs = drawn["pages"], pdf_figures(got[1])
         # the real page number of each drawn page (a page that could not be drawn is left out of `pages`)
         nums = [k for k in range(1, len(pages) + len(drawn["failed"]) + 1) if k not in set(drawn["failed"])][:len(pages)]
         note = self.st.one("SELECT id, topic_id FROM notes WHERE source_id=? ORDER BY created LIMIT 1", (src["id"],))
@@ -187,7 +190,7 @@ class PictureCards:
                     if not 1 <= pic <= len(batch):
                         continue
                     page = nums[at + pic - 1]
-                    crop = crop_whole(batch[pic - 1], c["image"].get("box"))
+                    crop = crop_whole(batch[pic - 1], c["image"].get("box"), figs.get(page, ()))
                 except (StudyError, TypeError, ValueError):
                     continue                              # a picture card without its picture is no use
                 fid = self.st.put_file(f"card-p{page}.png", "image/png", crop)

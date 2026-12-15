@@ -1878,17 +1878,19 @@ class StudyService:
             note = st.add_note(src["subject_id"], title, str(got["clean_notes"]), "import", sid, got.get("topic"), embs)
             made = 0
             page_cache: dict[int, bytes] = {}
+            figs = None
             for c in (got.get("cards") or [])[:AI_CARD_CEILING]:      # drafts: each one waits for his swipe (keep, edit or bin)
                 if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("back") or "").strip():
                     card_img_id: str | None = None
                     img_spec = c.get("image")
                     if isinstance(img_spec, dict) and img_spec.get("box") and is_visual(img_spec):
                         try:
-                            from .flow_import import crop_whole, source_page_image
+                            from .flow_import import crop_whole, source_figures, source_page_image
                             pg_num = max(1, int(img_spec.get("page") or 1))
                             if pg_num not in page_cache:
                                 page_cache[pg_num] = source_page_image(st, sid, pg_num)
-                            cropped = crop_whole(page_cache[pg_num], img_spec["box"])
+                            figs = source_figures(st, sid) if figs is None else figs
+                            cropped = crop_whole(page_cache[pg_num], img_spec["box"], figs.get(pg_num, ()))
                             card_img_id = st.put_file(f"card-p{pg_num}.png", "image/png", cropped)
                         except Exception:
                             card_img_id = None

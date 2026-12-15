@@ -228,3 +228,74 @@ def test_table_pictures_come_off_old_drafts_once_and_kept_cards_are_left(tmp_pat
     assert [n for _, n in ai.calls] == [2]
     pic = lambda c: st.one("SELECT image_id FROM cards WHERE id=?", (c["id"],))["image_id"]
     assert pic(table) is None and pic(graph) and pic(kept) and pic(his)
+
+
+FIG = (300, 150, 340, 210)                                     # x, y from the bottom, w, h in points: the diagram on each slide
+
+
+def slides(pages=5) -> bytes:
+    """Slides 720 x 405 with a shaded background, the same logo on each, and one diagram (a picture of its own) on page 2."""
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument.new()
+    def put(page, im, x, y, w, h):
+        b = io.BytesIO()
+        im.save(b, "JPEG", quality=90)
+        obj = pdfium.PdfImage.new(doc)
+        obj.load_jpeg(io.BytesIO(b.getvalue()), inline=True)
+        obj.set_matrix(pdfium.PdfMatrix().scale(w, h).translate(x, y))
+        page.insert_obj(obj)
+    shade = Image.linear_gradient("L").resize((300, 170))
+    bg = Image.merge("RGB", (Image.new("L", shade.size, 250), shade.point(lambda v: 230 - v // 3), shade.point(lambda v: 220 - v // 2)))
+    fig = Image.effect_noise((340, 210), 60).convert("RGB")
+    for n in range(pages):
+        page = doc.new_page(720, 405)
+        put(page, bg, 0, 0, 720, 405)
+        put(page, Image.new("RGB", (80, 40), (200, 60, 30)), 20, 340, 80, 40)
+        if n == 1:
+            put(page, fig, *FIG)
+        page.gen_content()
+    out = io.BytesIO()
+    doc.save(out)
+    doc.close()
+    return out.getvalue()
+
+
+def test_the_diagrams_in_a_pdf_are_found_but_not_backgrounds_or_logos():
+    from cyph.core.flow_import import pdf_figures
+    got = pdf_figures(slides())
+    assert [p for p, f in got.items() if f] == [2]
+    want = [(405 - 360) / 405 * 1000, 300 / 720 * 1000, (405 - 150) / 405 * 1000, 640 / 720 * 1000]
+    assert len(got[2]) == 1 and all(abs(a - b) < 3 for a, b in zip(got[2][0], want))
+    assert pdf_figures(b"not a pdf") == {}
+
+
+def test_pointing_at_part_of_a_diagram_gives_the_whole_diagram(tmp_path):
+    from cyph.core.flow_import import pdf_pages
+    st, chem, svc, ai, src, note = setup(tmp_path)
+    st.run("UPDATE sources SET file_id=? WHERE id=?", (st.put_file("s.pdf", "application/pdf", slides()), src["id"]))
+    boxes = {"a label in it": [300, 450, 360, 560], "half of it and the title": [20, 600, 500, 990], "just beside it": [300, 895, 400, 925]}
+    ai.generate = lambda system, prompt, parts=(): json.dumps({"cards": [
+        {"front": k, "back": "b", "image": {"picture": 2, "kind": "diagram", "box": b}} for k, b in boxes.items()]})
+    assert svc.pictures.run()["made"] == 3
+    pw, ph = Image.open(io.BytesIO(pdf_pages(slides())["pages"][1])).size
+    for k in boxes:
+        w, h = Image.open(io.BytesIO(st.get_file(st.one("SELECT image_id FROM cards WHERE front=?", (k,))["image_id"])[1])).size
+        assert 0 <= w - 340 / 720 * pw < 40 and 0 <= h - 210 / 405 * ph < 40, k
+
+
+def test_something_further_from_a_picture_is_not_swapped_for_it():
+    from cyph.core.flow_import import snap
+    title = [50, 130, 226, 628]                                # a slide's title, with the table's headings a little below it
+    assert snap((1500, 1125), (200, 270, 1295, 360), [title]) is None
+
+
+def test_an_old_picture_of_part_of_a_diagram_becomes_the_whole_diagram(tmp_path):
+    from cyph.core.flow_import import crop_box, pdf_pages
+    st, chem, svc, ai, src, note = setup(tmp_path)
+    data = slides()
+    st.run("UPDATE sources SET file_id=? WHERE id=?", (st.put_file("s.pdf", "application/pdf", data), src["id"]))
+    page = pdf_pages(data)["pages"][1]
+    old = st.add_card(chem["id"], "Old", "b", "draft", None, None, source_id=src["id"], image_id=st.put_file("card-p2.png", "image/png", crop_box(page, [300, 450, 360, 560])))
+    svc.pictures._recut()
+    w = Image.open(io.BytesIO(st.get_file(st.one("SELECT image_id FROM cards WHERE id=?", (old["id"],))["image_id"])[1])).width
+    assert 0 <= w - 340 / 720 * Image.open(io.BytesIO(page)).width < 40
