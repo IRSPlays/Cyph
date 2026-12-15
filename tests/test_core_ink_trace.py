@@ -149,3 +149,27 @@ def test_a_filled_in_loop_keeps_its_bulk():
     assert max(s["w"] for s in got) > 7 and min(s["w"] for s in got) < 4.2
     a, b = src[..., 3].astype(float), redraw(got, (200, 150))
     assert np.abs(a - b).sum() / a.sum() < 0.28
+
+
+def test_a_huge_picture_is_read_in_strips_not_all_at_once():
+    import tracemalloc
+
+    class Strips:                                   # 30 megapixels, drawn only as they are asked for
+        shape = (5000, 6000, 4)
+
+        def __getitem__(self, rows):
+            a, b, _ = rows.indices(self.shape[0])
+            px = np.zeros((b - a, 6000, 4), np.uint8)
+            for y in range(a, b):
+                if 100 <= y < 4900:
+                    px[y - a, 3000:3012] = (200, 0, 0, 255)
+            return px
+
+    tracemalloc.start()
+    got = trace(Strips())
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert len(got) == 1 and got[0]["c"] == "#c80000" and abs(got[0]["w"] - 12) < 1.5
+    ys = [p[1] for p in got[0]["pts"]]
+    assert min(ys) < 115 and max(ys) > 4885         # one stroke, not one for each strip
+    assert peak < 60e6, f"{peak / 1e6:.0f} MB"

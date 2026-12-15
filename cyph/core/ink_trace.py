@@ -14,14 +14,18 @@ EDGE = 0.5
 DIP = 0.75
 FULL = 0.35            # more of the picture covered than this is a photo or a drawing, not handwriting
 REACH = 64             # the widest half-stroke measured, in pixels
+STRIP = 384            # rows looked at in one go: the server has little memory, and a whole picture can be 40 megapixels
 NEAR = 60              # colours closer than this are the same pen
 _N8 = ((-1, 0), (0, 1), (1, 0), (0, -1), (-1, 1), (1, 1), (1, -1), (-1, -1))
 
 
 def _thin(mask: np.ndarray) -> np.ndarray:
-    """Zhang-Suen thinning: the one-pixel centre lines of `mask` (which has an empty border)."""
-    m = mask.astype(np.uint8)
-    ys, xs = np.nonzero(m)
+    """Zhang-Suen thinning: the one-pixel centre lines of `mask` (which has an empty border, and is used up)."""
+    m = mask
+    found = [np.nonzero(m[a:a + STRIP]) for a in range(0, len(m), STRIP)]
+    ys = np.concatenate([(y + n * STRIP).astype(np.int32) for n, (y, _) in enumerate(found)])
+    xs = np.concatenate([x.astype(np.int32) for _, x in found])
+    del found
     while True:
         before = len(ys)
         for step in (0, 1):
@@ -46,8 +50,19 @@ def _thin(mask: np.ndarray) -> np.ndarray:
             return np.stack([ys, xs], 1)
 
 
-def _half_widths(mask: np.ndarray, at: np.ndarray) -> np.ndarray:
-    """How far each centre point is from the edge of its ink."""
+def _half_widths(packed: np.ndarray, w: int, at: np.ndarray) -> np.ndarray:
+    """How far each centre point is from the edge of its ink, from the mask with its rows packed into bits."""
+    out = np.zeros(len(at))
+    for a in range(0, len(packed), STRIP):
+        here = np.flatnonzero((at[:, 0] >= a) & (at[:, 0] < a + STRIP))
+        if len(here):
+            top = max(0, a - REACH)
+            rows = np.unpackbits(packed[top: a + STRIP + REACH], axis=1, count=w).view(bool)
+            out[here] = _strip_widths(rows, at[here] - (top, 0))
+    return out
+
+
+def _strip_widths(mask: np.ndarray, at: np.ndarray) -> np.ndarray:
     h, w = mask.shape
     cols = np.arange(w, dtype=np.int16)
     left = np.maximum.accumulate(np.where(mask, -REACH, cols), axis=1)
@@ -180,15 +195,26 @@ def _fewer(p: np.ndarray, tol: float) -> np.ndarray:
     return p[keep]
 
 
-def _layer(mask: np.ndarray, rgba: np.ndarray) -> list[dict]:
-    def seen(ys, xs):                               # the colour as it looks on paper
-        c = rgba[ys, xs].astype(np.float32)
-        return 255 - (255 - c[:, :3]) * c[:, 3:] / 255
-    mask = np.pad(mask, 1)
-    at = _thin(mask)
+def _layer(packed: np.ndarray, w: int, rgba) -> list[dict]:
+    """`packed` is the mask with its rows packed into bits, one pixel bigger than the picture on every side (`w` wide)."""
+    at = _thin(np.unpackbits(packed, axis=1, count=w))
     if not len(at):
         return []
-    half = dict(zip(map(tuple, at.tolist()), _half_widths(mask, at).tolist()))
+    at = at[np.lexsort((at[:, 1], at[:, 0]))].astype(np.int64)
+    flat = at[:, 0] * w + at[:, 1]
+    ink = np.zeros((len(at), 4), np.uint8)          # the picture itself is only needed along the centre lines
+    for a in range(0, len(packed) - 2, STRIP):
+        lo, hi = np.searchsorted(flat, [(a + 1) * w, (a + 1 + STRIP) * w])
+        if hi > lo:
+            ink[lo:hi] = rgba[a: a + STRIP][at[lo:hi, 0] - 1 - a, at[lo:hi, 1] - 1]
+
+    def there(ys, xs):
+        return ink[np.searchsorted(flat, (ys + 1) * w + xs + 1)]
+
+    def seen(ys, xs):                               # the colour as it looks on paper
+        c = there(ys, xs).astype(np.float32)
+        return 255 - (255 - c[:, :3]) * c[:, 3:] / 255
+    half = dict(zip(map(tuple, at.tolist()), _half_widths(packed, w, at).tolist()))
     raw, ways = _paths(at)
     hub: dict = {}                                  # where thick lines cross, thinning leaves two junctions and a short bridge
     top = lambda z: z if hub.get(z, z) == z else top(hub[z])
@@ -208,7 +234,7 @@ def _layer(mask: np.ndarray, rgba: np.ndarray) -> list[dict]:
             continue                                # a whisker the thinning left at the side of a thick line
         inner = q[len(q) // 5: max(len(q) // 5 + 1, len(q) - len(q) // 5)]
         ys, xs = np.array(inner).T - 1
-        paths.append({"q": q, "r": r, "rgb": np.median(seen(ys, xs), 0), "a": float(np.median(rgba[ys, xs, 3]))})
+        paths.append({"q": q, "r": r, "rgb": np.median(seen(ys, xs), 0), "a": float(np.median(there(ys, xs)[:, 3]))})
     out = []
     paths = _join(paths, hub)
     for p in list(paths):                           # a filled-in loop or a blot on a thin line: a short thick stroke over it
@@ -246,18 +272,25 @@ def _darkest(a: np.ndarray, r: int, pick=np.maximum) -> np.ndarray:
     return a
 
 
-def trace(rgba: np.ndarray) -> list[dict] | None:
+def trace(rgba) -> list[dict] | None:
     """Strokes in a transparent picture: {"pts": [[x, y]...], "w", "c": "#rrggbb", "k": "pen" | "hl"}, in its pixels.
-    None when it is not handwriting (a photo or a filled drawing)."""
-    alpha = rgba[..., 3]
-    if (alpha >= FAINT).mean() > FULL:
-        return None
-    # the edge of a stroke is where it falls to half of its own darkness: pale ink keeps its width, small loops stay open
-    ink = (alpha >= FAINT) & (alpha >= EDGE * _darkest(alpha, 6))
-    ink &= alpha >= DIP * _darkest(_darkest(alpha, 2), 2, np.minimum)      # a dip with ink all round is a nearly filled loop
-    if not ink.any():
+    None when it is not handwriting (a photo or a filled drawing). The picture is an array, or anything with a shape that
+    gives an array for rgba[a:b], so a big one never has to be in memory whole."""
+    h, w = rgba.shape[:2]
+    mask, covered, rim = np.zeros((h + 2, (w + 9) // 8), np.uint8), 0, 8      # a bit a pixel
+    for a in range(0, h, STRIP):
+        top, n = max(0, a - rim), min(STRIP, h - a)
+        alpha = rgba[top: a + n + rim][..., 3].copy()
+        covered += int((alpha[a - top: a - top + n] >= FAINT).sum())
+        if covered > FULL * h * w:
+            return None
+        # the edge of a stroke is where it falls to half of its own darkness: pale ink keeps its width, small loops stay open
+        ink = (alpha >= FAINT) & (alpha >= EDGE * _darkest(alpha, 6))
+        ink &= alpha >= DIP * _darkest(_darkest(alpha, 2), 2, np.minimum)  # a dip with ink all round is a nearly filled loop
+        mask[a + 1: a + 1 + n] = np.packbits(np.pad(ink[a - top: a - top + n], ((0, 0), (1, 1))), axis=1)
+    if not mask.any():
         return []
-    got = _layer(ink, rgba)
+    got = _layer(mask, w + 2, rgba)
     usual = float(np.median([s["w"] for s in got])) if got else 0.0
     for s in got:
         if s["a"] < SOLID and s["w"] > max(3 * usual, 10):

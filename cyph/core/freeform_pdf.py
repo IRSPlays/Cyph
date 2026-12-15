@@ -19,6 +19,7 @@ from .study import StudyError
 PEN = 3.0                 # the board's normal pen
 MAX_SCALE = 12.0          # board units to a point, at most
 MAX_PIXELS = 40_000_000   # one picture is never drawn bigger than this
+MAX_PIC_PIXELS = 12_000_000     # one that stays a picture is held whole, so less
 INK_SCALE = 18.0          # pixels to a point for tracing, at most
 PIC_SCALE = 4.0
 MAX_SHAPES = 60           # pictures made from a page's drawn shapes; more than this and near ones are joined
@@ -65,28 +66,53 @@ def _draw(page, box, scale: float) -> np.ndarray:
     """RGBA pixels of `box` (points from the top-left; None is the whole page), with nothing where the page is empty."""
     w, h = page.get_size()
     crop = (0, 0, 0, 0) if box is None else (box[0], h - box[3], w - box[2], box[1])
-    bm = page.render(scale=scale, crop=crop, fill_color=_CLEAR)
+    return _pixels(page, scale, crop)
+
+
+def _pixels(page, scale: float, crop) -> np.ndarray:
+    bm = page.render(scale=scale, crop=crop, fill_color=_CLEAR, rev_byteorder=True)
     try:
-        return np.asarray(bm.to_pil().convert("RGBA")).copy()
+        return bm.to_numpy().copy()
     finally:
         bm.close()
 
 
-def _alone(data: bytes, pi: int, keep: set[int], box, scale: float) -> np.ndarray:
-    """Only these objects of the page, drawn by themselves: a picture under or over them never mixes in."""
-    doc = pdfium.PdfDocument(data)
-    try:
-        page = doc[pi]
-        try:
-            for i, o in enumerate(list(page.get_objects(max_depth=1))):
+class _Alone:
+    """Only these objects of the page, drawn by themselves: a picture under or over them never mixes in. Rows are drawn
+    when they are asked for (`it[a:b]`), so a big picture is never in memory whole."""
+
+    def __init__(self, data: bytes, pi: int, keep: set[int], box, scale: float):
+        self.scale = scale
+        with PDFIUM_LOCK:
+            self.doc = pdfium.PdfDocument(data)
+            self.page = self.doc[pi]
+            for i, o in enumerate(list(self.page.get_objects(max_depth=1))):
                 if i not in keep:
-                    page.remove_obj(o)
-            page.gen_content()
-            return _draw(page, box, scale)
-        finally:
-            page.close()
-    finally:
-        doc.close()
+                    self.page.remove_obj(o)
+            self.page.gen_content()
+            w, h = self.page.get_size()
+        self.full = math.ceil(h * scale)
+        self.left, self.low, self.right, self.top = (math.ceil(c * scale) for c in (box[0], h - box[3], w - box[2], box[1]))
+        self.shape = (self.full - self.top - self.low, math.ceil(w * scale) - self.left - self.right, 4)
+
+    def __getitem__(self, rows: slice) -> np.ndarray:
+        a, b, _ = rows.indices(self.shape[0])
+        edges = (self.left, self.full - self.top - b, self.right, self.top + a)
+        with PDFIUM_LOCK:                               # pdfium rounds a crop up to whole pixels: half a pixel less lands on it
+            return _pixels(self.page, self.scale, tuple(max(0.0, e - 0.5) / self.scale for e in edges))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        with PDFIUM_LOCK:
+            self.page.close()
+            self.doc.close()
+
+
+def _picture(data: bytes, pi: int, keep: set[int], box, scale: float) -> np.ndarray:
+    with _Alone(data, pi, keep, box, _fit(box, scale, MAX_PIC_PIXELS)) as it:
+        return it[:]
 
 
 def _png(px: np.ndarray) -> bytes:
@@ -98,8 +124,8 @@ def _png(px: np.ndarray) -> bytes:
     return buf.getvalue()
 
 
-def _fit(box, scale: float) -> float:
-    return min(scale, (MAX_PIXELS / max(1.0, (box[2] - box[0]) * (box[3] - box[1]))) ** 0.5)
+def _fit(box, scale: float, most: int = MAX_PIXELS) -> float:
+    return min(scale, (most / max(1.0, (box[2] - box[0]) * (box[3] - box[1]))) ** 0.5)
 
 
 def _read(data: bytes, pi: int) -> dict:
@@ -129,12 +155,10 @@ def _read(data: bytes, pi: int) -> dict:
     strokes, pics = [], []
     for i, box, native in images:
         scale = _fit(box, min(INK_SCALE, max(2.0, native * 2.5)))
-        with PDFIUM_LOCK:
-            px = _alone(data, pi, {i}, box, scale)
-        got = trace(px)                                # slow, so outside the lock
+        with _Alone(data, pi, {i}, box, scale) as it:  # slow, so it holds the lock only while it draws
+            got = trace(it)
         if got is None:
-            with PDFIUM_LOCK:
-                px = _alone(data, pi, {i}, box, _fit(box, min(PIC_SCALE, native)))
+            px = _picture(data, pi, {i}, box, min(PIC_SCALE, native))
             pics.append({"box": box, "png": _png(px), "clear": bool(px[..., 3].min() < 255)})
             continue
         x0, y0 = (math.ceil(c * scale) / scale for c in box[:2])         # pdfium starts a crop on a whole pixel
@@ -149,8 +173,7 @@ def _read(data: bytes, pi: int) -> dict:
     for m in groups:
         inside = {i for i, b in shapes if b[0] >= m[0] - 0.1 and b[1] >= m[1] - 0.1 and b[2] <= m[2] + 0.1 and b[3] <= m[3] + 0.1}
         box = (max(0.0, m[0] - 1), max(0.0, m[1] - 1), min(w, m[2] + 1), min(h, m[3] + 1))
-        with PDFIUM_LOCK:
-            px = _alone(data, pi, inside, box, _fit(box, PIC_SCALE))
+        px = _picture(data, pi, inside, box, PIC_SCALE)
         if px[..., 3].any():
             pics.append({"box": box, "png": _png(px), "clear": bool(px[..., 3].min() < 255)})
     return {"w": w, "h": h, "strokes": strokes, "pics": pics, "text": paragraphs(lines)}
