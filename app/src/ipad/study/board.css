@@ -42,34 +42,59 @@
 .bdf-lbt.del{color:#a8402c}
 .bdf-lbt:disabled{opacity:.5}
 
-/* Cyph's notes: his name, a size you can read beside handwriting, and a line to what the note is about */
-.bdf-k-sticky.cyph{padding:12px 16px 10px;display:flex;flex-direction:column}
-.bdf-k-sticky.cyph b{flex:none;font:500 13px "DM Mono",monospace;color:#1f6b33;margin-bottom:3px}
-.bdf-k-sticky.cyph textarea{flex:1;min-height:0;padding:0;font-size:16px;line-height:1.4;color:#16331c}
+/* Cyph's notes: only as big as their words, with an X, and Fixed, next on a mistake */
+.bdf-k-sticky.cyph{max-width:300px;padding:13px 16px;border-radius:8px;background:#d9f3d6;color:#16331c;box-shadow:0 6px 18px rgba(0,0,0,.1);font:15px/1.45 "DM Mono",monospace}
+.bcn-t{padding-right:24px}
+.bcn-t p{margin:0}
+.bcn-t p+p{margin-top:8px}
+.bcn-t .katex-display{margin:8px 0 4px;text-align:left}
+.bcn-t .katex-display>.katex{text-align:left}
+.bdf-k-sticky .bcn-x{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;color:#3f6b48}
+:is(.bdf-k-sticky,.bcn-try) .bcn-ok{display:block;width:100%;min-height:44px;margin-top:10px;border-radius:10px;background:#1f8a3a;color:#fff;font:500 13.5px "DM Mono",monospace;white-space:nowrap}
+.bcn-try{visibility:hidden;left:0;top:0;width:max-content}
+.bcn-try .bcn-ok{min-width:150px}
 .bdf-leads{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:1}
 .bdf-leads path{stroke:#1f8a3a;stroke-width:2;vector-effect:non-scaling-stroke}
 .bdf-leads circle{fill:#1f8a3a}
 
-/* Cyph staying small (docs/mockups/study3/board-cyph.html): his face stretches open, and answers drop from it */
+/* Cyph staying small (docs/mockups/study3/tutor.html): his face in the top bar, and a light strip or answer under the bar */
 .bcy-room{width:44px;flex:none}
-.bcy{position:absolute;z-index:12;right:calc(12px + var(--sr,0px));top:calc(8px + var(--st,0px));height:56px;max-width:calc(100vw - 24px);display:flex;align-items:center;gap:6px;padding:6px;border-radius:28px;transition:background .2s,box-shadow .2s}
-.bcy.open{background:#11160f;box-shadow:0 10px 30px rgba(0,0,0,.28);padding-left:8px}
-.bcy-acts{display:flex;align-items:center;gap:6px;overflow:hidden;animation:bcy-open .38s cubic-bezier(.2,.8,.25,1)}
-@keyframes bcy-open{from{max-width:0;opacity:0}to{max-width:760px;opacity:1}}
-.nbf :is(.bcy-acts,.bcy-r) button{flex:none;min-height:44px;padding:0 15px;border-radius:22px;font:13px "DM Mono",monospace;color:#e6efd8;background:#1c2517;white-space:nowrap}
-.nbf :is(.bcy-acts,.bcy-r) button.go{background:#5dff7a;color:#0b1a0d}
-.bcy-st{padding:0 8px 0 12px;color:#e6efd8;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.bcy-ask{display:flex;align-items:center;gap:6px;min-width:0}
-.nbf .bcy-ask input{width:min(330px,46vw);height:44px;border:0;outline:0;border-radius:22px;padding:0 16px;background:#1c2517;color:#e6efd8;font:16px "DM Mono",monospace;user-select:text;-webkit-user-select:text}
-.bcy-ask input::placeholder{color:#93a284;font-size:13px}
-.bcy-ask input:focus-visible{box-shadow:inset 0 0 0 2px #5dff7a}
+.bcy{position:absolute;z-index:12;right:calc(18px + var(--sr,0px));top:calc(10px + var(--st,0px));height:44px}
+:is(.bcy-acts,.bcy-card){position:absolute;background:#fff;color:#1c1c1e;border:1px solid #dcdcdf;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.1);animation:bcy-drop .2s ease-out}
+.bcy-acts{right:0;top:64px;height:56px;max-width:calc(100vw - 36px);display:flex;align-items:center;gap:4px;padding:5px}
+.nbf :is(.bcy-acts,.bcy-r) button{flex:none;min-height:44px;padding:0 14px;border-radius:11px;font:13px "DM Mono",monospace;color:#1c1c1e;white-space:nowrap}
+.nbf :is(.bcy-acts,.bcy-r) button:active{background:#f0f0ee}
+.nbf :is(.bcy-acts,.bcy-r) button.go{background:#1f8a3a;color:#fff}
+.nbf :is(.bcy-acts,.bcy-r) button.go:disabled{opacity:.45}
+.bcy-st{display:flex;align-items:center;gap:10px;padding:0 10px;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bcy-spin{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid #cfe3d4;border-top-color:#1f8a3a;animation:bcy-turn .9s linear infinite}
+@keyframes bcy-turn{to{transform:rotate(1turn)}}
+.bcy-ask{display:flex;align-items:center;gap:4px;min-width:0}
+.nbf .bcy-ask input{width:min(330px,46vw);height:44px;border:0;outline:0;border-radius:11px;padding:0 14px;background:#f3f3f1;color:#1c1c1e;font:16px "DM Mono",monospace;user-select:text;-webkit-user-select:text}
+.bcy-ask input::placeholder{color:#6b6b70;font-size:13px}
+.bcy-ask input:focus-visible{box-shadow:inset 0 0 0 2px #1f8a3a}
 .nbf .bcy-ask .bcy-mic{width:44px;padding:0;display:grid;place-items:center}
-.nbf .bcy-ask .bcy-mic.on{background:#ff8a70;color:#2a0d06}
-.bcy-card{position:absolute;z-index:11;right:calc(88px + var(--sr,0px));top:calc(74px + var(--st,0px));width:340px;max-height:calc(100% - 100px);overflow:auto;padding:15px 16px 12px;border-radius:20px;background:#11160f;color:#e6efd8;box-shadow:0 16px 40px rgba(0,0,0,.28);animation:bcy-drop .3s cubic-bezier(.2,.8,.25,1)}
-.bcy-card p{margin:0 0 12px;font:400 20px/1.3 "Instrument Serif",serif;user-select:text;-webkit-user-select:text}
-.bcy-r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.bcy-n{color:#93a284;font-size:12px;margin-right:auto}
-@keyframes bcy-drop{from{opacity:0;transform:translateY(-8px)}}
+.nbf .bcy-ask .bcy-mic.on{background:#fde8e4;color:#a8402c}
+.bcy-card{z-index:11;right:calc(18px + var(--sr,0px));top:calc(74px + var(--st,0px));width:360px;max-width:calc(100vw - 36px);max-height:calc(100% - 100px);overflow:auto;padding:16px 16px 10px}
+.bcy-t{font:15px/1.5 "DM Mono",monospace;margin-bottom:10px;user-select:text;-webkit-user-select:text}
+.bcy-t p{margin:0}
+.bcy-t p+p{margin-top:8px}
+.bcy-r{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:0 -6px}
+.bcy-n{color:#6b6b70;font-size:12px;margin-right:auto}
+@keyframes bcy-drop{from{opacity:0;transform:translateY(-6px)}}
+@media (max-width:700px){
+  .bdf .nbf-bar{gap:6px;padding-left:10px;padding-right:10px}
+  .bdf .nbf-back{flex:none;min-height:44px;margin-top:-6px}
+  .bdf .bdf-pick{flex:0 1 auto;min-width:0}
+  .bdf .bdf-right{flex:none;gap:6px}
+  .bdf .nbf-pal{right:8px}
+  .bcy{right:10px}
+  .bcy-acts,.bcy-card{position:fixed;left:10px;right:10px;top:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:auto;max-width:none}
+  .bcy-acts{height:auto;min-height:56px;flex-wrap:wrap;justify-content:space-between}
+  .nbf .bcy-acts>button{flex:1 1 42%}
+  .bcy-st{flex:1;white-space:normal}.bcy-st~button{flex:none!important}
+  .bcy-ask{flex:1}.nbf .bcy-ask input{flex:1;width:0}
+}
 .bcy-boxes{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
 .bcy-boxes rect{fill:#1f8a3a;fill-opacity:0;stroke:#1f8a3a;stroke-width:1.5;stroke-opacity:.35}
 .bcy-boxes rect.done{stroke-opacity:1}
@@ -77,5 +102,5 @@
 .bcy-boxes rect.bcy-scan{stroke-width:3;stroke-opacity:1;fill-opacity:.1;animation:bcy-scan 1.1s ease-in-out infinite alternate}
 @keyframes bcy-scan{from{fill-opacity:.04}to{fill-opacity:.16}}
 .bcy-tick{fill:none;stroke:#1f8a3a;stroke-width:3}
-:is(.bcy,.bcy-card) button:focus-visible{outline:2px solid #5dff7a;outline-offset:-2px}
-@media (prefers-reduced-motion:reduce){.bcy,.bcy-acts,.bcy-card,.bcy-boxes rect.bcy-scan{animation:none;transition:none}}
+:is(.bcy,.bcy-card,.cyph) button:focus-visible{outline:2px solid #1f8a3a;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.bcy-acts,.bcy-card,.bcy-spin,.bcy-boxes rect.bcy-scan{animation:none}}

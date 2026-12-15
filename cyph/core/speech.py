@@ -12,6 +12,7 @@ import uuid
 import wave
 
 from ..cartesia import OUT_RATE, SAMPLE_RATE, TTS_MODEL, TTS_URL, X_API, ws_url
+from ..maths_words import say_maths
 from ..voice_cfg import VOICES
 
 MAX_RECORD_S = 30
@@ -31,7 +32,7 @@ def speakable(text: str, limit: int = MAX_SPOKEN_CHARS) -> str:
     """What a voice should read: no mood tags, markdown, links, emoji or code; cut at a sentence end if it is long."""
     t = re.sub(r"```.*?```", " ", text or "", flags=re.S)
     t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
-    t = _TAG.sub(" ", t)
+    t = say_maths(_TAG.sub(" ", t))
     t = re.sub(r"`([^`]*)`", r"\1", _EMOJI.sub("", t))
     t = re.sub(r"^\s*([#>*\-+]|\d+[.)])\s+", "", t, flags=re.M)
     t = re.sub(r"[*_#~|]+", "", t)

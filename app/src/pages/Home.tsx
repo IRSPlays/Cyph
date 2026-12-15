@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CyphEngine } from "../face/engine";
 import { MOODS, moodGlyph } from "../face/engine";
+import { hasMaths } from "../lib/rich";
 import { api } from "../lib/api";
 import { useArm } from "../lib/armStore";
 import { parseMood } from "../lib/chat";
@@ -164,7 +165,7 @@ export function Home() {
           <div className="msg c latest">
             <div className="bub">
               <div className="hd"><i /><i /><i />CYPH ─ {(tag ?? "rest").toUpperCase()}<b>{stamp}{via}</b></div>
-              <div className={"bd" + (body.length > 280 ? " long" : "")}>{body.includes("$") ? <Rich text={body} inline /> : body}{m.streaming && <span className="caret" />}</div>
+              <div className={"bd" + (body.length > 280 ? " long" : "")}>{hasMaths(body) ? <Rich text={body} inline /> : body}{m.streaming && <span className="caret" />}</div>
             </div>
           </div>
         );
@@ -174,7 +175,7 @@ export function Home() {
             <div className="tm">{stamp}</div>
             <div>
               <span className="mt">{tag ?? ""}</span>
-              <div className={"tx" + (body.length > 280 ? " long" : "")}>{body.includes("$") ? <Rich text={body} inline /> : body}</div>
+              <div className={"tx" + (body.length > 280 ? " long" : "")}>{hasMaths(body) ? <Rich text={body} inline /> : body}</div>
             </div>
             <div className="acts">
               <button onClick={() => void say("❤️ (that last one)")}>♥ REACT</button>

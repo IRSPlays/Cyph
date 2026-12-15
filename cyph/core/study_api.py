@@ -962,6 +962,9 @@ def add_study_routes(app, d, auth, changed):
     from .board_api import mount_board_routes
     mount_board_routes(app, svc, auth, guard, changed)
 
+    from .tutor_api import mount_tutor_routes
+    mount_tutor_routes(app, svc, auth, guard, pics)
+
     from .exam_api import mount_exam_routes
     mount_exam_routes(app, svc, auth, guard, sid)
 

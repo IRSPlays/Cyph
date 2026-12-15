@@ -313,6 +313,10 @@ select.inp{appearance:none;-webkit-appearance:none}
 
 /* the deep study tools are the iPad's, set inside the phone: one column, phone spacing */
 .ph .ip.ph-emb{position:static;inset:auto;display:block;overflow:visible;background:none;font-size:13.5px;--r:20px}
+/* the board fills the screen: it needs the phone's own top and bottom room, which .ip would set back to none */
+.ph .ip.ph-board{--st:max(env(safe-area-inset-top,0px),28px);--sbm:max(env(safe-area-inset-bottom,0px),14px)}
+.ph.incall .ip.ph-board{--st:calc(max(env(safe-area-inset-top,0px),28px) + 26px)}
+.ph-board :is(.bcy-acts,.bcy-card){bottom:calc(14px + var(--sbm))}
 .ph-emb .ip-page,.ph-emb .ip-page.fill{position:static;padding:0;overflow:visible}
 .ph-emb .ip-sgrid,.ph-emb .ip-grid,.ph-emb .ip-arm,.ph-emb .ip-mem,.ph-emb .ip-home{grid-template-columns:1fr!important;display:flex;flex-direction:column;gap:12px}
 .ph-emb .ip-card{padding:14px;border-radius:20px}

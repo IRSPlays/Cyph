@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plain, renderRich } from "./rich";
+import { hasMaths, plain, renderRich } from "./rich";
 
 describe("renderRich", () => {
   it("escapes markup outside maths", () => {
@@ -30,6 +30,16 @@ describe("renderRich", () => {
     expect(h.match(/<li>/g)?.length).toBe(4);
     expect(h).toContain("<th>h1</th>");
     expect(h).toContain("<td>y</td>");
+  });
+  it("reads the other way models write maths, \\( \\) and \\[ \\]", () => {
+    expect(renderRich("so \\(x^2\\) here")).toContain('class="katex"');
+    expect(renderRich("so\n\\[x^2 = 4\\]\nnow")).toContain("katex-display");
+    expect(renderRich("\\[\nx^2\n\\]")).toContain("katex-display");
+    expect(renderRich("\\(x\\)")).not.toContain("\\(");
+  });
+  it("hasMaths says when a chat message needs drawing", () => {
+    for (const t of ["$x$", "\\(x\\)", "\\[x\\]"]) expect(hasMaths(t)).toBe(true);
+    for (const t of ["hey :3", "it costs $5"]) expect(hasMaths(t)).toBe(false);
   });
   it("never throws on broken maths", () => {
     expect(() => renderRich("$\\frac{1$ and $$\\bad$$")).not.toThrow();

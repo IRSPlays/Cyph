@@ -74,8 +74,9 @@ _TAG = re.compile(r"\[[A-Za-z ]{2,16}\]")
 def speakable(text: str) -> str:
     """What the voice should read: no mood tags, markdown, emoji or code (and nothing when no word is left)."""
     from .local import clean_for_tts
+    from .maths_words import say_maths
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", lambda m: m.group(1), text)        # [label](url) -> label, before tags go
-    t = clean_for_tts(_TAG.sub(" ", text))
+    t = clean_for_tts(say_maths(_TAG.sub(" ", text)))
     return t if re.search(r"\w", t) else ""
 
 

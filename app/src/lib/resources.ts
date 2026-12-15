@@ -1,6 +1,7 @@
 /** The things the server owns, as shared resources. Topic names match what the server's change feed sends. */
 import { api } from "./api";
 import { resource } from "./store";
+import type { TutorChat } from "./types";
 
 export const planRange = (start: string, days: number) =>
   resource(`plan:${start}:${days}`, ["plan"], async () => (await api.plan(start, days)).events);
@@ -39,6 +40,8 @@ export const studyNudges = () => resource("study:nudges", ["study"], async () =>
 export const studyMatches = () => resource("study:matches", ["study"], async () => (await api.studyMatches()).matches);
 export const studyInbox = () => resource("study:inbox", ["study"], async () => (await api.studyInbox()).items);
 export const studyLibrary = () => resource("study:library", ["study"], async () => (await api.studyLibrary()).subjects);
+export const tutorThreads = () => resource("study:tutor", ["study"], async () => (await api.tutorChats()).threads);
+export const tutorThread = (id: string) => resource<TutorChat | null>(`study:tutor:${id}`, ["study"], async () => (id ? api.tutorChat(id) : null));
 export const studyTopic = (id: string) => resource(`study:topic:${id}`, ["study"], () => api.studyTopic(id));
 export const studyChecks = (days = 7) => resource(`study:checks:${days}`, ["study"], () => api.studyChecks(days));
 export const studyMistakes = (subject?: string) => resource(`study:mistakes:${subject ?? ""}`, ["study"], () => api.studyMistakes(subject));

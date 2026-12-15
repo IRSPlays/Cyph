@@ -1,5 +1,5 @@
 /** Study text -> safe HTML: a small markdown subset (headings, bold, italic, code, lists, tables, paragraphs) plus
- *  maths: $inline$ and $$display$$ LaTeX, with \ce{...} chemistry (mhchem), rendered by KaTeX. Everything outside a
+ *  maths: $inline$ and $$display$$ LaTeX (or \( \) and \[ \], which models also write), with \ce{...} chemistry (mhchem), rendered by KaTeX. Everything outside a
  *  maths span is HTML-escaped first, and KaTeX runs with trust off, so a note can never inject markup. */
 import katex from "katex";
 import "katex/contrib/mhchem";
@@ -32,10 +32,18 @@ function line(s: string, hold: string[]): string {
   return inline(withHolds).replace(/\u0000(\d+)\u0000/g, (_m, i) => hold[Number(i)]);
 }
 
+/** \( \) and \[ \] as the $ and $$ the rest of this file reads. */
+const dollars = (s: string) => s
+  .replace(/\\\[([\s\S]+?)\\\]/g, (_m, b: string) => (b.includes("\n") ? "\n$$\n" + b.trim() + "\n$$\n" : "$$" + b + "$$"))
+  .replace(/\\\(([\s\S]+?)\\\)/g, (_m, b: string) => "$" + b.trim() + "$");
+
+/** Whether a chat message has maths to draw; plain talk stays plain text. */
+export const hasMaths = (s: string) => /\$[^$]+\$|\\\(|\\\[/.test(s);
+
 export function renderRich(text: string): string {
   const hold: string[] = [];
   const out: string[] = [];
-  const lines = String(text ?? "").replace(/\r/g, "").split("\n");
+  const lines = dollars(String(text ?? "").replace(/\r/g, "")).split("\n");
   let list: "ul" | "ol" | null = null;
   let para: string[] = [];
   const flushPara = () => {

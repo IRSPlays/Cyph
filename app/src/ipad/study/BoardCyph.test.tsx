@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CyphState } from "../../lib/boardCyph";
 import { CyphPill, LookBoxes } from "./BoardCyph";
+import { CyphNote } from "./CyphNote";
 
 const st = (o: Partial<CyphState> = {}): CyphState => ({ mode: "idle", status: "", acts: [], card: null, waiting: false, parts: [], mood: "rest", ...o });
 const pill = (s: CyphState, o = {}) => renderToStaticMarkup(<CyphPill state={s} circled={false} onTap={() => {}} onAsk={() => {}} onAskClose={() => {}} {...o} />);
@@ -33,6 +34,22 @@ describe("Cyph's small face on a board", () => {
     expect(pill(st({ mode: "ask" }))).toContain('placeholder="Ask about what you circled"');
     expect(pill(st({ mode: "ask" }))).not.toContain("bcy-mic");
     expect(pill(st({ mode: "ask" }), { mic: { on: false, busy: false, tap: () => {} } })).toContain("bcy-mic");
+  });
+  it("counts what is left to look at", () => {
+    const h = pill(st({ mode: "notes", status: "2 things to look at", acts: [{ label: "Show me", run: () => {}, go: true }, { label: "Clear all", run: () => {} }] }));
+    expect(h).toContain("2 things to look at");
+    expect(h).toContain(">Clear all<");
+    expect(h).toContain('aria-expanded="true"');
+  });
+  it("draws maths in his answer", () => {
+    expect(pill(st({ mode: "answer", card: { text: "It is $x^2$.", acts: [] } }))).toContain("katex");
+  });
+  it("a note of his: words with maths, an X, and Fixed, next on a mistake only", () => {
+    const n = (data: object) => renderToStaticMarkup(<CyphNote item={{ id: "n", kind: "sticky", x: 0, y: 0, w: 200, h: 80, data: { from: "cyph", of: ["a"], text: "It is $-1$.", ...data } }} onFixed={() => {}} onRemove={() => {}} />);
+    expect(n({ find: true })).toContain("katex");
+    expect(n({ find: true })).toContain('aria-label="Delete this note"');
+    expect(n({ find: true })).toContain("Fixed, next");
+    expect(n({})).not.toContain("Fixed, next");
   });
   it("drops the answer from his face", () => {
     const h = pill(st({ mode: "answer", card: { text: "One label is off.", note: "1 of 2", acts: [{ label: "Got it", run: () => {}, go: true }] } }));

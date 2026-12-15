@@ -1,7 +1,7 @@
-/* Study on the phone. The tab opens the same four places as the PC (Today, Notes, Questions, Weak), with Cyph speaking
-   first; the old hub's tools sit behind "More tools". Cards are a phone-native deck you flip with your thumb. The deep tools
-   (session runner, debrief, inbox, library, notes, tutor, practice, ask, notebook, board) are the iPad's study
-   components, stacked into one column; they share its server calls and behave the same. */
+/* Study on the phone: the same four places as the iPad (Today, Tutor, Notes, Practice), with every tool inside the place it
+   belongs to. The Tutor and a board open as their own pages. Cards are a phone-native deck you flip with your thumb. The
+   deep tools (session runner, debrief, inbox, library, notes, practice, ask, notebook) are the iPad's study components,
+   stacked into one column; they share its server calls and behave the same. */
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { studyChecks, studyDrafts, studyDue, studyNow, studyToday } from "../lib/resources";
@@ -19,9 +19,11 @@ import { Unfiled } from "../study3/Unfiled";
 import { Mistakes } from "../study3/Mistakes";
 import { RootBox } from "../study3/RootBox";
 import { WeakSpots } from "../study3/WeakSpots";
-import { Board, Notebooks } from "../ipad/study/Ink";
+import { Threads, TutorCard } from "../study3/Tutor";
+import { Notebooks } from "../ipad/study/Ink";
+import { Shelf } from "../ipad/study/Shelf";
 import { AskCyph } from "../ipad/study/Lesson";
-import { Cards as IpCards, Inbox, Library, Notes, Practice, Tutor } from "../ipad/study/Parts";
+import { Cards as IpCards, Inbox, Library, Notes, Practice } from "../ipad/study/Parts";
 import { Debrief, DEVICE, NowPane, Runner, setStudyDevice } from "../ipad/study/Session";
 import { Bar, errText, Failed, Head, I, push, Rich, say, Sheet } from "./kit";
 import "../ipad/ipad.css";
@@ -30,27 +32,27 @@ import "katex/dist/katex.min.css";
 
 setStudyDevice("phone");
 
-type ToolK = "session" | "debrief" | "inbox" | "library" | "notes" | "cards" | "manage" | "ask" | "tutor" | "practice" | "notebook" | "board";
-const TOOLS: [ToolK, string, string, string][] = [
-  ["cards", "Cards", "cards", "var(--ne)"], ["practice", "Practice", "practice", "var(--am)"], ["tutor", "Tutor", "tutor", "var(--bl)"],
-  ["ask", "Ask Cyph", "ask", "var(--ne)"], ["notes", "Notes", "notes", "var(--cr)"], ["library", "Library", "library", "var(--bl)"],
-  ["inbox", "Inbox", "inbox", "var(--am)"], ["notebook", "Notebook", "ink", "var(--cr)"], ["board", "Board", "board", "var(--vi, #b79df0)"],
+type ToolK = "session" | "debrief" | "inbox" | "library" | "notes" | "cards" | "manage" | "ask" | "practice" | "notebook" | "board";
+type ToolRow = [k: ToolK, name: string, icon: string, colour: string];
+const NOTE_TOOLS: ToolRow[] = [
+  ["notebook", "Notebook", "ink", "var(--cr)"], ["board", "Boards", "board", "var(--vi, #b79df0)"], ["notes", "All notes", "notes", "var(--cr)"],
+  ["library", "Library", "library", "var(--bl)"], ["inbox", "Inbox", "inbox", "var(--am)"],
 ];
-const NAME: Record<ToolK, string> = { session: "Session", debrief: "Debrief", inbox: "Inbox", library: "Library", notes: "Notes", cards: "Cards", manage: "All cards", ask: "Ask Cyph", tutor: "Tutor", practice: "Practice", notebook: "Notebook", board: "Board" };
-const SUBJECTED: ToolK[] = ["notes", "cards", "manage", "ask", "tutor", "practice", "notebook", "board", "library"];
+const PRACTICE_TOOLS: ToolRow[] = [["cards", "Cards", "cards", "var(--ne)"], ["manage", "All cards", "library", "var(--bl)"], ["practice", "Past papers", "practice", "var(--am)"]];
+const NAME: Record<ToolK, string> = { session: "Session", debrief: "Debrief", inbox: "Inbox", library: "Library", notes: "Notes", cards: "Cards", manage: "All cards", ask: "Teach me a topic", practice: "Past papers", notebook: "Notebook", board: "Boards" };
+const SUBJECTED: ToolK[] = ["notes", "cards", "manage", "ask", "practice", "notebook", "board", "library"];
 const SWATCH = ["#5dff7a", "#d9984a", "#5b9fb8", "#f08a73", "#b79df0", "#2f9d8f", "#f3ecb2"];
 
 /* the session that is open survives leaving the tool screen */
 let openSession: SessionView | null = null;
 let pendingTopic: string | undefined;
 
-type Place = "today" | "notes" | "questions" | "weak";
-const PLACES: [Place, string][] = [["today", "Today"], ["notes", "Notes"], ["questions", "Questions"], ["weak", "Weak"]];
+type Place = "today" | "tutor" | "notes" | "practice";
+const PLACES: [Place, string][] = [["today", "Today"], ["tutor", "Tutor"], ["notes", "Notes"], ["practice", "Practice"]];
 const DOWN = "I can't reach Cyph's server right now. Check that it's switched on, then try again.";
 let lastPlace: Place = "today";
 
-/** The Study tab: the same four places as the PC (Today, Notes, Questions, Weak) as a pill strip, Cyph speaking first at
- *  the top, and everything the old hub had behind "More tools". */
+/** The Study tab: four places as a pill strip. Today starts with the Tutor, then tonight's study. */
 export function Study() {
   const [place, setPlaceRaw] = useState<Place>(lastPlace);
   const setPlace = (p: Place) => { lastPlace = p; setPlaceRaw(p); };
@@ -61,6 +63,9 @@ export function Study() {
   const [sess, setSess] = useState<SessionView | null>(openSession);
   const [sorting, setSorting] = useState(false);
   useEffect(() => { openSession = sess; }, [sess]);
+  const subjects = today.data?.subjects ?? [];
+  const tool = (k: ToolK, subject?: string) => push({ k: "tool", tool: k, subject });
+  const openTutor = (id: string | null) => push({ k: "tutor", id: id ?? undefined });
   const d = now.data;
   const down = !!now.error;
   // today's checked pages with gaps (the Notes place's cards), and the first one's check for Cyph's line
@@ -75,7 +80,7 @@ export function Study() {
   const start = async (kind = "", topic?: string, pattern?: string) => {
     try {
       setSess(d?.state === "open" && d.session && !kind && !topic ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, topic, kind ? undefined : minutes, pattern));
-      setPlace("questions");
+      setPlace("practice");
       invalidate("study");
     } catch (e) { say(errText(e)); }
   };
@@ -108,27 +113,26 @@ export function Study() {
       if (nDrafts) return { text: `${nDrafts} draft card${nDrafts === 1 ? "" : "s"} from your notes. Keep the good ones.`, mood: "curious", replies: [{ label: `Sort the ${nDrafts}`, onPick: () => setSorting(true) }] };
       return { text: "Snap a page or pick a file. I'll read it and check it against the syllabus.", mood: "curious", replies: [] };
     }
-    if (place === "questions") {
-      if (sess) return { text: "One at a time. Write it like the exam wants it.", mood: "think", replies: [] };
-      return { text: "Start today's questions, or pick a topic from Weak.", mood: "curious", replies: [{ label: "Start", onPick: () => void start() }, { label: "Weak spots", onPick: () => setPlace("weak") }] };
-    }
+    if (sess) return { text: "One at a time. Write it like the exam wants it.", mood: "think", replies: [] };
     const w = d.weak[0];
     return w
       ? { text: `${w.name} is your weakest right now.`, mood: "curious", replies: [{ label: "Practise it", onPick: () => void start("topic", w.id) }] }
       : { text: "Nothing is weak yet. Answer some questions and I'll find the gaps.", mood: "happy", replies: [] };
   })();
 
-  const title = place === "today" ? (d ? missionCopy(d).title.split(", ")[0] : "Study") : place === "notes" ? (gapPages.length && !quiet ? "Your gaps" : "Your notes") : place === "questions" ? "Questions" : "Weak spots";
+  const title = place === "today" ? (d ? missionCopy(d).title.split(", ")[0] : "Study") : place === "notes" ? (gapPages.length && !quiet ? "Your gaps" : "Your notes") : place === "tutor" ? "Your questions" : "Practice";
   const [lead, tail] = title.includes(" ") ? title.split(/ (.*)/s) : [title, ""];
 
   return (
     <>
-      <Head small={place === "notes" ? "Study · Notes" : `${date} · Study`}>{lead}{tail && <> <i>{tail}</i></>}</Head>
+      <Head small={place === "today" ? date : "Study"}>{lead}{tail && <> <i>{tail}</i></>}</Head>
       <div className="bd">
         <div className="p3-pills" role="tablist" aria-label="Study places">
           {PLACES.map(([k, n]) => <button key={k} role="tab" aria-selected={place === k} className={place === k ? "on" : ""} onClick={() => { setSorting(false); setPlace(k); }}>{n}</button>)}
         </div>
-        <CyphSays layout="line" mood={cyph.mood} text={cyph.text} replies={cyph.replies} />
+        {place === "today" && <TutorCard device="phone" recent={1} onOpen={openTutor} />}
+        {/* on an ordinary day the plan speaks for itself, and the Tutor card already has his face */}
+        {(down || place === "notes" || place === "practice" || (place === "today" && d?.state !== "ready")) && <CyphSays layout="line" mood={cyph.mood} text={cyph.text} replies={cyph.replies} />}
         {down && <Failed error={now.error} retry={() => { void now.refresh(); invalidate("study"); }} />}
 
         {place === "today" && d && (
@@ -146,6 +150,12 @@ export function Study() {
           </div>
         )}
 
+        {place === "tutor" && <>
+          <TutorCard device="phone" recent={0} onOpen={openTutor} />
+          <Threads subjects={subjects} onOpen={openTutor} />
+          <button className="p3-more" onClick={() => tool("ask")}>Teach me a topic instead<I k="chev" s={16} /></button>
+        </>}
+
         {place === "notes" && (sorting
           ? <div className="p3-sort"><Triage onDone={() => { setSorting(false); void drafts.refresh(); }} /></div>
           : <div className="p3-notes">
@@ -153,20 +163,26 @@ export function Study() {
                 : gapPages.map((p) => <PageGaps key={p.page_id} p={p} onTest={(topic) => void start("topic", topic)} />)}
               <InboxCard showCyph={false} />
               {nDrafts > 0 && <button className="pbtn go wide" onClick={() => setSorting(true)}>Sort the {nDrafts} draft card{nDrafts === 1 ? "" : "s"}</button>}
+              <Tools rows={NOTE_TOOLS} onOpen={tool} />
               <div className="plbl">Needs a topic</div>
               <Unfiled />
+              <Subjects subjects={subjects} onOpen={(id) => tool("notes", id)} />
             </div>)}
 
-        {place === "questions" && (sess
-          ? <div className="ip ph-emb"><Runner view={sess} onView={setSess} onExit={() => { setSess(null); openSession = null; invalidate("study"); }} onMore={() => void start("more")} go={goTool} /></div>
+        {place === "practice" && (sess
+          ? <div className="ip ph-emb"><Runner view={sess} onView={setSess} onExit={() => { setSess(null); openSession = null; invalidate("study"); }} onPause={() => { setSess(null); invalidate("study"); }} onMore={() => void start("more")} go={goTool} /></div>
           : <div className="card" style={{ textAlign: "center" }}>
               <p className="small" style={{ marginBottom: 10 }}>Today's questions, marked by Cyph point by point.</p>
               <button className="pbtn go wide" disabled={!d || d.state === "empty"} onClick={() => void start(d?.state === "done" ? "more" : "")}>{d?.state === "open" ? "Carry on" : d?.state === "done" ? "A bit more" : "Start"}</button>
             </div>)}
 
-        {place === "weak" && <><WeakSpots onPractise={(t) => void start("topic", t)} flagged={(d?.flags ?? []).map((f) => f.topic_id)} roots={d?.roots ?? []} /><Mistakes onDrill={(p) => void start("drill", undefined, p)} onPractise={(t) => void start("topic", t)} /></>}
-
-        <MoreTools today={today.data} />
+        {place === "practice" && !sess && <>
+          <Tools rows={PRACTICE_TOOLS} due={today.data?.stats.due} onOpen={tool} />
+          <div className="plbl">Weak spots</div>
+          <WeakSpots onPractise={(t) => void start("topic", t)} flagged={(d?.flags ?? []).map((f) => f.topic_id)} roots={d?.roots ?? []} />
+          <Mistakes onDrill={(p) => void start("drill", undefined, p)} onPractise={(t) => void start("topic", t)} />
+          <Tests today={today.data} />
+        </>}
       </div>
     </>
   );
@@ -191,40 +207,41 @@ function PageGaps({ p, onTest }: { p: NotesPage; onTest: (topic: string) => void
   );
 }
 
-/** The old hub's tools, subjects and tests, folded away. */
-function MoreTools({ today: t }: { today?: StudyToday }) {
-  const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const subjects = t?.subjects ?? [];
-  const tool = (k: ToolK, subject?: string) => push({ k: "tool", tool: k, subject });
+function Tools({ rows, due, onOpen }: { rows: ToolRow[]; due?: number; onOpen: (k: ToolK) => void }) {
+  return (
+    <div className="tools" style={{ margin: "14px 0" }}>
+      {rows.map(([k, n, ic, c]) => (
+        <button key={k} style={{ ["--c" as string]: c }} onClick={() => onOpen(k)}><I k={ic} /><span><b>{n}</b><small>{k === "cards" && due ? `${due} due` : ""}</small></span></button>
+      ))}
+    </div>
+  );
+}
+
+function Tests({ today: t }: { today?: StudyToday }) {
   const tests = (t?.tests ?? []).filter((x) => x.date >= new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+  if (!tests.length) return null;
   return (
     <>
-      <button className="p3-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Fewer tools" : "More tools"}<I k="chev" s={16} /></button>
-      {open && <>
-        <div className="tools">
-          {TOOLS.map(([k, n, ic, c]) => (
-            <button key={k} style={{ ["--c" as string]: c }} onClick={() => tool(k)}>
-              <I k={ic} />
-              <span><b>{n}</b><small>{k === "cards" && t?.stats.due ? `${t.stats.due} due` : ""}</small></span>
-            </button>
-          ))}
-        </div>
-        {tests.length > 0 && <>
-          <div className="plbl">Tests coming</div>
-          <div className="card list">{tests.map((x) => <div key={x.id} className="it"><div><b>{x.title}</b><small>{subjects.find((s) => s.id === x.subject_id)?.name ?? ""} · {x.date}</small></div></div>)}</div>
-        </>}
-        <div className="plbl">Subjects<button onClick={() => setAdding(true)}>+ Add</button></div>
-        <div className="card list">
-          {subjects.map((s) => (
-            <button key={s.id} className="it" onClick={() => tool("cards", s.id)}>
-              <div className="ic" style={{ ["--c" as string]: s.color }}><i style={{ width: 10, height: 10, borderRadius: 9, background: s.color }} /></div>
-              <div><b>{s.name}</b><small>{s.due} due · {s.approved} cards{s.drafts ? ` · ${s.drafts} drafts` : ""}</small></div>
-              <span className="chev"><I k="chev" s={18} /></span>
-            </button>
-          ))}
-        </div>
-      </>}
+      <div className="plbl">Tests coming</div>
+      <div className="card list">{tests.map((x) => <div key={x.id} className="it"><div><b>{x.title}</b><small>{t?.subjects.find((s) => s.id === x.subject_id)?.name ?? ""} · {x.date}</small></div></div>)}</div>
+    </>
+  );
+}
+
+function Subjects({ subjects, onOpen }: { subjects: StudyToday["subjects"]; onOpen: (id: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <div className="plbl">Subjects<button onClick={() => setAdding(true)}>+ Add</button></div>
+      <div className="card list">
+        {subjects.map((s) => (
+          <button key={s.id} className="it" onClick={() => onOpen(s.id)}>
+            <div className="ic" style={{ ["--c" as string]: s.color }}><i style={{ width: 10, height: 10, borderRadius: 9, background: s.color }} /></div>
+            <div><b>{s.name}</b><small>{s.due} due · {s.approved} cards{s.drafts ? ` · ${s.drafts} drafts` : ""}</small></div>
+            <span className="chev"><I k="chev" s={18} /></span>
+          </button>
+        ))}
+      </div>
       <AddSubject open={adding} onClose={() => setAdding(false)} onMade={() => { setAdding(false); invalidate("study"); }} />
     </>
   );
@@ -244,13 +261,13 @@ function AddSubject({ open, onClose, onMade }: { open: boolean; onClose: () => v
 }
 
 /* ---------- one tool, full screen */
-export function Tool({ tool, subject: initial }: { tool: string; subject?: string }) {
+export function Tool({ tool, subject: initial, note: first }: { tool: string; subject?: string; note?: string }) {
   const k = tool as ToolK;
   const today = useResource(studyToday());
   const [subj, setSubj] = useState<string | undefined>(initial);
   const [sess, setSess] = useState<SessionView | null>(openSession);
   const [topic, setTopic] = useState<string | undefined>(() => { const t = pendingTopic; pendingTopic = undefined; return t; });
-  const [note, setNote] = useState<string | undefined>(undefined);
+  const [note, setNote] = useState<string | undefined>(first);
   useEffect(() => { openSession = sess; }, [sess]);
   const subjects = today.data?.subjects ?? [];
   const cur = subjects.find((s) => s.id === subj);
@@ -268,10 +285,9 @@ export function Tool({ tool, subject: initial }: { tool: string; subject?: strin
       case "notes": return <Notes subject={subj} subjects={subjects} openId={note} setOpenId={setNote} />;
       case "manage": return <IpCards subject={subj} today={today.data} />;
       case "ask": return <AskCyph key={subj ?? "all"} subject={cur?.name} title={cur ? `Ask Cyph · ${cur.name}` : "Ask Cyph"} suggest={[...(today.data?.weak ?? []).filter((w) => !subj || w.subject_id === subj).slice(0, 2).map((w) => `Show me ${w.name}`), "How do I remember what I just learned?"]} />;
-      case "tutor": return <Tutor subject={subj} />;
       case "practice": return <Practice subject={subj} subjects={subjects} setSubject={setSubj} />;
       case "notebook": return <Notebooks key={subj ?? "all"} subject={subj} />;
-      case "board": return <Board key={subj ?? "all"} subject={subj} />;
+      case "board": return <Shelf kind="board" subject={subj} subjects={subjects} onOpen={(id) => push({ k: "board", id })} />;
       default: return null;
     }
   })();

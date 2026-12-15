@@ -14,7 +14,7 @@ describe("where Cyph puts a note", () => {
     expect(hits(at, { x: 0, y: 0, w: 100, h: 30 })).toBe(false);
   });
   it("never on his writing, pictures or another note, and as near as it can", () => {
-    const items = [ink("a", 0, 0), ink("r", 130, -60, 500, 160), { id: "n", kind: "sticky", x: 0, y: 60, w: 400, h: 100, data: {} } as BoardItem];
+    const items = [ink("a", 0, 0), ink("r", 130, -20, 500, 60), { id: "n", kind: "sticky", x: 0, y: 60, w: 400, h: 100, data: {} } as BoardItem];
     const at = placeNote(items, { x: 0, y: 0, w: 100, h: 30 }, "It should be −1, because sine is the height.");
     for (const i of items) expect(hits(at, boundsOf([i])!)).toBe(false);
     expect(Math.hypot(Math.max(0, at.x - 100, -at.x - at.w), Math.max(0, at.y - 30, -at.y - at.h))).toBeLessThan(260);
@@ -25,7 +25,16 @@ describe("where Cyph puts a note", () => {
   });
   it("still lands somewhere on a board with no room at all", () => {
     const wall = Array.from({ length: 900 }, (_, i) => ink("w" + i, (i % 30) * 100 - 1500, Math.floor(i / 30) * 100 - 1500, 90, 90));
-    expect(placeNote(wall, { x: 0, y: 0, w: 100, h: 30 }, "x")).toMatchObject({ w: 300 });
+    expect(placeNote(wall, { x: 0, y: 0, w: 100, h: 30 }, "x")).toMatchObject({ h: noteSize("x").h });
+  });
+  it("is only as wide as its words, and maths is not counted by its code", () => {
+    expect(noteSize("Short.").w).toBeLessThan(200);
+    expect(noteSize("word ".repeat(30)).w).toBe(300);
+    expect(noteSize("$\\dfrac{\\sqrt{3}}{2}$").w).toBeLessThan(220);
+    expect(noteSize("x", true).h).toBeGreaterThan(noteSize("x").h + 40);      // room for Fixed, next
+  });
+  it("uses the size the screen measured when there is one", () => {
+    expect(noteFor([ink("a", 0, 0)], ["a"], "Fix it.", "n", { find: true, size: { w: 222, h: 111 } })!.after).toMatchObject({ w: 222, h: 111, data: { find: true } });
   });
   it("is as tall as its words", () => {
     expect(noteSize("word ".repeat(30)).h).toBeGreaterThan(noteSize("word").h + 80);
@@ -37,7 +46,7 @@ describe("the note itself", () => {
   it("remembers what it is about, so its line follows the ink and goes when the ink goes", () => {
     const c = noteFor(items, ["a", "b", "gone"], "Fix it.", "n1")!;
     expect(c.before).toBeNull();
-    expect(c.after).toMatchObject({ id: "n1", kind: "sticky", data: { text: "Fix it.", from: "cyph", of: ["a", "b"], color: "#c9f2c4" } });
+    expect(c.after).toMatchObject({ id: "n1", kind: "sticky", data: { text: "Fix it.", from: "cyph", of: ["a", "b"], color: "#d9f3d6" } });
     const board = [...items, c.after!];
     expect(leaders(board)).toHaveLength(1);
     const moved = board.map((i) => (i.kind === "stroke" ? { ...i, x: i.x - 500 } : i));
@@ -51,6 +60,13 @@ describe("the note itself", () => {
     expect(c.before).toBe(first);
     expect(c.after).toMatchObject({ id: "n1", x: 900, y: 900, data: { text: "New." } });
   });
+  it("a mistake never takes over an explanation he kept, nor the other way round", () => {
+    const kept = noteFor(items, ["a"], "Why it works.", "n1")!.after!;
+    expect(noteFor([...items, kept], ["a"], "Fix.", "n2", { find: true })).toMatchObject({ before: null, after: { id: "n2", data: { find: true } } });
+    const bad = noteFor(items, ["a"], "Fix.", "n1", { find: true })!.after!;
+    expect(noteFor([...items, bad], ["a"], "Why.", "n2")!.before).toBeNull();
+    expect(noteFor([...items, bad], ["a"], "Fix this.", "n2", { find: true })!.before).toBe(bad);
+  });
   it("keeps a short list even for a big circle", () => {
     const many = Array.from({ length: 300 }, (_, i) => ink("s" + i, i * 10, i));
     const c = noteFor(many, many.map((i) => i.id), "x", "n")!;
@@ -63,11 +79,11 @@ describe("the note itself", () => {
   });
 });
 
-it("the view that shows a place leaves room for his card and the palette", () => {
+it("the view that shows a place leaves room for his strip and the palette", () => {
   const c = camOn({ x: 5000, y: 3000, w: 600, h: 200 }, 1180, 820);
   expect(c.scale).toBeLessThanOrEqual(1.1);
   expect(5000 * c.scale + c.x).toBeGreaterThan(0);
-  expect(5600 * c.scale + c.x).toBeLessThan(1180 - 428);
-  expect(3000 * c.scale + c.y).toBeGreaterThan(70);
+  expect(5600 * c.scale + c.x).toBeLessThan(1180 - 90);
+  expect(3000 * c.scale + c.y).toBeGreaterThan(136);
   expect(camOn({ x: 0, y: 0, w: 9000, h: 100 }, 500, 820).scale).toBeGreaterThan(0);
 });

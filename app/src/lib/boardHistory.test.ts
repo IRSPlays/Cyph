@@ -11,6 +11,13 @@ describe("board undo and redo", () => {
     expect(u.apply).toEqual([{ del: "a" }]);
     expect(redo(u.history).apply).toEqual([{ put: it0("a") }]);
   });
+  it("leaves out what is no longer on the board: undoing a move must not bring back a note Cyph cleared", () => {
+    const h = record(EMPTY, [{ before: it0("gone", 0), after: it0("gone", 50) }, { before: it0("a", 0), after: it0("a", 50) }]);
+    const u = undo(h, new Set(["a"]));
+    expect(u.apply).toEqual([{ put: it0("a", 0) }]);
+    expect(redo(u.history, new Set(["a"])).apply).toEqual([{ put: it0("a", 50) }]);
+    expect(undo(record(EMPTY, [{ before: it0("b"), after: null }]), new Set()).apply).toEqual([{ put: it0("b") }]);
+  });
   it("undoes a move to where it was, and a delete by putting it back", () => {
     let h = record(EMPTY, [{ before: it0("a", 0), after: it0("a", 50) }]);
     h = record(h, [{ before: it0("b"), after: null }]);

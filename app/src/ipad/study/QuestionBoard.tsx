@@ -95,12 +95,14 @@ export interface QuestionBoardProps {
   /** being marked: the board holds still, so nothing is drawn that the marker did not see */
   busy?: boolean;
   lastWork?: string;
-  ask: { subject?: string; topic?: string; question: string };
+  /** left out where there is nothing to ask about yet (working written for the Tutor) */
+  ask?: { subject?: string; topic?: string; question: string };
+  back?: string; label?: string;
   onBack: () => void;
   onType: () => void;
 }
 
-export function QuestionBoard({ items, setItems, title, children, done, busy = false, lastWork, ask, onBack, onType }: QuestionBoardProps) {
+export function QuestionBoard({ items, setItems, title, children, done, busy = false, lastWork, ask, back = "Question", label = "Write out your answer", onBack, onType }: QuestionBoardProps) {
   useEffect(() => holdFullBoard(), []);
   const still = done || busy;
   const itemsRef = useRef(items);
@@ -154,13 +156,13 @@ export function QuestionBoard({ items, setItems, title, children, done, busy = f
 
   const root = (typeof document !== "undefined" && document.querySelector(".ip")) || null;
   const view = (
-    <div className={"nbf bdf qbf" + (side ? " side" : "")} role="dialog" aria-label="Write out your answer">
+    <div className={"nbf bdf qbf" + (side ? " side" : "")} role="dialog" aria-label={label}>
       <BoardCanvas items={items} tool={done ? "select" : tool} color={color} width={width} pencilOnly={pencilOnly}
         cam={cam} onCam={setCam} onUpsert={upsert} onDelete={del} onSelect={setSel} selectedId={sel} onPlace={place} />
       {!items.length && !done && <p className="qbf-hint" aria-hidden>Write your working anywhere on the board, like on paper.</p>}
 
       <header className="nbf-bar">
-        {!done && <button className="nbf-back" onClick={onBack}>‹ Question</button>}
+        {!done && <button className="nbf-back" onClick={onBack}>‹ {back}</button>}
         <span className="nbf-nm">{title}</span>
         <div className="bdf-right">
           {!done && <button className="nbf-btn" onClick={onType}>Type it instead</button>}
@@ -183,13 +185,13 @@ export function QuestionBoard({ items, setItems, title, children, done, busy = f
             <div className="qbf-body">
               {children}
               {lastWork && <LastWork id={lastWork} />}
-              <button className="qbf-ask" onClick={() => setPane("ask")}><Icon k="chat" size={15} /> Ask Cyph about this question</button>
+              {ask && <button className="qbf-ask" onClick={() => setPane("ask")}><Icon k="chat" size={15} /> Ask Cyph about this question</button>}
             </div>
           )
           : (
             <div className="qbf-askwrap">
               <button className="qbf-backq" onClick={() => setPane("q")}>‹ The question</button>
-              <Suspense fallback={<span className="ip-spin" />}><AskCyph subject={ask.subject} topic={ask.topic} question={ask.question} /></Suspense>
+              <Suspense fallback={<span className="ip-spin" />}><AskCyph subject={ask?.subject} topic={ask?.topic} question={ask?.question ?? ""} /></Suspense>
             </div>
           )}
       </aside>

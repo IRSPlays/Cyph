@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { boundsOf, gridStep, hitItem, lassoItems, MIN_ZOOM, onScreen, sameInk } from "../../lib/boardInk";
 import { alignTo, type Guide } from "../../lib/guides";
 import { Hold, straighten } from "../../lib/hold";
-import { leaders } from "../../lib/boardNotes";
+import { isNote, leaders } from "../../lib/boardNotes";
 import { COLORS, simplify } from "../../lib/ink";
 import { edgeAt, onEdge, rulerNow, type Ruler } from "../../lib/ruler";
 import { isEraserEnd, logPen, markPencil, pinchBegan, sawPencil, pinchTransform, shouldIgnoreTouch, type Cam, type FingerPair } from "../../lib/pencil";
@@ -12,6 +12,7 @@ import { pageImage } from "../../lib/resources";
 import { useResource } from "../../lib/store";
 import type { BoardItem } from "../../lib/types";
 import { useIPadPrefs } from "../kit";
+import { CyphNote } from "./CyphNote";
 import { ink } from "./Ink";
 
 export type BoardTool = "select" | "pen" | "hl" | "erase" | "lasso" | "sticky" | "shape" | "text";
@@ -47,7 +48,7 @@ const NOTHING: BoardItem[] = [];
  *  - `assist` (the iPad) adds the ruler, hold to straighten and alignment guides; the lasso needs `picked` and its callbacks
  *  Changes carry a key per gesture (a drag, an eraser sweep, typing in a note), so one gesture is one undo step. */
 export function BoardCanvas({
-  items, tool, color, width, pencilOnly, cam, onCam, onUpsert, onDelete, onSelect, selectedId, onPlace, assist = false, picked = NONE, onPick, onMovePicked, pickedBar, onInk,
+  items, tool, color, width, pencilOnly, cam, onCam, onUpsert, onDelete, onSelect, selectedId, onPlace, assist = false, picked = NONE, onPick, onMovePicked, pickedBar, onInk, onFixed,
 }: {
   items: BoardItem[];
   tool: BoardTool;
@@ -69,6 +70,8 @@ export function BoardCanvas({
   pickedBar?: React.ReactNode;
   /** a pen, eraser or lasso has gone down (not a pan, a zoom or a palm) */
   onInk?: () => void;
+  /** "Fixed, next" on one of Cyph's notes; without it the note just goes */
+  onFixed?: (id: string) => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const cvRef = useRef<HTMLCanvasElement>(null);
@@ -436,11 +439,11 @@ export function BoardCanvas({
         {still.map((it) => (
           <div
             key={it.id}
-            className={"bdf-item bdf-k-" + it.kind + (it.data?.clear ? " clear" : "") + (it.data?.from === "cyph" && it.data.of ? " cyph" : "") + (selectedId === it.id ? " sel" : "")}
+            className={"bdf-item bdf-k-" + it.kind + (it.data?.clear ? " clear" : "") + (isNote(it) ? " cyph" : "") + (selectedId === it.id ? " sel" : "")}
             style={{
-              left: it.x, top: it.y, width: it.w || undefined, height: it.h || undefined,
+              left: it.x, top: it.y, width: it.w || undefined, [isNote(it) ? "minHeight" : "height"]: it.h || undefined,
               ...(off && picked.has(it.id) ? { transform: `translate(${off.x}px, ${off.y}px)` } : {}),
-              ...(it.kind === "sticky" && it.data?.color ? { background: String(it.data.color) } : {}),
+              ...(it.kind === "sticky" && it.data?.color && !isNote(it) ? { background: String(it.data.color) } : {}),
             }}
             onPointerDown={(e) => {
               if (tool !== "select" || isEraserEnd(e)) return;
@@ -454,8 +457,8 @@ export function BoardCanvas({
             }}
           >
             {(it.kind === "pdf_page" || it.kind === "image") && !!it.data?.file_id && <PdfItemImg fileId={String(it.data.file_id)} />}
-            {it.data?.from === "cyph" && !!it.data.of && <b>Cyph</b>}
-            {it.kind === "sticky" && (
+            {isNote(it) && <CyphNote item={it} onFixed={onFixed ?? onDelete} onRemove={(id) => onDelete(id)} />}
+            {it.kind === "sticky" && !isNote(it) && (
               <textarea
                 value={String(it.data?.text ?? "")}
                 placeholder="Sticky note…"
@@ -481,7 +484,7 @@ export function BoardCanvas({
             })()}
             {it.kind === "shape" && <div className="bdf-shape">{String(it.data?.text ?? "")}</div>}
             {it.kind === "link" && <span className="bdf-link">{String(it.data?.title ?? it.data?.url ?? "Link")}</span>}
-            {selectedId === it.id && it.kind !== "connector" && it.kind !== "link" && (
+            {selectedId === it.id && !isNote(it) && it.kind !== "connector" && it.kind !== "link" && (
               <i
                 className="bdf-size"
                 aria-label="Resize"

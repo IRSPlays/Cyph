@@ -5,9 +5,11 @@ import "./notebook.css";
 import "./board.css";
 import { CyphPill, LookBoxes, useBoardCyph } from "./BoardCyph";
 import { CyphButton } from "./CyphButton";
+import { measureNote } from "./CyphNote";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { EMPTY, record, redo, undo, type Change, type Op } from "../../lib/boardHistory";
+import type { BoardCyph } from "../../lib/boardCyph";
 import { boardOf, fitCam, moveBy, nextZoom, recolour, textBoxFor } from "../../lib/boardInk";
 import { camOn } from "../../lib/boardNotes";
 import { BoardOutbox, waitingBoards } from "../../lib/boardOutbox";
@@ -16,7 +18,7 @@ import { getPencilOnly, setPencilOnly, type Cam } from "../../lib/pencil";
 import { studyBoards, studyLibrary } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
-import type { BoardItem, LookAsk } from "../../lib/types";
+import type { BoardItem, LookAsk, Pic } from "../../lib/types";
 import { closeCyph, errText, holdFullBoard, Icon, openCyph, Sheet, useOver } from "../kit";
 import { setOverStudy } from "../Over";
 import { BoardCanvas, type BoardTool } from "./BoardCanvas";
@@ -36,8 +38,9 @@ function outbox(bid: string): BoardOutbox {
   return o;
 }
 
-export function BoardFull({ boardId, subject, onClose, onNotebook }: {
-  boardId?: string; subject?: string; onClose: () => void; onNotebook: () => void;
+export function BoardFull({ boardId, subject, onClose, onNotebook, onChat = openCyph }: {
+  boardId?: string; subject?: string; onClose: () => void; /** left out on the phone, which has no notebook page to switch to */ onNotebook?: () => void;
+  /** opens the chat with Cyph: his panel on the iPad, the chat page on the phone */ onChat?: (draft?: string, pics?: Pic[]) => void;
 }) {
   const list = useResource(studyBoards());
   const lib = useResource(studyLibrary());
@@ -55,7 +58,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
   const [tool, setTool] = useState<BoardTool>("pen");
   const [width, setWidth] = useState(3);
   const [color, setColor] = useState(COLORS[0]);
-  const [pencilOnly, setPO] = useState(() => getPencilOnly());
+  const [pencilOnly, setPO] = useState(() => !!onNotebook && getPencilOnly());   // the phone has no Pencil: a finger always draws
   const [cam, setCam] = useState<Cam>(HOME);
   const [sel, setSel] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -102,14 +105,15 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
     toast(next ? "Pencil only: fingers pan and zoom." : "Touch and Pencil both draw.");
   };
 
+  const told = useRef<BoardCyph | null>(null);                      // Cyph hears of every change: a note goes once its writing is redone
   // commit changes the board and the server in one go; upsert / del / step also go on the undo history
   const commit = useCallback((puts: BoardItem[], dels: string[]) => {
     if (!activeId || (!puts.length && !dels.length)) return;
-    setItems((prev) => {
-      const put = new Map(puts.map((i) => [i.id, i])), gone = new Set(dels);
-      const next = prev.filter((x) => !gone.has(x.id)).map((x) => { const p = put.get(x.id); put.delete(x.id); return p ?? x; });
-      return [...next, ...put.values()];
-    });
+    told.current?.touch(puts, dels);
+    const put = new Map(puts.map((i) => [i.id, i])), gone = new Set(dels);
+    const next = itemsRef.current.filter((x) => !gone.has(x.id)).map((x) => { const p = put.get(x.id); put.delete(x.id); return p ?? x; });
+    itemsRef.current = [...next, ...put.values()];       // now, not at the next drawing: Cyph counts his notes straight after putting them down
+    setItems(itemsRef.current);
     if (dels.length) setSel((s) => (s && dels.includes(s) ? null : s));
     outbox(activeId).change(puts, dels);
   }, [activeId]);
@@ -129,8 +133,9 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
     commit([], [iid]);
   }, [commit]);
   const apply = (ops: Op[]) => commit(ops.flatMap((o) => ("put" in o ? [o.put] : [])), ops.flatMap((o) => ("del" in o ? [o.del] : [])));
-  const doUndo = () => { const r = undo(hist); setHist(r.history); apply(r.apply); };
-  const doRedo = () => { const r = redo(hist); setHist(r.history); apply(r.apply); };
+  const onBoard = () => new Set(itemsRef.current.map((i) => i.id));
+  const doUndo = () => { const r = undo(hist, onBoard()); setHist(r.history); apply(r.apply); };
+  const doRedo = () => { const r = redo(hist, onBoard()); setHist(r.history); apply(r.apply); };
 
   // what the lasso holds: each of these is one undo step
   const swap = (next: BoardItem[]) => { const was = new Map(itemsRef.current.map((i) => [i.id, i])); if (next.length) step(next.map((after) => ({ before: was.get(after.id)!, after }))); };
@@ -235,20 +240,23 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
   };
   const toChat = async (ids: string[], said: string) => {
     const bid = activeId, draft = said ? `You said: "${said}" ` : "";
-    if (!bid || !ids.length) { openCyph(draft); return; }
+    if (!bid || !ids.length) { onChat(draft); return; }
     try {
-      if (!(await outbox(bid).flush())) { toast("Cyph needs the internet to see what you circled."); openCyph(draft); return; }
+      if (!(await outbox(bid).flush())) { toast("Cyph needs the internet to see what you circled."); onChat(draft); return; }
       const p = await api.studyBoardPicture(bid, ids);
-      if (boardNow.current === bid) openCyph(draft, [{ ...p, url: `data:${p.mime};base64,${p.data}` }]);
-    } catch (e) { toast(errText(e)); if (boardNow.current === bid) openCyph(draft); }
+      if (boardNow.current === bid) onChat(draft, [{ ...p, url: `data:${p.mime};base64,${p.data}` }]);
+    } catch (e) { toast(errText(e)); if (boardNow.current === bid) onChat(draft); }
   };
   const { cyph, state: his } = useBoardCyph({
-    items: () => itemsRef.current, picked: () => picked, newId, step,
+    items: () => itemsRef.current, picked: () => picked, newId, step, put: commit, measure: measureNote,
+    later: (ms, run) => { const t = setTimeout(run, ms); return () => clearTimeout(t); },
     flush: () => (activeId ? outbox(activeId).flush() : Promise.resolve(false)),
     start: (ids, ask, q) => api.studyLook(activeId!, ids, ask, q), poll: api.studyLookAt, stop: api.studyLookStop,
     fly: (b) => fly(b ? camOn(b, innerWidth, innerHeight) : fitCam(itemsRef.current, innerWidth, innerHeight)),
     chat: (ids, said) => void toChat(ids, said), unpick: () => setPicked(new Set()), wait: (ms) => new Promise((ok) => setTimeout(ok, ms)), say: errText,
   }, activeId);
+  told.current = cyph;
+  useEffect(() => { if (loaded && loaded === activeId) cyph.sweep(); }, [loaded, activeId, cyph]);
   useEffect(() => {
     const ask = (what: LookAsk) => () => { closeCyph(); setPicked(new Set()); setTimeout(() => void cyph.look(what)); };
     setOverStudy(activeId && loaded === activeId ? {
@@ -268,7 +276,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
         <BoardCanvas key={activeId}
           items={items} tool={tool} color={color} width={width} pencilOnly={pencilOnly}
           cam={cam} onCam={(c) => { land(); setCam(c); }} onInk={() => { land(); cyph.penDown(); }} onUpsert={upsert} onDelete={del}
-          onSelect={setSel} selectedId={sel} onPlace={place}
+          onSelect={setSel} selectedId={sel} onPlace={place} onFixed={cyph.fixed}
           assist picked={picked} onPick={(ids) => setPicked(new Set(ids))} onMovePicked={movePicked}
           pickedBar={his.mode === "idle" && <LassoBar ink={inkPicked} reading={reading} onColor={colorPicked} onText={() => void readPicked()} onDelete={dropPicked} />}
         />
@@ -281,14 +289,14 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
             {boards.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
           </select>
         )}
-        <div className="nbf-seg" role="tablist" aria-label="Notebook or boards">
+        {onNotebook && <div className="nbf-seg" role="tablist" aria-label="Notebook or boards">
           <button role="tab" aria-selected="false" onClick={onNotebook}>Notebook</button>
           <button role="tab" aria-selected="true" className="on">Boards</button>
-        </div>
+        </div>}
         <div className="bdf-right">
-          <button className={"nbf-btn" + (pencilOnly ? " go" : "")} aria-pressed={pencilOnly} onClick={togglePencil} title="Apple Pencil only mode">
+          {onNotebook && <button className={"nbf-btn" + (pencilOnly ? " go" : "")} aria-pressed={pencilOnly} onClick={togglePencil} title="Apple Pencil only mode">
             {pencilOnly ? "Pencil only" : "Touch + Pencil"}
-          </button>
+          </button>}
           <button className="bdf-ic" aria-label="New board" title="New board" onClick={() => setNaming(true)}><Icon k="plus" size={18} /></button>
           <button className="bdf-ic" aria-label={importing ? "Importing the PDF" : "Import a PDF"} title="Import a PDF" disabled={importing} onClick={() => pdfPick.current?.click()}>
             {importing ? <span className="ip-spin" /> : <Icon k="pdf" size={18} />}
@@ -325,7 +333,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
       )}
 
       {activeId && loaded === activeId && !ov.open && <CyphPill state={his} circled={picked.size > 0} onTap={cyph.tap} onAsk={(q) => void cyph.look("own", q)} onAskClose={cyph.tap} />}
-      {!(activeId && loaded === activeId) && !ov.open && <div className="bcy"><CyphButton open={false} onToggle={openCyph} /></div>}
+      {!(activeId && loaded === activeId) && !ov.open && <div className="bcy"><CyphButton open={false} onToggle={() => onChat()} /></div>}
 
       {naming && (
         <Sheet onClose={() => setNaming(false)} center>

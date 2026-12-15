@@ -22,6 +22,8 @@ const Chat = lazy(() => import("./Chat").then((m) => ({ default: m.Chat })));
 const Plan = lazy(() => import("./Plan").then((m) => ({ default: m.Plan })));
 const Study = lazy(() => import("./Study").then((m) => ({ default: m.Study })));
 const Tool = lazy(() => import("./Study").then((m) => ({ default: m.Tool })));
+const TutorPage = lazy(() => import("./Tutor").then((m) => ({ default: m.TutorPage })));
+const BoardPage = lazy(() => import("./Board").then((m) => ({ default: m.BoardPage })));
 const StudyCards = lazy(() => import("./StudyCards").then((m) => ({ default: m.StudyCards })));
 const More = lazy(() => import("./More").then((m) => ({ default: m.More })));
 const Settings = lazy(() => import("./More").then((m) => ({ default: m.Settings })));
@@ -44,7 +46,9 @@ function screenOf(s: Screen, unpair: () => void) {
     case "widgets": return <Widgets />;
     case "alerts": return <Alerts />;
     case "settings": return <Settings onUnpaired={unpair} />;
-    case "tool": return <Tool tool={s.tool} subject={s.subject} />;
+    case "tool": return <Tool key={s.tool + (s.note ?? "")} tool={s.tool} subject={s.subject} note={s.note} />;
+    case "board": return <BoardPage id={s.id} />;
+    case "tutor": return <TutorPage id={s.id} />;
     case "cards3": return <StudyCards subject={s.subject} />;
   }
 }

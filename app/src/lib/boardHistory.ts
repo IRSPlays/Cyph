@@ -30,14 +30,17 @@ const toward = (c: Change, side: "before" | "after"): Op => {
   return it ? { put: it } : { del: idOf(c) };
 };
 
-export function undo(h: History): { history: History; apply: Op[] } {
+/** `on`: what is on the board now. A move of something that has gone since (Cyph clears his own notes) is left out. */
+const still = (on?: Set<string>) => (c: Change) => !on || !c.before || !c.after || on.has(idOf(c));
+
+export function undo(h: History, on?: Set<string>): { history: History; apply: Op[] } {
   const step = h.past[h.past.length - 1];
   if (!step) return { history: h, apply: [] };
-  return { history: { past: h.past.slice(0, -1), future: [...h.future, step] }, apply: [...step.changes].reverse().map((c) => toward(c, "before")) };
+  return { history: { past: h.past.slice(0, -1), future: [...h.future, step] }, apply: [...step.changes].reverse().filter(still(on)).map((c) => toward(c, "before")) };
 }
 
-export function redo(h: History): { history: History; apply: Op[] } {
+export function redo(h: History, on?: Set<string>): { history: History; apply: Op[] } {
   const step = h.future[h.future.length - 1];
   if (!step) return { history: h, apply: [] };
-  return { history: { past: [...h.past, step], future: h.future.slice(0, -1) }, apply: step.changes.map((c) => toward(c, "after")) };
+  return { history: { past: [...h.past, step], future: h.future.slice(0, -1) }, apply: step.changes.filter(still(on)).map((c) => toward(c, "after")) };
 }

@@ -1,4 +1,6 @@
 """Study writing, marking and cards use Nemotron 3.5 only: no fallback to another model, and no Gemini for writing."""
+import json
+
 import httpx
 
 from cyph import openrouter
@@ -180,3 +182,24 @@ def test_a_busy_minute_is_not_called_the_end_of_the_day(monkeypatch):
     with pytest.raises(study.StudyError) as e:
         ai.generate("s", "p")
     assert "8 am" in str(e.value)
+
+
+def test_one_question_can_think_less_than_the_rest(monkeypatch):
+    from cyph import openrouter
+    import httpx
+    monkeypatch.setattr(openrouter.LIMIT, "until", 0.0)
+    seen = []
+
+    def answer(req):
+        seen.append(json.loads(req.content)["reasoning"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+    ai = OpenRouterStudyAI()
+    ai._or = openrouter.openrouter_generate(models=["m"], json_mode=False, key="k", transport=httpx.MockTransport(answer))
+    ai.generate_at("low", "s", "p")
+    ai.generate_at("off", "s", "p")
+    ai.generate("s", "p")
+    assert seen == [{"effort": "low", "exclude": True}, {"enabled": False}, {"effort": "medium", "exclude": True}]
+
+
+def test_a_number_for_the_effort_is_a_hard_limit_on_thinking():
+    assert openrouter.reasoning(True, "2500") == {"max_tokens": 2500, "exclude": True}

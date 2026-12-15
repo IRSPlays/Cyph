@@ -70,3 +70,17 @@ describe("study over the mock server", () => {
     await expect(call(s, "PATCH", `/study/boards/${b.id}`, {})).rejects.toMatchObject({ status: 422 });
   });
 });
+
+describe("the Tutor over the mock server", () => {
+  it("starts a chat, answers it, keeps it, and deletes it", async () => {
+    const s = server();
+    const c = await call(s, "POST", "/study/tutor/threads", { text: "why is it quadratic?", images: [] });
+    expect(c.turns.map((t: { id: string; who: string; state: string }) => [t.who, t.state])).toEqual([["me", "done"], ["cyph", "run"]]);
+    let now = c;
+    for (let i = 0; i < 6 && now.turns[1].state === "run"; i++) now = await call(s, "GET", `/study/tutor/threads/${c.id}`);
+    expect(now.turns[1].state).toBe("done"); expect(now.turns[1].body.verdict).toBeTruthy();
+    expect((await call(s, "GET", "/study/tutor/threads")).threads.map((t: { id: string; who: string; state: string }) => t.id)).toContain(c.id);
+    await call(s, "DELETE", `/study/tutor/threads/${c.id}`);
+    expect((await call(s, "GET", "/study/tutor/threads")).threads.map((t: { id: string; who: string; state: string }) => t.id)).not.toContain(c.id);
+  });
+});

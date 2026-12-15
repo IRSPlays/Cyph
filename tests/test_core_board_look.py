@@ -8,7 +8,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from cyph.core.board_look import Looks, plain
+from cyph.core import board_look
+from cyph.core.board_look import Looks, tidy
 from cyph.core.study import StudyError, StudyService, StudyStore
 
 
@@ -125,7 +126,7 @@ def test_his_own_question_and_an_explanation(tmp_path):
     svc, bid, looks = setup(tmp_path, ai)
     r = looks.start(svc, bid, "own", "Why does it go below zero?", ids=["a0"])
     assert "Why does it go below zero?" in ai.calls[0][1]
-    assert r["reply"] == "Sine is the y-value, so it goes below zero." and r["note"] == "sin 270\u00b0 = \u22121"
+    assert r["reply"] == "Sine is the $y$-value, so it goes below zero." and r["note"] == "sin 270\u00b0 = \u22121"
     assert looks.start(svc, bid, "explain", ids=["a0"])["state"] == "done"
 
 
@@ -174,9 +175,56 @@ def test_it_runs_on_its_own_and_can_be_stopped(tmp_path):
         looks.get("nope")
 
 
-def test_maths_comes_out_as_plain_text():
-    assert plain(r"$\sin 270^\circ = -1$ and $\frac{\sqrt{3}}{2}$, $x^2$, \theta, \pi, \(a \times b\)") == "sin 270\u00b0 = \u22121 and \u221a3/2, x\u00b2, \u03b8, \u03c0, a \u00d7 b"
-    assert plain("a well-known **fact** costs $5") == "a well-known fact costs $5"
+def test_maths_stays_as_latex_the_app_can_draw():
+    assert tidy(r"\(a \times b\) and \[x^2\]") == r"$a \times b$ and $$x^2$$"
+    assert tidy(r"**$\sin 270^\circ$** is __-1__") == "$\\sin 270^\\circ$ is \u22121"
+    assert tidy("$\x0crac{1}{2}$") == r"$\frac{1}{2}$"                          # JSON ate the backslash
+    assert tidy(r"\theta is 2 \times 45^\circ") == "\u03b8 is 2 \u00d7 45\u00b0"               # no dollars round it: plain symbols
+    assert tidy("a well-known fact costs $5") == "a well-known fact costs $5"
+
+
+def test_a_maths_note_is_never_cut_in_the_middle():
+    long = "Use $" + "x+" * 200 + "1$ here."
+    assert tidy(long, 60).count("$") % 2 == 0
+    assert len(tidy("word " * 100, 60)) <= 61
+
+
+def test_a_mistake_shows_as_soon_as_it_is_sure_not_at_the_end(tmp_path):
+    ai, gate = AI(wrong=[{"tag": "T1", "note": "a"}, {"tag": "T2", "note": "b"}]), threading.Event()
+    real, seconds = ai.generate, []
+
+    def slow(system, prompt, parts=(), model=None):
+        if '"readings"' in prompt:
+            seconds.append(1)
+            if len(seconds) == 2:
+                gate.wait(5)
+        return real(system, prompt, parts)
+    ai.generate = slow
+    svc, bid, looks = setup(tmp_path, ai, inline=False)
+    r = looks.start(svc, bid, "check")
+    for _ in range(100):
+        r = looks.get(r["id"])
+        if r["finds"] and len(seconds) == 2:
+            break
+        time.sleep(0.02)
+    assert r["state"] == "run" and len(r["finds"]) == 1 and r["again"] == 1 and len(seconds) == 2     # both second looks at once
+    gate.set()
+    for _ in range(100):
+        r = looks.get(r["id"])
+        if r["state"] != "run":
+            break
+        time.sleep(0.02)
+    assert len(r["finds"]) == 2 and r["again"] == 0
+
+
+def test_he_thinks_as_long_as_the_board_is_set_to(tmp_path):
+    ai, seen = AI(), []
+    ai.generate_at = lambda effort, system, prompt, parts=(): (seen.append(effort), ai.generate(system, prompt, parts))[1]
+    svc, bid, looks = setup(tmp_path, ai)
+    looks.start(svc, bid, "check")
+    looks.start(svc, bid, "explain", ids=["a0"])
+    from cyph.core import board_look
+    assert seen == [board_look.QUICK, board_look.QUICK]
 
 
 def test_the_routes(tmp_path):
@@ -284,3 +332,11 @@ def test_writing_on_a_picture_is_seen_with_the_picture(tmp_path):
     assert part["mime"] == "image/jpeg"                                      # a photo as PNG is megabytes
     px = Image.open(io.BytesIO(part["data"])).convert("RGB").getpixel((2, 2))
     assert px[0] > 170 and px[1] < 80
+
+
+def test_a_few_lines_are_checked_quickly_and_a_crowded_part_gets_longer():
+    """Measured on his board (2026-12-15): capped thinking caught the wrong sine in a third of the time, but missed the wrong graph."""
+    ink = lambda n: [{"kind": "stroke"}] * n
+    assert board_look.check_think(ink(28)) == board_look.QUICK and board_look.QUICK.isdigit()
+    assert board_look.check_think(ink(282)) == "low"
+    assert board_look.check_think(ink(5) + [{"kind": "image"}]) == "low"          # a PDF page or a photo: nobody knows how much is on it

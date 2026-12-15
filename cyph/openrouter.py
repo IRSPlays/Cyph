@@ -38,9 +38,14 @@ def reasoning_from_env() -> bool:
     return (env_get("CYPH_OR_REASONING") or "on").strip().lower() not in ("0", "off", "false", "no")
 
 
-def reasoning(on: bool = True) -> dict:
-    """The thinking part of a request, the same for chat, study and the background jobs."""
-    return {"effort": (env_get("CYPH_OR_REASONING_EFFORT") or "medium").strip().lower(), "exclude": True} if on else {"enabled": False}
+def reasoning(on: bool = True, effort: str = "") -> dict:
+    """The thinking part of a request, the same for chat, study and the background jobs unless one asks for less ("off": none;
+    a number is a hard limit in tokens, the one setting that reliably makes it quicker)."""
+    if not on or effort == "off":
+        return {"enabled": False}
+    if effort.isdigit():
+        return {"max_tokens": int(effort), "exclude": True}
+    return {"effort": effort or (env_get("CYPH_OR_REASONING_EFFORT") or "medium").strip().lower(), "exclude": True}
 
 
 OUT_OF_REQUESTS = ("[sad] I have used up today's free thinking on OpenRouter, so I cannot answer until it resets "
@@ -263,7 +268,7 @@ def openrouter_generate(models: list[str] | None = None, json_mode: bool = True,
     import httpx
     models = models or models_from_env("CYPH_OR_LIGHT_MODELS", LIGHT_MODELS)
 
-    def generate(prompt: str, system: str = "", parts=()) -> str:
+    def generate(prompt: str, system: str = "", parts=(), effort: str = "") -> str:
         k = key or load_key()
         if not k:
             raise RuntimeError("no OPENROUTER_API_KEY (environment or cyph/.env)")
@@ -272,7 +277,7 @@ def openrouter_generate(models: list[str] | None = None, json_mode: bool = True,
         content = [{"type": "text", "text": prompt}] + list(parts) if parts else prompt
         msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
         body = {"model": models[0], "messages": to_openrouter(msgs), "max_tokens": max_tokens + REASONING_EXTRA_TOKENS, "temperature": 0.2,
-                "reasoning": reasoning()}
+                "reasoning": reasoning(effort=effort)}
         if len(models) > 1:
             body["models"] = models
         if json_mode:

@@ -1,7 +1,6 @@
-/* Study on the iPad: the same four places as the PC (Today, My notes, Questions, Weak spots) plus the Notebooks and Boards
-   shelves (by subject, then topic), as a pill strip that slides the page the way you moved,
-   with Cyph pinned beside the page saying what to do next. The old daily views and tools sit behind "More tools", and
-   the Pencil still opens the notebook. Everything is the same server, data and session as the PC and the phone. */
+/* Study on the iPad: the same four places as the phone (Today, Tutor, Notes, Practice), each with its pages as a second row
+   (places.ts), as a pill strip that slides the page the way you moved. Cyph can stay pinned beside the page saying what to
+   do next, and the Pencil still opens the notebook. Everything is the same server, data and session as the PC and the phone. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { firstPage, localDay, rowLabel, shelf } from "../../lib/notesCheck";
@@ -27,29 +26,22 @@ import { BoardFull } from "./BoardFull";
 import { Shelf } from "./Shelf";
 import { BlurtStart } from "./Blurt";
 import { AskCyph } from "./Lesson";
-import { Cards, Inbox, Library, Notes, Practice, Side, Tutor } from "./Parts";
+import { Cards, Inbox, Library, Notes, Practice, Side } from "./Parts";
 import { Debrief, DEVICE, Runner } from "./Session";
 import "katex/dist/katex.min.css";
 import "./notebook.css";
 import { CyphNotes } from "./CyphNotes";
-import { type Place, PLACES, questionFocus } from "./places";
+import { TutorCard } from "../../study3/Tutor";
+import { asView, GROUPS, ORDER, placeOf, questionFocus, type Place, type View } from "./places";
+import { AddWorking, TutorPad } from "./TutorPad";
 
-type ToolT = "debrief" | "inbox" | "library" | "pages" | "cards" | "ask" | "tutor" | "practice" | "notebook";
-type View = Place | ToolT;
-const ORDER: string[] = PLACES.map(([k]) => k);
-const TOOLS: [ToolT, string][] = [["debrief", "Debrief"], ["inbox", "Inbox"], ["library", "Library"], ["pages", "Notes"], ["cards", "Cards"], ["ask", "Ask Cyph"], ["tutor", "Tutor"], ["practice", "Practice"], ["notebook", "Notebook"]];
 const TITLE: Record<View, [string, string]> = {
   today: ["", ""], notes: ["Your", "notes"], cyphnotes: ["Cyph's", "notes"], notebooks: ["Your", "notebooks"], questions: ["Your", "questions"], weak: ["Where you're", "weak"], boards: ["Your", "boards"],
   debrief: ["Okay,", "spill"], inbox: ["Filed", "today"], library: ["What Cyph", "knows"], pages: ["Your", "pages"], cards: ["Your", "cards"],
-  ask: ["Ask", "Cyph"], tutor: ["Step by", "step"], practice: ["Exam", "practice"], notebook: ["Your", "notebook"],
+  ask: ["Ask", "Cyph"], tutor: ["", ""], papers: ["Past", "papers"], notebook: ["Your", "notebook"],
 };
-const VIEWS = [...PLACES, ...TOOLS].map(([k]) => k as string);
-const SUBJECTED: View[] = ["cyphnotes", "notebooks", "boards", "pages", "cards", "ask", "tutor", "practice", "notebook"];
+const SUBJECTED: View[] = ["cyphnotes", "notebooks", "boards", "pages", "cards", "ask", "papers", "notebook"];
 const DOWN = "I can't reach Cyph's server right now. Check that it's switched on, then press Retry.";
-// what the tabs were called before the four places: the nearest place now
-const OLD: Record<string, View> = { now: "today", notes: "pages", board: "boards" };
-const asView = (t: string | null): View | null => (t ? (OLD[t] ?? (VIEWS.includes(t) ? (t as View) : null)) : null);
-
 /** Handoffs that are more than a place (the blurt sheet's "Sort the cards" and "Explain the gaps"): Study takes them once
  *  it is mounted, so they stay in sessionStorage for it. */
 const SPECIAL = ["sort", "ask"];
@@ -91,7 +83,8 @@ export function Study() {
   const first = useRef<View | null>(null);
   if (first.current == null) first.current = firstView();
   const [view, setViewRaw] = useState<View>(first.current === "notebook" ? "notes" : first.current);
-  const [tools, setTools] = useState(() => TOOLS.some(([k]) => k === view));
+  const [chat, setChat] = useState<string | null>(null);      // the Tutor chat that is open; null: a new question
+  const lastIn = useRef<Partial<Record<Place, View>>>({});    // the page each place was left on
   const [subj, setSubj] = useState<string | undefined>(undefined);
   const [sess, setSess] = useState<SessionView | null>(null);
   const [topic, setTopic] = useState<string | undefined>(undefined);
@@ -105,12 +98,12 @@ export function Study() {
     const openSess = (id: string | null) => { if (id) void api.studySession(id).then((v) => { setSess(v); setView("questions"); }).catch((e) => toast(errText(e))); };
     const k = () => {
       const raw = sessionStorage.getItem("ip.study.tab") ?? "";
-      if (raw === "sort") { sessionStorage.removeItem("ip.study.tab"); setTools(false); setView("notes"); setSorting(true); }
+      if (raw === "sort") { sessionStorage.removeItem("ip.study.tab"); setView("notes"); setSorting(true); }
       else if (raw === "ask") {
         sessionStorage.removeItem("ip.study.tab");
         const a = takeAsk();
         if (a) { setSubj(a.subject ?? undefined); setAskSeed(a.seed); }
-        setTools(true); setView("ask");
+        setViewRaw("ask");
       }
       const t = asView(raw);
       if (t) { sessionStorage.removeItem("ip.study.tab"); if (t === "notebook") openNotebook(); else setView(t); }
@@ -138,7 +131,7 @@ export function Study() {
   useLayoutEffect(() => {
     const on = strip.current?.querySelector<HTMLElement>("button.on");
     setInd((p) => (on ? { x: on.offsetLeft, w: on.offsetWidth, on: !!p } : null));
-  }, [view, tools, sess]);
+  }, [view, sess]);
   const subjects = today.data?.subjects ?? [];
   const cur = subjects.find((s) => s.id === subj);
   const d = now.data;
@@ -152,7 +145,10 @@ export function Study() {
       invalidate("study");
     } catch (e) { toast(errText(e)); }
   };
-  const go = (to: "debrief" | "inbox" | "library", t?: string) => { if (to === "library") setTopic(t); setTools(true); setView(to); };
+  const go = (to: "debrief" | "inbox" | "library", t?: string) => { if (to === "library") setTopic(t); setView(to); };
+  const openTutor = (id: string | null) => { setChat(id); setView("tutor"); };
+  const place = placeOf(view), group = GROUPS.find((g) => g.k === place)!;
+  lastIn.current[place] = group.views.some(([k]) => k === view) ? view : lastIn.current[place];
   const leave = () => { setSess(null); invalidate("study"); };
   const retry = () => { void now.refresh(); invalidate("study"); };
 
@@ -202,6 +198,7 @@ export function Study() {
       const [a, b] = t.includes(", ") ? t.split(/, (.*)/s) : [t, ""];
       return { p: new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Singapore" }), h: <>{a}{b && <>, <i>{b}</i></>}</> };
     }
+    if (view === "tutor") return null;                    // the chat needs the height, and says itself what it is
     const [a, b] = TITLE[view];
     return { p: SUBJECTED.includes(view) ? (cur ? cur.name : "All subjects") : "Study", h: <>{a} <i>{b}</i></> };
   })();
@@ -209,9 +206,12 @@ export function Study() {
   const body = (() => {
     switch (view) {
       case "today": return d ? (
+        <div className="ip-today2"><div>
+        <TutorCard device="ipad" recent={4} onOpen={openTutor} extra={<AddWorking chat={null} />} />
         <div className="ip-s3today">
           <MissionPath now={d} device="desk" onStart={() => void start()} onResize={(m) => setMinutes(m)} onNotes={openTodaysNotes} />
           <p className="ip-small" style={{ marginTop: 12 }}>{budgetLine(d.budget)}</p>
+          <button className="ip-chip" style={{ alignSelf: "flex-start" }} onClick={() => go("debrief")}>{d.debrief.done ? "Debrief done ✓" : "Tell Cyph about school"}</button>
           {(d.root_checks ?? []).slice(0, 3).length > 0 && (
             <section className="s3-coming" aria-label="Coming up after">
               <p className="s3-coming-h">Coming up after</p>
@@ -219,7 +219,9 @@ export function Study() {
             </section>
           )}
         </div>
+        </div></div>
       ) : null;
+      case "tutor": return <TutorPad id={chat} subjects={subjects} onOpen={setChat} onAsk={() => setView("ask")} onOpenNote={(id) => { setNote(id); setSubj(undefined); setView("pages"); }} />;
       case "notes": return sorting
         ? <Triage onDone={() => { setSorting(false); void drafts.refresh(); }} />
         : <div className="ip-col" style={{ gap: 14 }}>
@@ -244,8 +246,7 @@ export function Study() {
       case "pages": return <Notes subject={subj} subjects={subjects} openId={note} setOpenId={setNote} />;
       case "cards": return <div className="ip-sgrid"><Cards subject={subj} today={today.data} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
       case "ask": return <div className="ip-sgrid"><AskCyph key={(subj ?? "all") + (askSeed ?? "")} seed={askSeed} subject={cur?.name} title={cur ? `Ask Cyph · ${cur.name}` : "Ask Cyph"} suggest={[...(today.data?.weak ?? []).filter((w) => !subj || w.subject_id === subj).slice(0, 2).map((w) => `Show me ${w.name}`), "How do I remember what I just learned?"]} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
-      case "tutor": return <div className="ip-sgrid"><Tutor subject={subj} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
-      case "practice": return <div className="ip-sgrid"><Practice subject={subj} subjects={subjects} setSubject={setSubj} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
+      case "papers": return <div className="ip-sgrid"><Practice subject={subj} subjects={subjects} setSubject={setSubj} /><Side today={today.data} subject={subj} refresh={() => void today.refresh()} /></div>;
       case "notebook": return <Notebooks key={subj ?? "all"} subject={subj} />;
     }
   })();
@@ -253,20 +254,18 @@ export function Study() {
   return (
     <div className="ip-page fill ip-study">
       {!focus && <>
-      <div className="ip-hd" style={{ marginBottom: 16 }}>
-        <div key={view} className="ip-shead"><p>{head.p}</p><h2>{head.h}</h2></div>
+      {(head || (sess && view !== "questions")) && <div className="ip-hd" style={{ marginBottom: 16 }}>
+        {head && <div key={view} className="ip-shead"><p>{head.p}</p><h2>{head.h}</h2></div>}
         <span className="ip-sp" />
         {sess && view !== "questions" && <button className="ip-chip go" onClick={() => setView("questions")}>Back to the session</button>}
-      </div>
+      </div>}
       <div className="ip-stabs" role="tablist" aria-label="Study places" ref={strip}>
         {ind && <span className={"ip-stab-ind" + (ind.on ? " go" : "")} aria-hidden="true" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} />}
-        {PLACES.map(([k, n]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{n}{k === "questions" && sess ? " ●" : ""}</button>)}
-        <i />
-        <button aria-expanded={tools} className={TOOLS.some(([k]) => k === view) ? "on" : ""} onClick={() => setTools(!tools)}>{tools ? "Fewer tools" : "More tools"}</button>
+        {GROUPS.map((g) => <button key={g.k} role="tab" aria-selected={place === g.k} className={place === g.k ? "on" : ""} onClick={() => setView(place === g.k ? g.views[0][0] : lastIn.current[g.k] ?? g.views[0][0])}>{g.name}{g.k === "practice" && sess ? " ●" : ""}</button>)}
       </div>
-      {tools && (
-        <div className="ip-subs" aria-label="More tools">
-          {TOOLS.map(([k, n]) => <button key={k} className={view === k ? "on" : ""} onClick={() => (k === "notebook" ? openNotebook({ subject: subj }) : setView(k))}>{n}{k === "cards" && today.data?.stats.due ? ` · ${today.data.stats.due}` : ""}</button>)}
+      {group.views.length > 1 && (
+        <div className="ip-subs ip-views" role="tablist" aria-label={group.name}>
+          {group.views.map(([k, n]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{n}{k === "cards" && today.data?.stats.due ? ` ${today.data.stats.due}` : ""}{k === "questions" && sess ? " ●" : ""}</button>)}
         </div>
       )}
       {SUBJECTED.includes(view) && (

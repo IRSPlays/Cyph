@@ -1,5 +1,6 @@
 import { Rich } from "./Rich";
 import { useEffect, useRef, useState } from "react";
+import { hasMaths } from "../lib/rich";
 import { useArm } from "../lib/armStore";
 import { parseMood } from "../lib/chat";
 import { useBrain } from "../lib/brain";
@@ -191,7 +192,7 @@ function Chat() {
         </div>
       );
     } else if (m.role === "cyph") {
-      row = <div className={"m" + (m === latest ? " now" : "")}>{(() => { const b = parseMood(m.text).body; return b.includes("$") ? <Rich text={b} inline /> : b; })()}{m.streaming && <span className="caret" />}</div>;
+      row = <div className={"m" + (m === latest ? " now" : "")}>{(() => { const b = parseMood(m.text).body; return hasMaths(b) ? <Rich text={b} inline /> : b; })()}{m.streaming && <span className="caret" />}</div>;
     } else {
       row = <div className={"m t" + (m.ok === false || m.role === "system" ? " bad" : "")}>⚙ {m.text}{m.role === "event" ? (m.ok === false ? " failed" : " ok") : ""}</div>;
     }

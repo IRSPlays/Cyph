@@ -372,13 +372,26 @@ export interface InkStroke { c: string; w: number; pts: number[][]; k?: string }
 export interface StudyPageRef { id: string; idx: number; background: string; image_id?: string }
 export interface StudyNotebook { id: string; subject_id: string | null; title: string; updated: string; topic_id?: string; topic?: string; pages: StudyPageRef[] }
 export interface StudyPage { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string; image_id?: string }
+/** The Tutor: one chat about one question. Cyph's turns are worked out on the server, a step at a time; the app asks how it is going. */
+export interface TutorThread { id: string; subject_id: string | null; subject: string; title: string; created: string; updated: string; state: "run" | "done" | "error" | "stopped"; solved: boolean }
+export interface TutorStep { k: "read" | "solve" | "check" | "again"; state: "now" | "done"; /** how many lines, or which one */ n?: number }
+export interface TutorLine { t: string; mark: "ok" | "wrong" | "stuck" | "" }
+export interface TutorBody {
+  question: string; solution: string; answer: string; verdict: string; lines: TutorLine[]; why_title: string; why: string; step: string; done: boolean;
+  cite: { note_id: string; title: string; quote: string } | null;
+}
+export interface TutorTurn {
+  id: string; who: "me" | "cyph"; want: string; text: string; pics: string[]; /** empty until he has answered */ body: Partial<TutorBody>;
+  steps: TutorStep[]; state: "run" | "done" | "error" | "stopped"; error: string; created: string;
+}
+export interface TutorChat { id: string; subject_id: string | null; subject: string; title: string; created: string; updated: string; turns: TutorTurn[] }
 export interface BoardItem { id: string; kind: "stroke" | "text" | "sticky" | "shape" | "connector" | "image" | "pdf_page" | "link"; x: number; y: number; w: number; h: number; data: Record<string, unknown> }
 export interface StudyBoard { id: string; subject_id: string | null; title: string; updated: string; topic_id?: string; topic?: string; items: BoardItem[] }
 /** Cyph looking at a board: at what was circled, or at all of it a part at a time. It runs on the server; the app asks how it is going. */
 export interface LookPart { x: number; y: number; w: number; h: number; state: "wait" | "now" | "done" | "lost" }
 export interface LookFind { note: string; of: string[]; x: number; y: number; w: number; h: number }
 export type LookAsk = "check" | "explain" | "own" | "next";
-export interface Look { id: string; board: string; ask: LookAsk; state: "run" | "done" | "error" | "stopped"; reply: string; note: string; error: string; finds: LookFind[]; parts: LookPart[] }
+export interface Look { id: string; board: string; ask: LookAsk; state: "run" | "done" | "error" | "stopped"; reply: string; note: string; error: string; finds: LookFind[]; parts: LookPart[]; /** how many it is reading a second time */ again: number; unsure: number }
 /** A board as the shelf lists it: no items, only how many. */
 export interface StudyBoardRow { id: string; subject_id: string | null; title: string; updated: string; topic_id?: string; topic?: string; items?: number }
 /** Rename, move to a subject, or file under a topic (a topic id, or a name made if new). Only what is given changes. */

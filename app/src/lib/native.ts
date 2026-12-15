@@ -39,7 +39,7 @@ interface Bridge {
   widgetCount?(name: string): number;
   pinWidget?(name: string): boolean;
 }
-export const native = (window as unknown as { CyphNative?: Bridge }).CyphNative;
+export const native = (typeof window === "undefined" ? undefined : (window as unknown as { CyphNative?: Bridge }).CyphNative);
 export const hasNative = !!native;
 
 /** Epoch ms for a Singapore date and HH:MM (the plan is kept in Singapore time) */

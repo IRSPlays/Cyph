@@ -1,0 +1,101 @@
+/* The Tutor, phone and iPad (docs/mockups/study3/tutor.html). Colours come from .ph / .ip, the app it sits in. */
+:where(.tt-card,.tt-conv,.tt-list,.tt-work,.tt-menu,.tt-err,.tt-hint,.tt-st){font:400 14px/1.55 "DM Mono",ui-monospace,monospace;color:var(--tx)}
+:is(.tt-card,.tt-conv,.tt-list,.tt-work) h4{font:500 13px/1.4 "DM Mono",monospace;color:var(--ne);margin:18px 0 4px;letter-spacing:0;text-transform:none}
+:is(.tt-card,.tt-conv,.tt-list,.tt-menu,.tt-err) button:focus-visible,.tt-menu select:focus-visible{outline:2px solid var(--ne);outline-offset:2px}
+.tt-row{display:flex;gap:12px;align-items:center}.tt-row.top{align-items:flex-start}.tt-row.g{margin-top:14px;gap:8px;flex-wrap:wrap}
+.tt-row>div{min-width:0;flex:1}
+.tt-face{flex:none;border-radius:16px;background:#0d1a10;border:1px solid var(--ln2);display:block;overflow:hidden}
+.tt-spin{flex:none;display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--ln2);border-top-color:var(--ne);animation:tt-turn .9s linear infinite;vertical-align:-2px}
+@keyframes tt-turn{to{transform:rotate(1turn)}}
+.tt-sp{flex:1}
+.tt-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;background:var(--pn2);border:1px solid var(--ln2);color:var(--tx);font:400 13px "DM Mono",monospace;white-space:nowrap}
+.tt-btn:not(:disabled):active{transform:scale(.96)}.tt-btn:disabled{opacity:.5}
+.tt-btn.go{background:var(--ne);border-color:var(--ne);color:#0b1a0d;font-weight:500}
+.tt-btn.bad{border-color:#6a2018;color:#ff9b8a}
+.tt-ib{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--pn2);border:1px solid var(--ln2);color:var(--tx)}
+.tt-ib.go{background:var(--ne);border-color:var(--ne);color:#0b1a0d}.tt-ib.go:disabled{background:var(--pn2);border-color:var(--ln2);color:var(--dim)}
+.tt-ib.rec{background:#3a1712;border-color:var(--co);color:var(--co)}
+.tt-hint{color:#a5b395;font-size:13px}
+.tt-st{display:flex;gap:10px;align-items:center;color:#b9c6ab;font-size:13px;padding:10px 0}
+.tt-err{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0;padding:12px 14px;border:1px solid #6a3a2a;border-radius:14px;background:#1d120c;color:#f5c0ae;font-size:13px}
+
+/* the card on Study's first page */
+.tt-card{border:1px solid #3f7a4a;background:#14210f;border-radius:22px;padding:16px;margin-bottom:14px;min-width:0}
+.tt-card h3{font:400 23px/1.15 "Instrument Serif",serif}.tt-card p{color:#b9c6ab;font-size:13px;margin-top:4px}
+.tt-card.ipad{padding:22px}.tt-card.ipad h3{font-size:30px}.tt-card.ipad p{font-size:14px}
+.tt-card.phone .tt-row.g .tt-btn{flex:1}
+.tt-card .tt-cmp{margin-top:16px;padding:0}
+.tt-cont{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center;width:100%;min-height:44px;text-align:left;border-top:1px solid var(--ln2);margin-top:14px;padding-top:12px;font-size:13px;color:var(--tx)}
+.tt-cont+.tt-cont{margin-top:10px}.tt-card h4+.tt-cont{border-top:0;margin-top:0;padding-top:4px}
+.tt-cont span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tt-cont small{grid-row:2;color:var(--dim)}
+.tt-cont em{grid-row:1/3;grid-column:2;font-style:normal;color:var(--ne)}.tt-cont em.done{color:var(--dim)}
+
+/* one chat */
+.tt-conv{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.tt-feed{position:relative;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:8px 0 20px;display:flex;flex-direction:column;gap:20px}
+.tt-feed>*{flex:none}
+.tt-feed .rich{overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.tt-feed .katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0;margin:10px 0}
+.tt-bub{font-size:14px;background:var(--pn2);border:1px solid var(--ln2);border-radius:16px 16px 16px 4px;padding:12px 14px}
+.tt-me{align-self:flex-end;max-width:min(88%,560px);background:var(--pn2);border:1px solid var(--ln2);border-radius:18px 18px 4px 18px;padding:12px 14px;font-size:14px;user-select:text;-webkit-user-select:text}
+.tt-me p{white-space:pre-wrap;overflow-wrap:anywhere}.tt-me .tt-shots+p{margin-top:10px}
+.tt-shots{display:grid;gap:8px}
+.tt-shot{display:block;width:100%;max-height:150px;overflow:hidden;border-radius:10px;background:#fbfaf3}
+.tt-shot img{display:block;width:100%}.tt-shot.big{max-height:none}.tt-shot.empty{display:grid;place-items:center;min-height:90px;background:var(--pn);color:var(--dim);font-size:12px}
+.tt-wait ul{list-style:none;padding:0;margin:0;font-size:14px}.tt-wait li{display:flex;gap:10px;align-items:center;min-height:30px;color:#a5b395}
+.tt-wait li.now{color:var(--tx)}.tt-wait li.done::before{content:"✓";width:14px;text-align:center;color:var(--ne)}
+.tt-wait .tt-hint{margin-top:14px}
+.tt-big{font:400 23px/1.25 "Instrument Serif",serif;color:var(--tx)}.tt-big .rich{font:inherit}.tt-big p{margin:0}.tt-big .katex{font-size:.92em}
+.tt-ans .rich p{margin:0 0 8px}
+.tt-paper{background:#fbfaf3;color:#1d2a6b;border-radius:12px;padding:14px;margin:14px 0;font-size:14px;line-height:1.5;user-select:text;-webkit-user-select:text}
+.tt-paper .katex{font-size:1.08em}
+.tt-q{color:#1c1c1e;padding-bottom:10px;border-bottom:1px solid #dcd9cc;margin-bottom:6px;overflow-x:auto}
+.tt-paper ol{list-style:none;margin:0;padding:0}
+.tt-l{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:36px;padding:6px 8px;border-radius:7px}
+.tt-l>span{min-width:0;overflow-x:auto;overflow-y:hidden}.tt-l b{flex:none;font-weight:700}
+.tt-l.ok b{color:#1f8a3a}.tt-l.wrong{background:#fde8e4}.tt-l.wrong b{color:#c0392b}.tt-l.stuck{background:#fff0d2}.tt-l.stuck b{color:#8a5111}
+.tt-cite{display:flex;gap:12px;align-items:center;margin:16px 0;padding:12px 14px;border-radius:12px;background:#f3ecb2;color:#2a2a18;font-size:13px}
+.tt-cite div{flex:1;min-width:0}.tt-cite b{font-weight:500}.tt-cite p{margin-top:2px}
+.tt-cite button{min-width:44px;min-height:44px;color:#1f6b33;font:500 13px "DM Mono",monospace}
+.tt-sol{border-top:1px solid var(--ln2);margin-top:20px}.tt-final{margin-top:10px;font-weight:500;color:var(--ne)}
+.tt-acts{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0 0;flex:none}
+
+/* writing to him */
+.tt-cmp{flex:none;padding:10px 0 4px}
+.tt-cmp textarea{display:block;width:100%;min-height:46px;max-height:140px;border-radius:20px;background:var(--ol2);border:1px solid var(--ln2);padding:11px 16px;font:16px/1.45 "DM Mono",monospace;color:var(--tx);resize:none;outline:0;user-select:text;-webkit-user-select:text}
+.tt-cmp textarea::placeholder{color:#8d9b7e;font-size:14px}.tt-cmp textarea:focus{border-color:var(--ne)}
+.tt-tools{display:flex;gap:8px;align-items:center;margin-top:8px}
+.tt-pics{display:flex;gap:12px;overflow-x:auto;padding:8px 8px 10px 0}
+.tt-pics span{position:relative;flex:none}.tt-pics img{display:block;height:96px;max-width:200px;object-fit:cover;border-radius:10px;background:#fbfaf3}
+.tt-pics button{position:absolute;right:-10px;top:-10px;width:44px;height:44px;display:grid;place-items:center;color:var(--tx)}
+.tt-pics button::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--ln);border:1px solid var(--ln2)}.tt-pics button svg{position:relative}
+
+/* the list of chats */
+.tt-list section+section{margin-top:18px}.tt-list h4{display:flex;gap:8px;align-items:center;margin-top:0}.tt-list h4 i{width:8px;height:8px;border-radius:50%}
+.tt-it{display:block;width:100%;min-height:52px;text-align:left;padding:8px 12px;border-radius:12px;font-size:13.5px;color:var(--tx)}
+.tt-it span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tt-it small{color:var(--dim);font-size:12px}
+.tt-it[aria-current]{background:var(--pn2);box-shadow:inset 0 0 0 1px var(--ln2)}
+.tt-menu{display:flex;gap:8px;align-items:center}
+.tt-menu select{flex:1;min-width:0;min-height:44px;border-radius:99px;padding:0 14px;background:var(--pn2);border:1px solid var(--ln2);color:var(--tx);font:16px "DM Mono",monospace}
+
+/* the phone's page */
+.tt-page{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 16px calc(var(--sbm) + 8px)}
+.tt-page .tt-acts .go{flex:1 0 100%}.tt-page .tt-acts .tt-btn:not(.go){flex:1}
+
+/* the iPad's page: chats, the chat, his working */
+.tt-pad{flex:1;min-height:0;display:grid;grid-template-columns:220px minmax(0,1fr) 300px;gap:24px}
+.tt-pad>.tt-side{min-height:0;overflow:auto}.tt-side .tt-btn{width:100%;margin-bottom:16px}
+.tt-pad .tt-conv{max-width:760px;width:100%;margin:0 auto}
+.tt-work{min-height:0;overflow:auto}.tt-work h4{margin-top:8px}
+.tt-hd{display:flex;gap:12px;align-items:center;flex:none;padding-bottom:8px;border-bottom:1px solid var(--ln)}.tt-hd h3{flex:1;min-width:0;font:400 23px/1.2 "Instrument Serif",serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt-mid{display:flex;flex-direction:column;min-height:0;min-width:0}
+.tt-pad.port{grid-template-columns:1fr}.tt-pad.port>.tt-side{display:none}
+.ip.port .ip-sbody:has(>.tt-pad){overflow:hidden}
+.ip-today2{container-type:inline-size}
+.ip-today2>div{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+@container (max-width:760px){.ip-today2>div{grid-template-columns:minmax(0,1fr)}}
+
+/* a page from his notebook */
+.tt-nb{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;max-height:56vh;overflow:auto;padding:4px}
+.tt-nb button{display:block;text-align:left;font:12px/1.4 "DM Mono",monospace;color:var(--dim)}.tt-nb button>div{border-radius:8px;overflow:hidden;margin-bottom:6px}
+@media (prefers-reduced-motion:reduce){.tt-spin{animation-duration:3s}}

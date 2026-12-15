@@ -50,6 +50,7 @@ const P: Record<string, string> = {
   moon: '<path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/>',
   bolt: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   hand: '<path d="M8 13V5a1.5 1.5 0 0 1 3 0v6M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V14c0 4-3 7-6 7s-4-1-6-4l-2-4a1.5 1.5 0 0 1 2.5-1.5L8 14"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
 };
 export function I({ k, s = 22 }: { k: string; s?: number }) {
@@ -62,7 +63,9 @@ export type Screen =
   | { k: Tab }
   | { k: "chat" }
   | { k: "memory" | "arm" | "widgets" | "settings" | "alerts" }
-  | { k: "tool"; tool: string; subject?: string }
+  | { k: "tool"; tool: string; subject?: string; note?: string }
+  | { k: "tutor"; id?: string }
+  | { k: "board"; id: string }
   | { k: "cards3"; subject?: string };
 type Nav = { stack: Screen[]; dir: 1 | -1 };
 const firstTab = (): Tab => {
@@ -82,6 +85,11 @@ export function tab(t: Tab) {
 export function push(s: Screen) {
   nav = { stack: [...nav.stack, s], dir: 1 };
   history.pushState({ d: nav.stack.length }, "");
+  emit();
+}
+/** The same screen, showing something else: Back still goes where it did. */
+export function swap(s: Screen) {
+  nav = { stack: [...nav.stack.slice(0, -1), s], dir: 1 };
   emit();
 }
 export function back() {

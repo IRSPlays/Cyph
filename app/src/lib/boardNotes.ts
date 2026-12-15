@@ -6,27 +6,33 @@ import type { Cam } from "./pencil";
 import type { BoardItem } from "./types";
 
 export const NOTE_W = 300;
+export const NOTE_GREEN = "#d9f3d6";
 const GAP = 34, STEP = 20, FAR = 900;                        // board units: how near a note sits, and how far it may go
-const LINE = 23, PER_LINE = 27;                              // 16px DM Mono in a 300-wide note
+const LINE = 22, PER_LINE = 29, CHAR = 9, PAD = 34, TOP = 26, FIXED = 54;       // 15px DM Mono in a 300-wide note, and its Fixed, next button
 const MOST_OF = 40;
 
+/** One of Cyph's notes about his writing, and one of them that points at a mistake. */
+export const isNote = (i: BoardItem) => i.data?.from === "cyph" && Array.isArray(i.data.of);
+export const isFind = (i: BoardItem) => isNote(i) && !!i.data.find;
 const ofs = (i: BoardItem) => (i.data?.from === "cyph" && Array.isArray(i.data.of) ? (i.data.of as string[]) : null);
 const meet = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const away = (a: Box, b: Box) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
 
-export function noteSize(text: string): { w: number; h: number } {
-  let lines = 0;
-  for (const p of text.split("\n")) {
+/** About how big a note is with these words, for when the screen can't be asked. Maths counts by what it shows, not its code. */
+export function noteSize(text: string, find = false): { w: number; h: number } {
+  let lines = 0, most = 0, tall = 0;
+  const shown = text.replace(/\$\$([^$]+)\$\$/g, (_, m) => { tall += 34; return `\n${m}\n`; }).replace(/\\[A-Za-z]+|[{}$\\]/g, " ").replace(/ +/g, " ").trim();
+  for (const p of shown.split(/\n+/)) {
     let at = 0;
     lines++;
-    for (const w of p.split(" ")) { if (at && at + 1 + w.length > PER_LINE) { lines++; at = w.length; } else at += (at ? 1 : 0) + w.length; }
+    for (const w of p.trim().split(" ")) { if (at && at + 1 + w.length > PER_LINE) { lines++; at = w.length; } else at += (at ? 1 : 0) + w.length; most = Math.max(most, at); }
   }
-  return { w: NOTE_W, h: 54 + lines * LINE };
+  return { w: Math.max(find ? 170 : 120, Math.min(NOTE_W, most * CHAR + PAD + 26)), h: TOP + lines * LINE + tall + (find ? FIXED : 0) };
 }
 
 /** The nearest free place to `target`, right of it first. Only real ink is in the way: the inside of a big frame is free. */
-export function placeNote(items: BoardItem[], target: Box, text: string): Box {
-  const { w, h } = noteSize(text), around = { x: target.x - FAR - w, y: target.y - FAR - h, w: target.w + 2 * (FAR + w), h: target.h + 2 * (FAR + h) };
+export function placeNote(items: BoardItem[], target: Box, text: string, size = noteSize(text)): Box {
+  const { w, h } = size, around = { x: target.x - FAR - w, y: target.y - FAR - h, w: target.w + 2 * (FAR + w), h: target.h + 2 * (FAR + h) };
   const full = new Set<string>(), solid: Box[] = [];
   for (const it of items) {
     if (!onScreen(it, around)) continue;
@@ -57,13 +63,13 @@ export function placeNote(items: BoardItem[], target: Box, text: string): Box {
 
 /** A note about these items, as a change for the board; null when they are all gone. Writing he already has a note on
  *  keeps that note (and its place), with the new words. */
-export function noteFor(items: BoardItem[], ids: string[], text: string, id: string): Change | null {
+export function noteFor(items: BoardItem[], ids: string[], text: string, id: string, o: { find?: boolean; size?: { w: number; h: number } } = {}): Change | null {
   const want = new Set(ids), about = items.filter((i) => want.has(i.id)), box = boundsOf(about);
   if (!box) return null;
-  const of = ends(about), size = noteSize(text);
-  const was = items.find((i) => ofs(i)?.some((o) => want.has(o)));
-  if (was) return { before: was, after: { ...was, w: Math.max(was.w, size.w), h: size.h, data: { ...was.data, text, of } } };
-  return { before: null, after: { id, kind: "sticky", ...placeNote(items, box, text), data: { text, color: "#c9f2c4", from: "cyph", of } } };
+  const of = ends(about), size = o.size ?? noteSize(text, o.find), kind = o.find ? { find: true } : {};
+  const was = items.find((i) => isFind(i) === !!o.find && ofs(i)?.some((x) => want.has(x)));     // a mistake never takes over an explanation he kept
+  if (was) return { before: was, after: { ...was, ...size, data: { ...was.data, find: undefined, ...kind, text, of, color: NOTE_GREEN } } };
+  return { before: null, after: { id, kind: "sticky", ...placeNote(items, box, text, size), data: { text, color: NOTE_GREEN, from: "cyph", of, ...kind } } };
 }
 
 /** Enough of the items to keep their outline: all of them, or the four that reach furthest. */
@@ -97,9 +103,9 @@ export function leaders(items: BoardItem[]): (Leader & { id: string })[] {
   });
 }
 
-/** The view that shows this place, clear of the bar, the palette and Cyph's card on the right. */
+/** The view that shows this place, clear of the bar, Cyph's strip under it and the palette on the right. */
 export function camOn(b: Box, w: number, h: number): Cam {
-  const l = 30, t = 84, fw = Math.max(160, w - l - 440), fh = Math.max(160, h - t - 70), m = 60;
+  const l = 24, t = 144, fw = Math.max(160, w - l - (w < 700 ? 24 : 110)), fh = Math.max(160, h - t - 70), m = 60;
   const scale = Math.max(0.05, Math.min(1.1, fw / (b.w + 2 * m), fh / (b.h + 2 * m)));
   return { scale, x: l + fw / 2 - (b.x + b.w / 2) * scale, y: t + fh / 2 - (b.y + b.h / 2) * scale };
 }

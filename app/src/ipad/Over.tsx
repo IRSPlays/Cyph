@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CyphEngine } from "../face/engine";
 import { MOODS } from "../face/engine";
+import { hasMaths } from "../lib/rich";
 import { api } from "../lib/api";
 import { useBrain } from "../lib/brain";
 import { parseMood } from "../lib/chat";
@@ -166,7 +167,7 @@ export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyL
             row = (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", maxWidth: "100%" }}>
                 <div className="ip-msg c">
-                  {body.includes("$") ? <Rich text={body} inline /> : body}{m.streaming && <span className="ip-caret" />}
+                  {hasMaths(body) ? <Rich text={body} inline /> : body}{m.streaming && <span className="ip-caret" />}
                   <small>{tag && tag !== "rest" ? `${tag} · ` : ""}{stamp}{via}</small>
                 </div>
                 {!m.streaming && i === lastC && body && (

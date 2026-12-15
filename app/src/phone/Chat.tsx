@@ -4,6 +4,7 @@
    here while it runs. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { moodColor, moodGlyph, type CyphEngine } from "../face/engine";
+import { hasMaths } from "../lib/rich";
 import { parseMood } from "../lib/chat";
 import { say as send, useChatState } from "../lib/chatStore";
 import { dateOf, dayLabel, useClock } from "../lib/clock";
@@ -18,7 +19,7 @@ import { canCall, openCallScreen, startCall, useCallView, useLastCall } from "./
 import { back, I, push, Rich, say, Sheet, Tog } from "./kit";
 
 /* ---------- what the chat should do when it opens (Today's Talk / Snap it / Plan with him) */
-type Intent = { talk?: boolean; photo?: boolean; draft?: string };
+type Intent = { talk?: boolean; photo?: boolean; draft?: string; pics?: Pic[] };
 let intent: Intent | null = null;
 export function openChat(i?: Intent) {
   intent = i ?? null;
@@ -62,7 +63,7 @@ export function Chat() {
   const [prefs, setPrefsRaw] = useState(loadPrefs);
   const setPrefs = (p: Partial<typeof prefs>) => { const n = { ...prefs, ...p }; setPrefsRaw(n); try { localStorage.setItem(PREF, JSON.stringify(n)); } catch { /* private mode */ } };
   const [text, setText] = useState(() => intent?.draft ?? "");
-  const [pics, setPics] = useState<Pic[]>([]);
+  const [pics, setPics] = useState<Pic[]>(() => intent?.pics ?? []);
   const [picker, setPicker] = useState(false);
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState<string | null>(null);
@@ -263,7 +264,7 @@ export function Chat() {
       const spk = reading === m.id;
       return [sep, (
         <div key={m.id} className={"m c" + (needle ? " hit" : "")}>
-          <div className="b">{body.includes("$") ? <Rich text={body} inline /> : body}{m.streaming && <span className="caret" />}</div>
+          <div className="b">{hasMaths(body) ? <Rich text={body} inline /> : body}{m.streaming && <span className="caret" />}</div>
           {!m.streaming && (
             <div className="ba">
               {talk.supported && body && <button className={spk ? "on" : ""} onClick={() => void listen(m.id, m.text)} aria-label={spk ? "Stop reading" : "Read it aloud"}>{spk ? <><span className="wave"><i /><i /><i /><i /><i /></span>Stop</> : <><I k="speaker" s={14} />Listen</>}</button>}

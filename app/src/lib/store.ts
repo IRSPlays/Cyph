@@ -51,6 +51,13 @@ export class Resource<T> {
     }
   }
 
+  /** The server already sent the newest copy (an answer to something he just did): show it without asking again. */
+  put(data: T) {
+    this.run++;
+    this.stale = false;
+    this.set({ data, error: "", loading: false, ready: true });
+  }
+
   markStale() {
     this.stale = true;
   }

@@ -92,6 +92,12 @@ def generate_light(ai, system, prompt, parts=()):
     return (getattr(ai, "generate_light", None) or ai.generate)(system, prompt, parts)
 
 
+def generate_at(ai, effort, system, prompt, parts=()):
+    """One answer with its own amount of thinking ("off", "low", "medium"), when the AI can be told (others just answer)."""
+    f = getattr(ai, "generate_at", None)
+    return f(effort, system, prompt, parts) if f else ai.generate(system, prompt, parts)
+
+
 log = logging.getLogger("cyph.study")
 
 
@@ -200,6 +206,10 @@ CREATE TABLE IF NOT EXISTS debriefs(id TEXT PRIMARY KEY, day TEXT, turns TEXT, r
 CREATE TABLE IF NOT EXISTS flags(id TEXT PRIMARY KEY, topic_id TEXT, reason TEXT, created TEXT, used TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS homework(id TEXT PRIMARY KEY, subject_id TEXT, topic_id TEXT, title TEXT, due TEXT, plan_event_id TEXT,
   done INTEGER DEFAULT 0, created TEXT);
+CREATE TABLE IF NOT EXISTS tutor_threads(id TEXT PRIMARY KEY, subject_id TEXT, title TEXT, created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS tutor_turns(id TEXT PRIMARY KEY, thread_id TEXT, n INTEGER, who TEXT, want TEXT, text TEXT, pics TEXT,
+  body TEXT, steps TEXT, state TEXT, error TEXT, created TEXT);
+CREATE INDEX IF NOT EXISTS i_tutor_turns ON tutor_turns(thread_id, n);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS topic_hints(tbl TEXT, ref TEXT, subject_id TEXT, name TEXT, created TEXT, PRIMARY KEY(tbl, ref));
 CREATE INDEX IF NOT EXISTS i_cards_due ON cards(state, due);
@@ -417,7 +427,7 @@ class StudyStore:
         self.run("DELETE FROM reviews WHERE card_id IN (SELECT id FROM cards WHERE subject_id=?)", (sid,))
         for t in ("cards", "notes", "chunks", "topics", "attempts", "tests"):
             self.run(f"DELETE FROM {t} WHERE subject_id=?", (sid,))
-        for t in ("notebooks", "boards"):                  # pen work is kept, just no longer filed under a subject
+        for t in ("notebooks", "boards", "tutor_threads"):  # pen work and tutor chats are kept, just no longer filed under a subject
             self.run(f"UPDATE {t} SET subject_id=NULL WHERE subject_id=?", (sid,))
         self.run("DELETE FROM subjects WHERE id=?", (sid,))
 
@@ -1467,6 +1477,9 @@ class OpenRouterStudyAI(GeminiStudyAI):
         return self.generate(system, prompt, parts)
 
     def generate(self, system: str, prompt: str, parts=(), model=None) -> str:
+        return self.generate_at("", system, prompt, parts)
+
+    def generate_at(self, effort: str, system: str, prompt: str, parts=()) -> str:
         import base64
         from .. import openrouter
         conv = []
@@ -1477,7 +1490,7 @@ class OpenRouterStudyAI(GeminiStudyAI):
             else:
                 conv.append({"type": "file", "mime": p["mime"], "data": b64, "name": p.get("name") or "file.pdf"})
         try:
-            return self._or(prompt, system=system, parts=conv)
+            return self._or(prompt, system=system, parts=conv, **({"effort": effort} if effort else {}))
         except openrouter.OutOfRequests:
             raise StudyError("Today's free AI requests are used up; they reset at 8 am." if openrouter.LIMIT.daily
                              else "The AI is busy right now. Try again in a minute.", 429)
@@ -1590,6 +1603,8 @@ class StudyService:
         self.flow = FlowImport(self)
         from .ink_card import InkCards
         self.inkcards = InkCards(self)
+        from .tutor import Tutor
+        self.tutors = Tutor(self)                       # his working checked line by line, then one next step
         from .backup import StudyBackup
         self.backup = StudyBackup(store)
         from .card_merge import CardMerger

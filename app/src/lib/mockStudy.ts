@@ -6,6 +6,7 @@ import { writeLine } from "./mockInk";
 import { inkBoxes } from "./notesCheck";
 import { mockCyph } from "./mockLesson";
 import { mockDissect, mockMistakeLesson, mockPatterns } from "./mockMistakes";
+import { createMockTutor } from "./mockTutor";
 import type { BoardItem, CheckLine, InkStroke, Look, LookAsk, NotesPage, PageCheck, StudyCard } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -181,6 +182,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   let seeded = false;
   const boards: { id: string; subject_id: string | null; title: string; updated: string; items: BoardItem[] }[] = [];
   const looks: Record<string, { now: Look; end: Partial<Look> }> = {};
+  const tutor = createMockTutor(id, () => changed("study"), (r) => sub(r), () => notes[0] as { id: string; title: string } | undefined);
 
   // a little seed so the pages are not empty
   const seed = addNote(chem, "The mole", "A **mole** is $6.02\\times10^{23}$ particles.\n\nMolar mass is the mass of one mole, in $\\text{g mol}^{-1}$.\n\nFor water: $\\ce{H2O}$, $M_r = 18$.", "Mole concept");
@@ -287,6 +289,9 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       return { ...sources[i], outputs: outputs[m[1]] ?? {} };
     }
     if ((m = route.match(/^\/study\/sources\/([^/]+)\/retry$/))) { const s = sources.find((x) => x.id === m![1]); if (!s) return fail(404, "no such source"); s.status = "ready"; s.error = ""; changed("study"); return s; }
+    const tutored = tutor.handle(method, route, b, fail);
+    if (tutored !== undefined) return tutored;
+    if (route.startsWith("/study/files/") && tutor.file(route.split("/")[3])) return tutor.file(route.split("/")[3]);
     if (route.startsWith("/study/files/")) return { mime: "application/pdf", data: "JVBERi0xLjQK" };
     if (route === "/study/notes" && method === "GET") {
       const text = (qs.get("q") ?? "").toLowerCase();
@@ -669,9 +674,9 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       if (m[2] === "picture") return { mime: "image/gif", data: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" };
       const box = (i: BoardItem) => ({ x: i.x, y: i.y, w: i.w, h: i.h }), ask = b.ask as LookAsk, half = Math.ceil(seen.length / 2);
       const part = (l: BoardItem[]) => { const x = Math.min(...l.map((i) => i.x)), y = Math.min(...l.map((i) => i.y)); return { x, y, w: Math.max(...l.map((i) => i.x + i.w)) - x, h: Math.max(...l.map((i) => i.y + i.h)) - y, state: "now" as const }; };
-      const l: Look = { id: id("k"), board: bd.id as string, ask, state: "run", error: "", note: "", finds: [], reply: "", parts: (ids.length || half === seen.length ? [seen] : [seen.slice(0, half), seen.slice(half)]).map(part) };
+      const l: Look = { id: id("k"), board: bd.id as string, ask, state: "run", error: "", note: "", finds: [], again: 0, unsure: 0, reply: "", parts: (ids.length || half === seen.length ? [seen] : [seen.slice(0, half), seen.slice(half)]).map(part) };
       const end: Partial<Look> = ask === "check"
-        ? { reply: "One thing is off.", finds: [{ note: "Check the sign here: it should be \u2212.", of: [seen[0].id], ...box(seen[0]) }] }
+        ? { reply: "One thing is off.", finds: [{ note: "It sits below the axis, so $y$ is negative: $$y=-1$$", of: [seen[0].id], ...box(seen[0]) }] }
         : { reply: ask === "next" ? "Add one worked example next." : "It is the height of the curve, so it can go below zero.", note: ask === "explain" ? "sin 270\u00b0 = \u22121" : "" };
       looks[l.id] = { now: l, end };
       return l;
