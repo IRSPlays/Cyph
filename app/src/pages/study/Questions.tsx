@@ -80,7 +80,7 @@ function Runner({ sid, onLive, onPractise, onEnd }: { sid: string; onLive: (l: L
       </div>
       {!step || step.gone ? (
         <div className="s3-card"><p>This one was removed since the session started.</p><div className="s3-row pc-gap"><button className="s3-btn s3-main" onClick={next}>Next</button></div></div>
-      ) : step.type === "card" ? <CardStep step={step} busy={busy} onGrade={(r) => answer({ rating: r })} onNext={next} />
+      ) : step.type === "card" ? <CardStep key={`${v.id}:${v.pos}`} step={step} busy={busy} onGrade={(r) => answer({ rating: r })} onNext={next} />
         : step.type === "lesson" ? <LessonStep step={step} busy={busy} onPick={(o) => answer({ option: o })} onNext={next} />
         : step.type === "homework" ? <HomeworkStep step={step} busy={busy} onDone={() => answer({})} onNext={next} />
         : step.type === "paragraph" ? <ParagraphStep step={step} busy={busy} onTicks={(t) => answer({ ticks: t })} onNext={next} />

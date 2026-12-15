@@ -169,7 +169,7 @@ class Proactive:
 
     def _cards_due(self, now: datetime) -> int:
         try:
-            return len(self.study.due(None, 10000, now.date())) if self.study else 0
+            return len(self.study.daily.cards(None, now.date())) if self.study else 0
         except Exception:                                  # a study problem must never stop the other nudges
             return 0
 

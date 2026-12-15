@@ -5,7 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from cyph.core.planner import Planner
-from cyph.core.session import LOWER_NEW_LIMIT, NEW_LIMIT
+from cyph.core.daily import LOWER_NEW_LIMIT, NEW_LIMIT
 from cyph.core.study import StudyService, StudyStore, today
 
 
@@ -41,7 +41,7 @@ class Base(unittest.TestCase):
 
 class TestBudget(Base):
     def test_limits(self):
-        self.assertEqual((NEW_LIMIT, LOWER_NEW_LIMIT), (15, 5))
+        self.assertEqual((NEW_LIMIT, LOWER_NEW_LIMIT), (25, 5))
 
     def test_backlog_is_visible_and_untouched(self):
         old = (today() - timedelta(days=40)).isoformat()
@@ -81,7 +81,7 @@ class TestDueOrder(Base):
 
     def test_test_pulls_cards_in_without_editing_due(self):
         later = (today() + timedelta(days=20)).isoformat()
-        c = self.card(self.phys, "Kinematics", due=later, stability=3.0, last=today().isoformat())
+        c = self.card(self.phys, "Kinematics", due=later, stability=3.0, last=(today() - timedelta(days=1)).isoformat())
         self.assertNotIn(c, [x["id"] for x in self.eng._due_cards()])
         self.store.add_test(self.phys, "Kinematics test", (today() + timedelta(days=5)).isoformat(), ["Kinematics"])
         got = self.eng._due_cards()
@@ -100,13 +100,13 @@ class TestNewCards(Base):
             self.card(self.math, "Percentage")
         for _ in range(30):
             self.card(self.phys, "Kinematics")
-        got = self.eng._new_cards(40)
+        got = self.store.daily.new_cards()
         lower = [c for c in got if c["topic_id"] == self.store.topic(self.math, "Percentage")]
-        self.assertEqual((len(got), len(lower)), (15, 5))
+        self.assertEqual((len(got), len(lower)), (25, 5))
         for c in got:
             self.store.review(c["id"], 3)
         self.assertEqual(self.eng.budget()["new_left"], 0)
-        self.assertEqual(self.eng._new_cards(40), [])
+        self.assertEqual(self.store.daily.new_cards(), [])
 
     def test_new_cards_go_after_due_cards_in_the_plan(self):
         due = self.card(self.phys, "Kinematics", due=today().isoformat(), stability=2.0)

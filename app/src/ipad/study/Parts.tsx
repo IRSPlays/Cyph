@@ -9,6 +9,7 @@ import { toast } from "../../lib/toast";
 import { errorLine } from "../../lib/types";
 import type { InboxItem, LibSubject, Pic, StudyCard, StudyHint, StudyMarked, StudyNote, StudyOutputs, StudyQuestion, StudySource, StudyToday } from "../../lib/types";
 import { CardImage, CardImagePicker } from "../../study3/CardImage";
+import { StuckCards } from "../../study3/StuckCards";
 import { Merged } from "./Merged";
 import { b64, errText, Failed, Icon, Rich, Seg, Sheet, Str, useTwice } from "../kit";
 import { Board, Notebooks } from "./Ink";
@@ -335,7 +336,7 @@ function ReviewDeck({ subject }: { subject?: string }) {
   const grade = useCallback(async (g: 0 | 1 | 2) => {
     if (!card || busy) return;
     setBusy(true);
-    try { await api.studyReview(card.id, (g + 1) as 1 | 2 | 3); setFlip(false); setDone((n) => n + 1); await due.refresh(); } catch (e) { toast(errText(e)); } finally { setBusy(false); }
+    try { const r = await api.studyReview(card.id, (g + 1) as 1 | 2 | 3); if (r.stuck) toast("That one keeps slipping, so I put it aside. Help is at the top of Cards."); setFlip(false); setDone((n) => n + 1); await due.refresh(); } catch (e) { toast(errText(e)); } finally { setBusy(false); }
   }, [card, busy, due]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -347,7 +348,7 @@ function ReviewDeck({ subject }: { subject?: string }) {
   }, [flip, grade]);
   if (!due.ready) return <span className="ip-spin" />;
   if (due.error && !due.data) return <Failed res={due} />;
-  if (!card) return <div style={{ textAlign: "center", padding: 30 }}><p className="ip-say">{done ? `Done. ${done} reviewed.` : "Nothing is due. Nice."}</p><p className="ip-small" style={{ marginTop: 8 }}>Cyph will tell you when the next ones are.</p></div>;
+  if (!card) return <div style={{ textAlign: "center", padding: 30 }}><p className="ip-say">{done ? `Done for today. ${done} answered.` : "No cards left today. Nice."}</p><p className="ip-small" style={{ marginTop: 8 }}>The next ones come tomorrow.</p></div>;
   return (
     <div style={{ maxWidth: 680, margin: "0 auto", width: "100%" }}>
       <div className="ip-lbl">{done} done<span className="ip-sp" /><b>{queue.length} left{card.topic ? " · " + card.topic : ""}</b></div>
@@ -419,7 +420,7 @@ export function Cards({ subject, today }: { subject?: string; today?: StudyToday
         <span className="ip-sp" />
         {st && <span className="ip-small">{st.reviewed_today} today · {st.streak}-day streak{st.retention != null ? ` · ${Math.round(st.retention * 100)}% kept` : ""}</span>}
       </div>
-      <div className="ip-scroll" style={{ flex: 1, paddingTop: 12 }}>{tab === "review" ? <ReviewDeck subject={subject} /> : <CardList subject={subject} state={tab} />}</div>
+      <div className="ip-scroll" style={{ flex: 1, paddingTop: 12 }}>{tab === "review" ? <><StuckCards /><ReviewDeck subject={subject} /></> : <CardList subject={subject} state={tab} />}</div>
     </div>
   );
 }

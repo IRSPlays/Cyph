@@ -425,10 +425,11 @@ export interface StudyNow {
   root_checks?: RootCheck[];
 }
 export interface MissionStep { kind: "cards" | "questions" | "homework" | "paragraph" | "retry" | "notes" | "drill"; label: string; sub: string; min: number; count: number; device: "any" | "desk" | "ipad" }
-export interface Budget { new_today: number; new_limit: number; new_left: number; due: number; overdue: number; review_minutes: number }
+export interface Budget { new_today: number; new_limit: number; new_left: number; due: number; overdue: number; review_minutes: number; today_left?: number; today_done?: number; minutes_left?: number; later?: number }
 export interface Goal { done: number; target: number; met: boolean }
 export interface Streak { days: number; frozen: string[]; today_met: boolean }
 export interface DraftCard extends StudyCard { source_title: string }
+export interface StuckCard { id: string; front: string; back: string; topic: string; image_id: string | null; explain: string; simpler: { front: string; back: string } | null }
 export interface DueCard extends StudyCard { next: Record<"1" | "2" | "3" | "4", number> }
 export type ImportMode = "notes" | "flow" | "exam" | "board";
 export interface InboxReceipt {

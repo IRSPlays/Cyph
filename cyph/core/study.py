@@ -21,6 +21,7 @@ from pathlib import Path
 
 from ..clock import TZ
 from . import fsrs, syllabus
+from .daily import AFTER_WRONG, Daily
 
 SUBJECTS = [("Math", "#d9984a"), ("Chemistry", "#2f9d8f"), ("Physics", "#5dff7a"), ("Amath", "#f08a73"),
             ("English", "#b79df0"), ("SS", "#e0c36a"), ("Geog", "#7fb4e8")]
@@ -324,6 +325,7 @@ class StudyStore:
             self.db.execute("UPDATE sources SET status='failed', error='interrupted, try again' WHERE status='processing'")
             self.db.execute("UPDATE reviews SET rating=grade+1 WHERE rating IS NULL")      # old 0/1/2 grades are FSRS ratings 1/2/3
             self.db.commit()
+        self.daily = Daily(self)                        # today's one card list, for every screen
         self.seed()                                     # before the replay, so lower secondary cards replay at their own retention
         self.replay_fsrs()
 
@@ -853,7 +855,11 @@ class StudyStore:
         """Days until the card is next due for each rating, keyed "1".."4". Writes nothing."""
         on, w, ret = on or today(), self.params(), self.retention(card)
         el = self._elapsed(card, on)
-        return {str(r): fsrs.interval(fsrs.step(card.get("stability"), card.get("difficulty"), el, r, w)[0], ret) for r in RATINGS}
+        out = {str(r): fsrs.interval(fsrs.step(card.get("stability"), card.get("difficulty"), el, r, w)[0], ret) for r in RATINGS}
+        out["1"] = 0                                     # a wrong card comes back in the same sitting
+        if self.daily.wrong_on(card["id"], on):
+            out.update({k: max(AFTER_WRONG, v) for k, v in out.items() if k != "1"})
+        return out
 
     def review(self, cid: str, rating: int, on: date | None = None):
         try:
@@ -867,7 +873,10 @@ class StudyStore:
             raise StudyError("only approved cards can be reviewed", 409)
         on = on or today()
         s, d = fsrs.step(c["stability"], c["difficulty"], self._elapsed(c, on), rating, self.params())
-        ivl = fsrs.interval(s, self.retention(c))
+        # wrong: it stays for today until he gets it right, then skips tomorrow instead of coming back every single day
+        ivl = 0 if rating == 1 else fsrs.interval(s, self.retention(c))
+        if rating != 1 and self.daily.wrong_on(cid, on):
+            ivl = max(AFTER_WRONG, ivl)
         lapses = c["lapses"] + (1 if rating == 1 and c["stability"] is not None else 0)
         at = now_iso() if on == today() else datetime.combine(on, datetime.now(TZ).time(), TZ).isoformat(timespec="seconds")
         with self.lock:
@@ -875,7 +884,7 @@ class StudyStore:
                             (s, d, on.isoformat(), ivl, c["reps"] + 1, lapses, (on + timedelta(days=ivl)).isoformat(), cid))
             self.db.execute("INSERT INTO reviews(card_id, grade, rating, at, interval) VALUES(?,?,?,?,?)", (cid, rating - 1, rating, at, ivl))
             self.db.commit()
-        return self.card(cid)
+        return {**self.card(cid), "stuck": rating == 1 and self.daily.mark_if_stuck(cid, at)}
 
     def _histories(self) -> dict[str, list[tuple[str, int]]]:
         out: dict[str, list[tuple[str, int]]] = {}
@@ -942,7 +951,7 @@ class StudyStore:
                 streak += 1
             d -= timedelta(days=1)
         return {"approved": cnt("approved"), "drafts": cnt("draft"), "suspended": cnt("suspended"),
-                "due": len(self.due(subject_id, 10000, on)), "reviewed_today": done_today, "streak": streak,
+                "due": len(self.daily.cards(subject_id, on)), "reviewed_today": done_today, "streak": streak,
                 "retention": round(sum(1 for r in rv if (r["rating"] or r["grade"] + 1) >= 2) / len(rv), 3) if rv else None,
                 "reviews_30d": len(rv), "new_today": self.new_today(on)}
 
@@ -1623,6 +1632,8 @@ class StudyService:
         self.backup = StudyBackup(store)
         from .card_merge import CardMerger
         self.merger = CardMerger(self)                  # cards of the same fact merge into one, just after midnight
+        from .stuck import StuckCards
+        self.stuck = StuckCards(self)                   # cards that keep failing: explained, with a simpler one on offer
         from .chapter_notes import ChapterNotes
         self.chapters = ChapterNotes(self)              # Cyph's notes: one per chapter, from everything imported for it
         from .picture_cards import PictureCards

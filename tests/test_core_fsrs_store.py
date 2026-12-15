@@ -34,7 +34,7 @@ class TestFsrsStore(Base):
         s, d = fsrs.step(*fsrs.init(3), 3, 1)
         self.assertAlmostEqual(got["stability"], s, 6); self.assertAlmostEqual(got["difficulty"], d, 6)
         self.assertEqual((got["reps"], got["lapses"]), (2, 1))
-        self.assertGreaterEqual(got["due"], "2026-12-05")
+        self.assertEqual(got["due"], "2026-12-04")                   # wrong: it stays for today until he gets it right
 
     def test_a_test_date_no_longer_squashes_due(self):
         self.store.add_test(self.sid, "WA", "2026-12-03", [])

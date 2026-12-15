@@ -353,3 +353,10 @@
 .s3-mode small { font-size: 11px; color: var(--s3-dim); }
 @media (min-width: 701px) { .s3-cimg { max-width: 480px; } .s3-cimg img { max-height: 280px; } }
 @media (prefers-reduced-motion: reduce) { .s3-rootbox, .s3-cimg, .s3-lightbox, .s3-mode { transition: none; animation: none; } }
+
+/* cards that keep slipping: what they are, Cyph's explanation, and the simpler card on offer */
+.s3-stuck { margin-bottom: 14px; text-align: left; }
+.s3-stuck-row { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--s3-ln); }
+.s3-stuck-why { line-height: 1.5; }
+.s3-stuck-new { display: grid; gap: 4px; padding: 12px; border-radius: 14px; border: 1px solid var(--s3-ln2); }
+.s3-stuck .s3-btn { min-height: 44px; }

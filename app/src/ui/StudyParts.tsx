@@ -30,7 +30,8 @@ export function ReviewDeck({ subject, compact = false }: { subject?: string; com
     if (!card || busy) return;
     setBusy(true);
     try {
-      await api.studyReview(card.id, (g + 1) as 1 | 2 | 3);
+      const r = await api.studyReview(card.id, (g + 1) as 1 | 2 | 3);
+      if (r.stuck) toast("That one keeps slipping, so I put it aside. Help is at the top of Cards.");
       setFlip(false);
       setDone((n) => n + 1);
       await due.refresh();
@@ -47,7 +48,7 @@ export function ReviewDeck({ subject, compact = false }: { subject?: string; com
   }, [flip, grade]);
   if (!due.ready) return <div className="empty">…</div>;
   if (due.error && !due.data) return <Failed res={due} />;
-  if (!card) return <div className="empty">{done ? `Done. ${done} reviewed.` : "Nothing is due. Nice."} Cyph will tell you when the next ones are.</div>;
+  if (!card) return <div className="empty">{done ? `Done for today. ${done} answered.` : "No cards left today. Nice."} The next ones come tomorrow.</div>;
   return (
     <div>
       <div className="lbl">{done} DONE <b>{queue.length} LEFT{card.topic ? " · " + card.topic : ""}</b></div>

@@ -25,6 +25,7 @@ export const studyToday = () => resource("study:today", ["study", "plan"], () =>
 export const studyNotes = (subject?: string) => resource(`study:notes:${subject ?? ""}`, ["study"], async () => (await api.studyNotes(subject)).notes);
 export const studySources = (subject?: string) => resource(`study:sources:${subject ?? ""}`, ["study"], async () => (await api.studySources(subject)).sources);
 export const studyChapters = (subject?: string) => resource(`study:chapters:${subject ?? ""}`, ["study"], async () => (await api.studyChapters(subject)).chapters);
+export const studyStuck = () => resource("study:stuck", ["study"], async () => (await api.studyStuck()).cards);
 export const studyMerges = () => resource("study:merges", ["study"], async () => (await api.studyMerges()).merges);
 export const studyCards = (subject?: string, state?: string) => resource(`study:cards:${subject ?? ""}:${state ?? ""}`, ["study"], async () => (await api.studyCards(subject, state)).cards);
 export const studyDue = (subject?: string) => resource(`study:due:${subject ?? ""}`, ["study"], async () => (await api.studyDue(subject, 100)).cards);

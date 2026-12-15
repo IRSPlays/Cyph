@@ -339,6 +339,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       changed("study");
       return { ok: true };
     }
+    if (route === "/study/stuck" && method === "GET") return { cards: [] };
     if (route === "/study/merges" && method === "GET") return { merges: [] };
     if (route === "/study/chapters" && method === "GET") return { chapters: [] };
     if (route === "/study/merges/run" && method === "POST") return { merged: 0, asked: 0 };

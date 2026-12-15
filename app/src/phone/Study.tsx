@@ -7,13 +7,14 @@ import { api } from "../lib/api";
 import { studyChecks, studyDrafts, studyDue, studyNow, studyToday } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
 import { checkLine, localDay, QUIET, shelf } from "../lib/notesCheck";
-import { missionCopy, phoneNowAndLater, phoneStartKind } from "../lib/study3";
+import { comeBack, missionCopy, phoneNowAndLater, phoneStartKind } from "../lib/study3";
 import { useCheck } from "../lib/useNotesCheck";
 import type { NotesPage, SessionView, StudyCard, StudyToday } from "../lib/types";
 import { CardImage } from "../study3/CardImage";
 import { CyphSays, type Reply } from "../study3/CyphSays";
 import { InboxCard } from "../study3/InboxCard";
 import { MissionPath } from "../study3/MissionPath";
+import { StuckCards } from "../study3/StuckCards";
 import { Triage } from "../study3/Triage";
 import { Unfiled } from "../study3/Unfiled";
 import { Mistakes } from "../study3/Mistakes";
@@ -304,7 +305,7 @@ export function Tool({ tool, subject: initial, note: first }: { tool: string; su
             {subjects.map((s) => <button key={s.id} className={"pchip" + (s.id === subj ? " on" : "")} style={{ ["--c" as string]: s.color }} onClick={() => setSubj(s.id)}><i />{s.name}{k === "cards" && s.due ? ` · ${s.due}` : ""}</button>)}
           </div>
         )}
-        {k === "cards" ? <Deck key={subj ?? "all"} subject={subj} /> : <div className="ip ph-emb">{body}</div>}
+        {k === "cards" ? <><StuckCards /><Deck key={subj ?? "all"} subject={subj} /></> : <div className="ip ph-emb">{body}</div>}
       </div>
     </>
   );
@@ -326,7 +327,9 @@ function Deck({ subject }: { subject?: string }) {
     if (!c || busy) return;
     setBusy(true);
     try {
-      await api.studyReview(c.id, (g + 1) as 1 | 2 | 3);
+      const r = await api.studyReview(c.id, (g + 1) as 1 | 2 | 3);
+      if (r.stuck) say("That one keeps slipping, so I put it aside. Help is at the top of Cards.");
+      else if (g === 0) setSnapshot(comeBack(cards, i));
       setDone((d) => ({ again: d.again + (g === 0 ? 1 : 0), hard: d.hard + (g === 1 ? 1 : 0), good: d.good + (g === 2 ? 1 : 0) }));
       setFlip(false);
       setI(i + 1);
@@ -337,8 +340,8 @@ function Deck({ subject }: { subject?: string }) {
     const n = done.again + done.hard + done.good;
     return (
       <div className="empty">
-        <span className="pserif">{n ? "Deck done" : "Nothing due"}</span>
-        {n ? `${n} reviewed · ${done.good} good, ${done.hard} hard, ${done.again} again.` : "Come back later, or add cards from your notes."}
+        <span className="pserif">{n ? "Done for today" : "No cards left today"}</span>
+        {n ? `${n} answered · ${done.good} good, ${done.hard} hard, ${done.again} again.` : "The next ones come tomorrow."}
         <div className="two" style={{ marginTop: 16 }}>
           <button className="pbtn" onClick={() => { setSnapshot(null); setI(0); void due.refresh(); }}>Check again</button>
           <button className="pbtn" onClick={() => push({ k: "tool", tool: "manage", subject })}>All cards</button>
@@ -358,7 +361,7 @@ function Deck({ subject }: { subject?: string }) {
       </div>
       {flip ? (
         <div className="grade">
-          <button disabled={busy} onClick={() => void grade(0)}>Again<small>see it soon</small></button>
+          <button disabled={busy} onClick={() => void grade(0)}>Again<small>in a few cards</small></button>
           <button disabled={busy} onClick={() => void grade(1)}>Hard<small>a bit later</small></button>
           <button disabled={busy} onClick={() => void grade(2)}>Good<small>knew it</small></button>
         </div>

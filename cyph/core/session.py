@@ -21,6 +21,7 @@ from .dissect import Dissector
 from .mistakes import Mistakes
 from .mastery import MARKED, topic_mastery
 from .skillmap import SkillMap
+from .daily import RELEARN_GAP
 from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
 
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
@@ -32,8 +33,6 @@ DRILL_MIN = 4               # a fix-it drill: 3 tiny questions
 DEFAULT_MINUTES = {"desk": 30, "phone": 10}   # tonight's mission when he has not said how long he has
 GOAL_TARGET = 30               # daily goal in work units: 1 per card review, 3 per marked attempt (kv "goal" overrides)
 USUAL_NUDGE, LATE_NUDGE, LAST_NUDGE = "20:00", "21:30", "22:00"
-NEW_LIMIT = 15                 # never-seen cards a day
-LOWER_NEW_LIMIT = 5            # of which lower secondary at most
 FLAGS = {"not_in_notes": "I only ask from your own worksheets for this topic now.",
          "wrong": "Binned. I will double-check the answer key before I ask anything like it.",
          "confusing": "Binned. I will keep questions on this topic shorter and plainer."}
@@ -371,56 +370,16 @@ class Engine:
     def budget(self, on: date | None = None) -> dict:
         """What today holds for cards: new cards left in the daily budget and the whole due pile, shown, never hidden."""
         on = on or today()
-        new_today = self.st.new_today(on)
+        c = self.st.daily.counts(on)
         due = self.st.one("SELECT COUNT(*) n, SUM(due<?) o FROM cards WHERE state='approved' AND last_review IS NOT NULL AND due<=?",
                           (on.isoformat(), on.isoformat()))
         n = due["n"] or 0
-        return {"new_today": new_today, "new_limit": NEW_LIMIT, "new_left": max(0, NEW_LIMIT - new_today), "due": n,
-                "overdue": due["o"] or 0, "review_minutes": math.ceil(n * CARD_SECS / 60)}
+        return {"new_today": self.st.new_today(on), "due": n, "overdue": due["o"] or 0, "review_minutes": math.ceil(n * CARD_SECS / 60),
+                **c, "minutes_left": math.ceil(c["today_left"] * CARD_SECS / 60)}
 
     def _due_cards(self, subject_id=None, limit=200, on: date | None = None) -> list[dict]:
-        """Reviewed cards that are due, plus cards a test within 7 days pulls in (their predicted recall on the test day is under
-        target). Upper secondary first, then pulled-in cards, then lowest recall. Nothing here writes a due date."""
-        on = on or today()
-        rows = [c for c in self.st.due(subject_id, 100000, on) if c.get("last_review")]
-        seen, pulled = {c["id"] for c in rows}, set()
-        for t in self._tests(7):
-            if subject_id and t["subject_id"] != subject_id:
-                continue
-            day = date.fromisoformat(t["date"])
-            for c in self.st.q("SELECT c.*, tp.name AS topic FROM cards c LEFT JOIN topics tp ON tp.id=c.topic_id WHERE c.state='approved' "
-                               "AND c.subject_id=? AND c.due>? AND c.last_review IS NOT NULL", (t["subject_id"], on.isoformat())):
-                if c["id"] in seen:
-                    continue
-                r = self.st.recall(c, day)
-                if r is not None and r < self.st.retention(c):
-                    rows.append(c)
-                    seen.add(c["id"])
-                    pulled.add(c["id"])
-        level = {r["id"]: r["level"] for r in self.st.q("SELECT id, level FROM topics")}
-        rows.sort(key=lambda c: (level.get(c["topic_id"]) == "lower", c["id"] not in pulled, self.st.recall(c, on) or 0.0))
-        return rows[:limit]
-
-    def _new_cards(self, n: int, on: date | None = None) -> list[dict]:
-        """Never-reviewed approved cards, oldest first and mixed across topics, inside today's budget (and at most LOWER_NEW_LIMIT lower secondary)."""
-        on = on or today()
-        left = min(n, self.budget(on)["new_left"])
-        lower_left = max(0, LOWER_NEW_LIMIT - self.st.new_today(on, "lower"))
-        out = []
-        if left <= 0:
-            return out
-        fresh = self.st.q("SELECT c.*, t.name AS topic, t.level AS level FROM cards c LEFT JOIN topics t ON t.id=c.topic_id "
-                          "WHERE c.state='approved' AND c.last_review IS NULL AND NOT EXISTS(SELECT 1 FROM reviews r WHERE r.card_id=c.id) "
-                          "ORDER BY c.created, c.rowid")
-        for c in interleave(fresh):                      # oldest first inside each topic, but every topic gets a turn
-            if c["level"] == "lower":
-                if lower_left <= 0:
-                    continue
-                lower_left -= 1
-            out.append(c)
-            if len(out) >= left:
-                break
-        return out
+        """Everything due, with no daily cap: a test tomorrow or a comeback looks past today's list."""
+        return self.st.daily.due(subject_id, on)[:limit]
 
     def _has_material(self, t) -> bool:
         return bool(t["questions"] or t["notes"] or self._is_math(t["subject_id"]))      # maths questions come from the syllabus topic itself
@@ -517,7 +476,7 @@ class Engine:
             return {"kind": "empty", "minutes": 0, "steps": [], "headline": "My brain is empty. Feed me one page and I will have a session ready before you put the phone down."}
         steps, out = [], {"kind": "normal" if kind in ("", "more") else kind, "cards": [], "topic": None, "retry": None, "homework": None, "paragraph": None, "subject": None, "drill": None}
         if kind == "mini":
-            cards = self._due_cards(limit=3) or self.st.q("SELECT c.*, t.name AS topic FROM cards c LEFT JOIN topics t ON t.id=c.topic_id WHERE c.state='approved' ORDER BY c.due LIMIT 3")
+            cards = self.st.daily.cards()[:3] or self.st.q("SELECT c.*, t.name AS topic FROM cards c LEFT JOIN topics t ON t.id=c.topic_id WHERE c.state='approved' ORDER BY c.due LIMIT 3")
             out["cards"] = [c["id"] for c in interleave(cards)]
             return {**out, "minutes": 2, "headline": "Three cards. That is the whole deal.", "steps": [self._st(f"{len(cards)} cards", "then you are done", 2, "cards", len(cards))]}
         if kind == "topic" and topic_id:
@@ -555,14 +514,14 @@ class Engine:
             steps = steps or [self._st(name, "cards", 5, "cards", 0)]
             return {**out, "minutes": 25, "headline": line, "steps": steps}
         if last and (today() - last).days >= 5 and not kind:
-            cards = sorted(self.st.due(None, 400), key=lambda c: -c["ease"])[:max(3, min(8, M * 60 // CARD_SECS))]
+            cards = sorted(self._due_cards(), key=lambda c: -(self.st.recall(c) or 0)) or self.st.daily.cards()
+            cards = cards[:max(3, min(8, M * 60 // CARD_SECS))]      # the ones he nearly knows
             if cards:
                 out.update(kind="comeback", cards=[c["id"] for c in interleave(cards)])
                 return {**out, "minutes": 6, "headline": "You vanished. I napped. No lecture. Six easy minutes to warm up.",
                         "steps": [self._st("A few cards you nearly know", "the rest can wait", 6, "cards", len(cards))]}
-        def take(n):
-            got = self._due_cards(limit=max(0, n)) if n > 0 else []
-            return interleave(got + (self._new_cards(n - len(got)) if n > len(got) else []))
+        def take(n):                                     # the next n of today's one list, in its order
+            return self.st.daily.cards()[:max(0, n)]
 
         def card_step(cs):
             names = sorted({self._subj(c["subject_id"])["name"] for c in cs})
@@ -969,6 +928,8 @@ class Engine:
             c = self.st.one("SELECT c.*, t.name AS topic, t.why AS why FROM cards c LEFT JOIN topics t ON t.id=c.topic_id WHERE c.id=?", (step["card"],))
             if not c:
                 return {**base, "gone": True}
+            if not res and s["kind"] != "topic" and c["last_review"] == today().isoformat() and c["due"] > c["last_review"]:
+                return {**base, "gone": True}            # answered in the Cards tab since this session was planned
             return {**base, "card": {"id": c["id"], "front": c["front"], "back": c["back"], "topic": c["topic"] or "", "image_id": c["image_id"],
                                      "subject": self._subj(c["subject_id"])["name"], "why": c["why"] or "", "next": self.st.preview(c)}}
         if t == "lesson":
@@ -1059,8 +1020,8 @@ class Engine:
         nxt = self._pick_topic(skip=tuple(before))
         s["info"]["summary"] = {"minutes": mins, "moved": moved[:4], "next": nxt["name"] if nxt else "",
                                 "headline": (f"{up['name']} just levelled up. Paw bump." if up else "Done. That counted, even if it did not feel like it."),
-                                "cards": sum(1 for x in s["steps"] if x["type"] == "card" and x.get("result")),
-                                "good": sum(1 for x in s["steps"] if x["type"] == "card" and (x.get("result") or {}).get("grade", 0) >= 1)}
+                                "cards": sum(1 for x in s["steps"] if x["type"] == "card" and x.get("result") and not x.get("again")),
+                                "good": sum(1 for x in s["steps"] if x["type"] == "card" and not x.get("again") and (x.get("result") or {}).get("grade", 0) >= 1)}
         s["state"], s["finished"] = "done", now_iso()
         self._save(s)
         self.svc.changed("study")
@@ -1077,6 +1038,11 @@ class Engine:
               "homework": self._a_homework}[step["type"]]
         res = fn(s, step, body or {}, images)
         step["result"] = res
+        if step["type"] == "card" and res["grade"] == 0 and not res.get("stuck"):
+            at = s["pos"] + 1                            # wrong: the card comes back a few cards later, until he gets it right
+            while at < len(s["steps"]) and at <= s["pos"] + RELEARN_GAP and s["steps"][at]["type"] == "card":
+                at += 1
+            s["steps"].insert(at, {"type": "card", "card": step["card"], "again": True})
         self._save(s)
         self.svc.changed("study")
         return res
@@ -1084,11 +1050,11 @@ class Engine:
     def _a_card(self, s, step, body, images):
         rating = _int(body.get("rating"), 0)
         if rating in (1, 2, 3, 4):                                     # v3 clients send the FSRS rating itself
-            self.st.review(step["card"], rating)
-            return {"grade": 0 if rating == 1 else 2, "rating": rating}
+            got = self.st.review(step["card"], rating)
+            return {"grade": 0 if rating == 1 else 2, "rating": rating, **({"stuck": True} if got["stuck"] else {})}
         grade = 2 if _int(body.get("grade"), 0) >= 1 else 0
-        self.st.review(step["card"], grade + 1)                        # old grade 0/2 is FSRS rating 1 Again / 3 Good
-        return {"grade": grade}
+        got = self.st.review(step["card"], grade + 1)                  # old grade 0/2 is FSRS rating 1 Again / 3 Good
+        return {"grade": grade, **({"stuck": True} if got["stuck"] else {})}
 
     def _a_lesson(self, s, step, body, images):
         topic = self._topic(step["topic"])
@@ -1469,7 +1435,7 @@ class Engine:
             listed = [t for t in ts if t.get("code") != "unfiled"]
             subs.append({**s, "score": avg, "label": "new" if avg is None else "weak" if avg < 45 else "okay" if avg < 72 else "solid",
                          "topics": ts, "upper": [t for t in listed if t.get("level") != "lower"],
-                         "lower": [t for t in listed if t.get("level") == "lower"], "due": len(self.st.due(s["id"], 5000))})
+                         "lower": [t for t in listed if t.get("level") == "lower"], "due": len(self.st.daily.cards(s["id"]))})
         subs.sort(key=lambda s: (s["score"] is None, s["score"] if s["score"] is not None else 0))
         return {"subjects": subs}
 

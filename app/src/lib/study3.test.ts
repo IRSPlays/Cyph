@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { budgetLine, fmtInterval, mergeAlarms, missionCopy, matchOptions, notesStep, phoneNowAndLater, phoneStartKind, swipe } from "./study3";
+import { budgetLine, comeBack, deckDone, fmtInterval, mergeAlarms, missionCopy, matchOptions, notesStep, phoneNowAndLater, phoneStartKind, swipe } from "./study3";
 import type { MissionStep, Nudge, StudyNow } from "./types";
 import type { Alarm } from "./native";
 
@@ -41,7 +41,7 @@ describe("swipe", () => {
 });
 
 describe("fmtInterval", () => {
-  it("intervals", () => { expect([0, 1, 6, 21, 60, 400].map(fmtInterval)).toEqual(["<1d", "1d", "6d", "3w", "2mo", "1y"]); });
+  it("intervals", () => { expect([0, 1, 6, 21, 60, 400].map(fmtInterval)).toEqual(["today", "1d", "6d", "3w", "2mo", "1y"]); });
 });
 
 describe("matchOptions", () => {
@@ -143,8 +143,31 @@ describe("nudges reach the phone", () => {
 
 describe("budgetLine", () => {
   it("says the card budget with the whole backlog, and leaves overdue out when there is none", () => {
-    const b = { new_today: 8, new_limit: 20, new_left: 12, due: 34, overdue: 6, review_minutes: 9 };
+    const b = { new_today: 8, new_limit: 20, new_left: 12, due: 34, overdue: 6, review_minutes: 9 };       // a server from before the daily list
     expect(budgetLine(b)).toBe("New cards today: 8 / 20 · reviews ~9 min · 34 waiting, 6 overdue");
     expect(budgetLine({ ...b, overdue: 0 })).toBe("New cards today: 8 / 20 · reviews ~9 min · 34 waiting");
+  });
+  it("says what is left of today's list, how many are new, and when it is finished", () => {
+    const b = { new_today: 8, new_limit: 25, new_left: 17, due: 34, overdue: 6, review_minutes: 13, today_left: 40, today_done: 12, minutes_left: 15, later: 0 };
+    expect(budgetLine(b)).toBe("Cards today: 12 done, 40 to go (17 new), about 15 min");
+    expect(budgetLine({ ...b, later: 9 })).toBe("Cards today: 12 done, 40 to go (17 new), about 15 min. 9 more wait for another day");
+    expect(budgetLine({ ...b, today_left: 0, new_left: 0 })).toBe("Cards done for today: 12");
+    expect(budgetLine({ ...b, today_left: 0, today_done: 0, new_left: 0 })).toBe("No cards today");
+  });
+});
+
+describe("deckDone", () => {
+  it("counts cards, not showings: one missed twice is one card", () => {
+    expect(deckDone(["a", "b", "c", "a", "a"], ["a", "a"])).toBe("Done for today. You knew 2 of 3 cards first try.");
+    expect(deckDone(["a"], [])).toBe("Done for today. You knew 1 of 1 card first try.");
+    expect(deckDone([], [])).toBe("No cards left today. The next ones come tomorrow.");
+  });
+});
+
+describe("comeBack", () => {
+  it("puts a wrong card five cards later, or last when fewer are left", () => {
+    expect(comeBack(["a", "b", "c", "d", "e", "f", "g", "h"], 0).join("")).toBe("abcdefagh");
+    expect(comeBack(["a", "b", "c"], 1).join("")).toBe("abcb");
+    expect(comeBack(["a"], 0).join("")).toBe("aa");
   });
 });

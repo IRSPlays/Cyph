@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { cacheDueCards, cachedDueCards, flushCardReviews, queueCardReview } from "../lib/offlineCards";
+import { comeBack, deckDone } from "../lib/study3";
 import { studyDue } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
 import type { DueCard } from "../lib/types";
@@ -42,10 +43,13 @@ export function StudyCards({ subject }: { subject?: string }) {
     if (!c || busy) return;
     setBusy(true);
     try {
-      try { await api.studyReview(c.id, r); }
+      let stuck = false;
+      try { stuck = !!(await api.studyReview(c.id, r)).stuck; }
       catch { queueCardReview(c.id, r); }
+      if (stuck) say("That one keeps slipping, so I put it aside. Help is at the top of Cards.");
+      else if (r === 1) setDeck(comeBack(deck!, i));
       setRun(r === 1 ? 0 : run + 1);
-      if (r === 1) setMissed((m) => [...m, c.topic ?? c.front]);
+      if (r === 1) setMissed((m) => [...m, c.id]);
       setShown(false);
       setI(i + 1);
     } catch (e) { say(errText(e)); } finally { setBusy(false); }
@@ -54,8 +58,8 @@ export function StudyCards({ subject }: { subject?: string }) {
   if (!deck) return <><Bar title="Cards" sub="Study" /><div className="bd">{due.error ? <Failed error={due.error} retry={() => void due.refresh()} /> : <div className="empty"><span className="spin" /></div>}</div></>;
   const total = deck.length;
   const line = !c
-    ? (total ? `Done. ${total - missed.length} of ${total} you knew.${missed.length ? " The misses come back soon." : ""}` : "Nothing due right now. Come back later.")
-    : run >= 3 ? `${run} in a row!` : missed.length && i > 0 && run === 0 ? "That one comes back soon. Next." : shown ? "How well did you know it?" : "Say it in your head, then tap to check.";
+    ? deckDone(deck.map((x) => x.id), missed)
+    : run >= 3 ? `${run} in a row!` : missed.length && i > 0 && run === 0 ? "That one comes back in a few cards. Next." : shown ? "How well did you know it?" : "Say it in your head, then tap to check.";
 
   return (
     <>
@@ -63,7 +67,7 @@ export function StudyCards({ subject }: { subject?: string }) {
       <div className="bd p3-cards">
         <CyphSays layout="line" mood={!c ? "proud" : run >= 3 ? "excited" : "curious"} text={line} replies={[]} />
         <div className="p3-dots" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={i} aria-label={`${i} of ${total} done`}>
-          {deck.map((x, k) => <i key={x.id} className={k < i ? "done" : k === i ? "now" : ""} />)}
+          {deck.map((_, k) => <i key={k} className={k < i ? "done" : k === i ? "now" : ""} />)}
         </div>
         {c ? (
           <>
@@ -77,7 +81,7 @@ export function StudyCards({ subject }: { subject?: string }) {
           </>
         ) : (
           <div className="empty">
-            <span className="pserif">{total ? "Deck done" : "Nothing due"}</span>
+            <span className="pserif">{total ? "Done for today" : "No cards left today"}</span>
             <button className="pbtn wide" style={{ marginTop: 14 }} onClick={() => history.back()}>Back to Study</button>
           </div>
         )}

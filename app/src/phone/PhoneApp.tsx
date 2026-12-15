@@ -76,7 +76,7 @@ export function PhoneApp({ onUnpaired }: { onUnpaired: () => void }) {
     else if (replies > seen.current) setUnread(true);
   }, [replies, cur.k]);
 
-  const due = studyNowRes.data?.budget.due ?? 0;              // cards due, the same count the PC budget line shows
+  const due = studyNowRes.data?.budget.today_left ?? studyNowRes.data?.budget.due ?? 0;              // cards left today, the same count every screen shows
   const tabBtn = ([k, label, ic]: [Tab, string, string]) => (
     <button key={k} className={cur.k === k ? "on" : ""} aria-current={cur.k === k ? "page" : undefined} onClick={() => tab(k)}>
       <I k={ic} />{label}

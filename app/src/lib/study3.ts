@@ -28,7 +28,7 @@ export function swipe(dx: number, vx: number, width: number): "keep" | "bin" | "
 
 /** Days until a card comes back, short: "<1d", "6d", "3w", "2mo", "1y". */
 export function fmtInterval(days: number): string {
-  if (days < 1) return "<1d";
+  if (days < 1) return "today";
   if (days < 14) return `${Math.round(days)}d`;
   if (days < 60) return `${Math.round(days / 7)}w`;
   if (days < 365) return `${Math.round(days / 30)}mo`;
@@ -71,8 +71,28 @@ export function mergeAlarms(plan: Alarm[], study: Nudge[]): Alarm[] {
   return all.filter((a) => Number.isFinite(a.at) && !seen.has(a.key) && seen.add(a.key)).sort((a, b) => a.at - b.at).slice(0, 40);
 }
 
-/** The card budget under Today on the PC and iPad: today's new cards against the cap, review time, and the whole backlog. */
-export const budgetLine = (b: Budget): string =>
+/** A card he got wrong comes back five cards later, or last when fewer are left. `i` is the card he just answered. */
+export function comeBack<T>(deck: T[], i: number): T[] {
+  const at = Math.min(deck.length, i + 6);
+  return [...deck.slice(0, at), deck[i], ...deck.slice(at)];
+}
+
+/** The end of a phone deck. A card that came back counts once. */
+export function deckDone(deck: string[], missed: string[]): string {
+  const n = new Set(deck).size;
+  return n ? `Done for today. You knew ${n - new Set(missed).size} of ${n} card${n === 1 ? "" : "s"} first try.` : "No cards left today. The next ones come tomorrow.";
+}
+
+/** Today's cards under the mission on the PC and iPad: what is done, what is left, and what waits for another day. */
+export const budgetLine = (b: Budget): string => {
+  if (b.today_left === undefined) return oldBudgetLine(b);
+  const done = b.today_done ?? 0;
+  if (!b.today_left) return done ? `Cards done for today: ${done}` : "No cards today";
+  return `Cards today: ${done} done, ${b.today_left} to go${b.new_left ? ` (${b.new_left} new)` : ""}, about ${b.minutes_left} min${b.later ? `. ${b.later} more wait for another day` : ""}`;
+};
+
+/** A server from before the daily list sends only these. */
+const oldBudgetLine = (b: Budget): string =>
   `New cards today: ${b.new_today} / ${b.new_limit} · reviews ~${b.review_minutes} min · ${b.due} waiting${b.overdue ? `, ${b.overdue} overdue` : ""}`;
 
 /** Receipt line for a Flow PDF import: pages sit in a notebook, ready for the Pencil or circle-to-card. */

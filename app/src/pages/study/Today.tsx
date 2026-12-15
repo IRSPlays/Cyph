@@ -1,5 +1,6 @@
 import { invalidate } from "../../lib/store";
 import { budgetLine } from "../../lib/study3";
+import { StuckCards } from "../../study3/StuckCards";
 import type { StudyNow } from "../../lib/types";
 import { MissionPath } from "../../study3/MissionPath";
 import { RootBox } from "../../study3/RootBox";
@@ -19,6 +20,7 @@ export function Today({ now, ipad, onStart, onResize, onNotes }: { now: StudyNow
       </div>
       <MissionPath now={now} device="desk" onStart={onStart} onResize={onResize} onNotes={onNotes} />
       <p className="pc-budget">{budgetLine(now.budget)}</p>
+      <StuckCards />
       {checks.length > 0 && (
         <section className="s3-coming" aria-label="Coming up after">
           <p className="s3-coming-h">Coming up after</p>

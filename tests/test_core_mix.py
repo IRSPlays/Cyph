@@ -28,13 +28,12 @@ class TestMixedCards(Mission):
     def topics_of(self, ids):
         return [self.store.one("SELECT topic_id FROM cards WHERE id=?", (i,))["topic_id"] for i in ids]
 
-    def test_new_cards_come_from_every_topic_not_just_the_oldest_page(self):
+    def test_new_cards_come_in_chapter_groups_and_no_chapter_takes_the_whole_sitting(self):
         self.make("Titration", 8)                       # one page made 8 cards first
         self.make("Mole concept", 2)
-        self.make("Rates", 2)
         got = self.topics_of(self.eng.plan(minutes=5)["cards"])
-        self.assertEqual(len(set(got[:3])), 3, got)    # the first three are three different topics
-        self.assertEqual(len(set(got)), 3)
+        self.assertEqual(len(set(got)), 2, got)
+        self.assertEqual(sum(a != b for a, b in zip(got, got[1:])), 2, got)     # group, group, back to the longer one
 
     def test_due_cards_are_mixed_in_the_session(self):
         self.make("Titration", 4, due=True)
@@ -59,7 +58,8 @@ def test_the_cards_panel_hands_out_due_cards_mixed_too(tmp_path):
         tid = st.topic(chem, name, create=True)
         for i in range(n):
             c = st.add_card(chem, f"{name} {i}", "a", "approved")
-            st.run("UPDATE cards SET topic_id=?, due=? WHERE id=?", (tid, (today() - timedelta(days=1)).isoformat(), c["id"]))
+            st.run("UPDATE cards SET topic_id=?, due=?, last_review=?, stability=5, difficulty=5 WHERE id=?",
+                   (tid, (today() - timedelta(days=1)).isoformat(), (today() - timedelta(days=10)).isoformat(), c["id"]))
     devices = DeviceStore(tmp_path / "devices.db")
     deps = Deps(devices=devices, planner=None, store=MemoryStore(tmp_path / "mem.db"), brain=None, log=lambda *a: None,
                 pair_limiter=Limiter(5, 600, 900), auth_limiter=Limiter(30, 60, 300), hub=None, study=StudyService(st, None, background=False))

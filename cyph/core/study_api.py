@@ -9,7 +9,6 @@ from typing import Any, Optional
 from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from .session import interleave
 from .study import RATINGS, StudyError
 
 
@@ -91,6 +90,10 @@ class ApproveAllIn(BaseModel):
 class ReviewIn(BaseModel):
     rating: Optional[int] = None      # 1 Again, 2 Hard, 3 Good, 4 Easy
     grade: Optional[int] = None       # legacy 0/1/2, read as rating grade + 1
+
+
+class SettleIn(BaseModel):
+    simpler: bool = False             # True: use Cyph's simpler card; False: keep the card as it is
 
 
 class CyphIn(BaseModel):
@@ -566,7 +569,7 @@ def add_study_routes(app, d, auth, changed):
     @app.get("/study/due")
     def due(subject: Optional[str] = None, limit: int = 30, dev: dict = Depends(auth)):
         st = svc().store
-        cards = interleave(st.due(guard(lambda: sid(subject)), max(1, min(limit, 200))))      # mixed across topics, never a block
+        cards = st.daily.cards(guard(lambda: sid(subject)))[:max(1, min(limit, 200))]         # what is left of today's one list
         return {"cards": [{**c, "next": st.preview(c)} for c in cards]}
 
     @app.get("/study/stats")
@@ -996,6 +999,21 @@ def add_study_routes(app, d, auth, changed):
     @app.put("/study/chapters/{tid}")
     def chapter_edit(tid: str, body: ChapterIn, dev: dict = Depends(auth)):
         got = guard(lambda: svc().chapters.edit(tid, body.body))
+        changed("study")
+        return got
+
+    # ---- cards that keep failing: they stop repeating, Cyph explains and offers a simpler one ------------------
+    @app.get("/study/stuck")
+    def stuck(dev: dict = Depends(auth)):
+        return {"cards": guard(lambda: svc().stuck.list())}
+
+    @app.post("/study/stuck/{cid}/help")
+    def stuck_help(cid: str, dev: dict = Depends(auth)):
+        return guard(lambda: svc().stuck.help(cid))
+
+    @app.post("/study/stuck/{cid}/settle")
+    def stuck_settle(cid: str, body: SettleIn, dev: dict = Depends(auth)):
+        got = guard(lambda: svc().stuck.settle(cid, body.simpler))
         changed("study")
         return got
 
