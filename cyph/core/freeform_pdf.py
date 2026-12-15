@@ -21,6 +21,7 @@ MAX_SCALE = 12.0          # board units to a point, at most
 MAX_PIXELS = 40_000_000   # one picture is never drawn bigger than this
 INK_SCALE = 18.0          # pixels to a point for tracing, at most
 PIC_SCALE = 4.0
+MAX_SHAPES = 60           # pictures made from a page's drawn shapes; more than this and near ones are joined
 _CLEAR = (255, 255, 255, 0)
 
 
@@ -49,7 +50,9 @@ def is_freeform(data: bytes) -> bool:
                 tp = page.get_textpage()
                 n = tp.count_chars()
                 tp.close()
-                if n:
+                kinds = [o.type for o in page.get_objects(max_depth=1)]
+                # Freeform's ink is pictures; a page drawn mostly in lines is another app's handwriting
+                if n or kinds.count(pdfium_c.FPDF_PAGEOBJ_IMAGE) * 2 < max(1, len(kinds)):
                     return False
                 return 0 < (_draw(page, None, 1.0)[..., 3] > 0).mean() < 0.5
             finally:
@@ -111,8 +114,8 @@ def _read(data: bytes, pi: int) -> dict:
                 for i, o in enumerate(page.get_objects(max_depth=1)):
                     l, b, r, t = o.get_pos()
                     box = (max(0.0, l), max(0.0, h - t), min(w, r), min(h, h - b))
-                    if box[2] - box[0] < 0.2 and box[3] - box[1] < 0.2:
-                        continue
+                    if box[2] < box[0] or box[3] < box[1] or (box[2] - box[0] < 0.2 and box[3] - box[1] < 0.2):
+                        continue                                                          # off the page, or nothing to see
                     if o.type == pdfium_c.FPDF_PAGEOBJ_IMAGE:
                         px = o.get_metadata().width
                         images.append((i, box, px / max(0.1, r - l)))
@@ -138,7 +141,12 @@ def _read(data: bytes, pi: int) -> dict:
         for s in got:
             strokes.append({"c": s["c"], "k": s["k"], "w": s["w"] / scale,
                             "pts": [(x0 + x / scale, y0 + y / scale) for x, y in s["pts"]]})
-    for m in merge_boxes([b for _, b in shapes], gap=2):      # shapes that touch are one drawing
+    gap = 2
+    groups = merge_boxes([b for _, b in shapes], gap=gap)     # shapes that touch are one drawing
+    while len(groups) > MAX_SHAPES:
+        gap *= 2
+        groups = merge_boxes(groups, gap=gap)
+    for m in groups:
         inside = {i for i, b in shapes if b[0] >= m[0] - 0.1 and b[1] >= m[1] - 0.1 and b[2] <= m[2] + 0.1 and b[3] <= m[3] + 0.1}
         box = (max(0.0, m[0] - 1), max(0.0, m[1] - 1), min(w, m[2] + 1), min(h, m[3] + 1))
         with PDFIUM_LOCK:

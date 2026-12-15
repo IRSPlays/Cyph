@@ -52,7 +52,10 @@ export function onScreen(it: BoardItem, view: Box): boolean {
 }
 
 export function lassoItems(items: BoardItem[], loop: number[][]): string[] {
+  const xs = loop.map((p) => p[0]), ys = loop.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  const view = { x: x0, y: y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 };
   return items.filter((it) => {
+    if (!onScreen(it, view)) return false;
     if (it.kind !== "stroke") return inside(loop, it.x + (it.w || 0) / 2, it.y + (it.h || 0) / 2);
     const pts = ptsOf(it);
     // the middle of each piece counts too: a straight line has only its two ends
@@ -96,4 +99,21 @@ export function nextZoom(cam: Cam, items: BoardItem[], w: number, h: number): Ca
   const there = Math.abs(cam.scale - whole.scale) < 0.005 && Math.hypot(cam.x - whole.x, cam.y - whole.y) < 4;
   if (!there || whole.scale >= 1) return whole;
   return { scale: 1, x: w / 2 - (w / 2 - cam.x) / cam.scale, y: h / 2 - (h / 2 - cam.y) / cam.scale };
+}
+
+/** In or out by `by`, keeping the middle of the view where it is. */
+export function zoomAt(cam: Cam, by: number, w: number, h: number): Cam {
+  const scale = Math.max(MIN_ZOOM, Math.min(4, cam.scale * by)), k = scale / cam.scale;
+  return { scale, x: w / 2 - (w / 2 - cam.x) * k, y: h / 2 - (h / 2 - cam.y) * k };
+}
+
+/** The board's ink, the same array as before when no stroke changed, so dragging a picture does not redraw it all. */
+export function sameInk(was: BoardItem[], items: BoardItem[]): BoardItem[] {
+  const now = items.filter((i) => i.kind === "stroke");
+  return now.length === was.length && now.every((s, i) => s === was[i]) ? was : now;
+}
+
+/** The board an import made, from its source's outputs. */
+export function boardOf(outputs: object | undefined): string | null {
+  try { return (JSON.parse(String((outputs as { board?: string } | undefined)?.board ?? "null")) as { board_id?: string } | null)?.board_id ?? null; } catch { return null; }
 }

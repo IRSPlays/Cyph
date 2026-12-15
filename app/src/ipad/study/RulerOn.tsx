@@ -20,7 +20,7 @@ export function RulerOn() {
     const mine = (e: PointerEvent) => { e.stopImmediatePropagation(); e.preventDefault(); };
     const down = (e: PointerEvent) => {
       if (e.pointerType === "pen") { pen = true; return; }
-      if (e.pointerType !== "touch" || (e.target as Element).closest?.("button,select,input,.nb-pal,.bdf-heldbar,.nbf-bar")) return;
+      if (e.pointerType !== "touch" || !(e.target as Element).closest?.(".bdf-stage,.nbf-scroll") || (e.target as Element).closest("button,select,input,.bdf-heldbar")) return;
       if (!at.size && !onRuler(now.current, e.clientX, e.clientY)) return;
       mine(e);
       at.set(e.pointerId, [e.clientX, e.clientY]);
@@ -43,11 +43,13 @@ export function RulerOn() {
       grab();
       live = go && at.size > 0;
     };
+    const lost = () => { at.clear(); pen = live = false; };            // Safari may never report a lift once the app is in the background
+    document.addEventListener("visibilitychange", lost);
     const fit = () => setR((x) => keepOn(x, innerWidth, innerHeight));
     const evs = [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", up]] as const;
     evs.forEach(([n, f]) => addEventListener(n, f, true));
     addEventListener("resize", fit);
-    return () => { evs.forEach(([n, f]) => removeEventListener(n, f, true)); removeEventListener("resize", fit); setRulerNow(null); };
+    return () => { evs.forEach(([n, f]) => removeEventListener(n, f, true)); removeEventListener("resize", fit); document.removeEventListener("visibilitychange", lost); setRulerNow(null); };
   }, []);
   const deg = angleShown(r.a);
   return (

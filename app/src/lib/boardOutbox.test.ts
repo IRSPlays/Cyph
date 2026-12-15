@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoardOutbox } from "./boardOutbox";
+import { BoardOutbox, waitingBoards } from "./boardOutbox";
 import type { BoardItem } from "./types";
 
 const it_ = (id: string, x = 0): BoardItem => ({ id, kind: "stroke", x, y: 0, w: 1, h: 1, data: { pts: [[0, 0]] } });
-const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
 const wait = (ms = 400) => vi.advanceTimersByTimeAsync(ms);
 
 describe("the board's outbox", () => {
@@ -53,6 +53,46 @@ describe("the board's outbox", () => {
     await wait();
     expect(o.waiting()).toBe(0);
     expect(bad).toHaveBeenCalledTimes(1);
+  });
+  it("keeps everything when the server goes away while it is looking for the refused one", async () => {
+    let n = 0;
+    const send = vi.fn(async (p: BoardItem[]) => { if (++n === 1) throw { status: 422 }; if (n > 2) throw { status: 502 }; void p; });
+    const o = new BoardOutbox("b", send, store());
+    o.change([it_("a"), it_("c"), it_("d")], []);
+    await wait();
+    expect(o.waiting()).toBe(2);
+  });
+  it("says so once when the iPad's storage is full, and never leaves an old version behind", async () => {
+    const s = store(), full = vi.fn(), set = s.setItem;
+    const o = new BoardOutbox("b", async () => { throw new Error("offline"); }, s, () => {}, full);
+    o.change([it_("a", 1)], []);
+    s.setItem = () => { throw new Error("quota"); };
+    o.change([it_("a", 2)], []); o.change([it_("c")], []);
+    expect(full).toHaveBeenCalledTimes(1);
+    expect(o.waiting()).toBe(2);
+    s.setItem = set;
+    expect(new BoardOutbox("b", async () => {}, s).over([it_("a", 0)])[0].x).toBe(0);
+  });
+  it("writes only what changed, however much is waiting", async () => {
+    const s = store(), o = new BoardOutbox("b", async () => { throw new Error("offline"); }, s);
+    o.change(Array.from({ length: 50 }, (_, i) => it_("s" + i)), []);
+    const set = vi.spyOn(s, "setItem");
+    o.change([it_("new")], []);
+    expect(set).toHaveBeenCalledTimes(1);
+  });
+  it("picks up the old version's queue, and knows which boards have something waiting", async () => {
+    const s = store();
+    s.setItem("cyph_board_q:old", JSON.stringify([it_("a", 5)]));
+    new BoardOutbox("new", async () => {}, s).change([it_("z")], []);
+    expect(waitingBoards(s).sort()).toEqual(["new", "old"]);
+    expect(new BoardOutbox("old", async () => {}, s).over([])[0].x).toBe(5);
+  });
+  it("gives up on a request that never answers, and tries again", async () => {
+    const send = vi.fn(() => new Promise<void>(() => {})), o = new BoardOutbox("b", send, store());
+    o.change([it_("a")], []);
+    await wait(90000);
+    expect(send.mock.calls.length).toBeGreaterThan(1);
+    expect(o.waiting()).toBe(1);
   });
   it("tries again by itself after a failure", async () => {
     let up = false;

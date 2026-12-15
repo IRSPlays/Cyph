@@ -7,8 +7,8 @@ import { CyphButton } from "./CyphButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { EMPTY, record, redo, undo, type Change, type Op } from "../../lib/boardHistory";
-import { fitCam, moveBy, nextZoom, recolour, textBoxFor } from "../../lib/boardInk";
-import { BoardOutbox } from "../../lib/boardOutbox";
+import { boardOf, fitCam, moveBy, nextZoom, recolour, textBoxFor } from "../../lib/boardInk";
+import { BoardOutbox, waitingBoards } from "../../lib/boardOutbox";
 import { COLORS } from "../../lib/ink";
 import { getPencilOnly, setPencilOnly, type Cam } from "../../lib/pencil";
 import { studyBoards, studyLibrary } from "../../lib/resources";
@@ -29,7 +29,8 @@ const newId = () => "i" + Date.now().toString(36) + Math.random().toString(36).s
 const boxes = new Map<string, BoardOutbox>();
 function outbox(bid: string): BoardOutbox {
   let o = boxes.get(bid);
-  if (!o) boxes.set(bid, (o = new BoardOutbox(bid, (puts, dels) => api.studyBoardBatch(bid, puts, dels).then(() => invalidate("study")), localStorage, (e) => toast(errText(e)))));
+  if (!o) boxes.set(bid, (o = new BoardOutbox(bid, (puts, dels) => api.studyBoardBatch(bid, puts, dels).then(() => invalidate("study")), localStorage, (e) => toast(errText(e)),
+    () => toast("This iPad's storage is full. Get back online before closing Cyph, or the newest changes here could be lost."))));
   return o;
 }
 
@@ -56,6 +57,9 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
   const [cam, setCam] = useState<Cam>(HOME);
   const [sel, setSel] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [loaded, setLoaded] = useState<string | null>(null);        // the board on screen; nothing can be drawn before it is here
+  const [lost, setLost] = useState(false);
+  const [tries, setTries] = useState(0);
   const [reading, setReading] = useState(false);
   const [ruler, setRuler] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -66,24 +70,28 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
     setSel(null);
     setPicked(new Set());
     setItems([]);
+    setLoaded(null);
+    setLost(false);
     if (!activeId) return;
     let dead = false;
-    void api.studyBoard(activeId).then((b) => {
+    // what he did here last goes first, so the server's copy is never older than his
+    void outbox(activeId).flush().then(() => api.studyBoard(activeId)).then((b) => {
       if (dead) return;
       const all = outbox(b.id).over(b.items);
       setItems(all);
       setCam(fitCam(all, innerWidth, innerHeight));
-      void outbox(b.id).flush();
-    }).catch((e) => toast(errText(e)));
+      setLoaded(b.id);
+    }).catch((e) => { if (!dead) { setLost(true); toast(errText(e)); } });
     return () => { dead = true; };
-  }, [activeId]);
+  }, [activeId, tries]);
+  useEffect(() => { for (const b of waitingBoards(localStorage)) void outbox(b).flush(); }, []);      // from before the app closed
 
   useEffect(() => {
     if (!activeId) return;
-    const onOnline = () => void outbox(activeId).flush();
+    const onOnline = () => { void outbox(activeId).flush(); if (lost) setTries((n) => n + 1); };
     addEventListener("online", onOnline);
     return () => { removeEventListener("online", onOnline); void outbox(activeId).flush(); };
-  }, [activeId]);
+  }, [activeId, lost]);
 
   const togglePencil = () => {
     const next = !pencilOnly;
@@ -128,8 +136,11 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
   const colorPicked = (c: string) => swap(recolour(itemsRef.current, picked, c));
   const dropPicked = () => { step(itemsRef.current.filter((i) => picked.has(i.id)).map((before) => ({ before, after: null }))); setPicked(new Set()); };
   const inkPicked = useMemo(() => items.filter((i) => i.kind === "stroke" && picked.has(i.id)).length, [items, picked]);
-  const boardNow = useRef(activeId);
+  const toolNow = useRef(tool);
+  toolNow.current = tool;
+  const boardNow = useRef<string | null>(activeId);
   boardNow.current = activeId;
+  useEffect(() => { const b = boardNow; return () => { b.current = null; }; }, []);      // gone: a late answer must not touch his ink
   const readPicked = async () => {
     if (!activeId || reading) return;
     const bid = activeId, mine = (i: BoardItem) => i.kind === "stroke" && picked.has(i.id);
@@ -144,8 +155,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
       const box = textBoxFor(newId(), text, ink, Object.keys(n).sort((a, b) => n[b] - n[a])[0]);
       step([...ink.map((before) => ({ before, after: null })), { before: null, after: box }]);
       setPicked(new Set());
-      setTool("select");
-      setSel(box.id);
+      if (toolNow.current === "lasso") { setTool("select"); setSel(box.id); }       // unless he has gone back to writing
     } catch (e) { toast(errText(e)); }
     finally { setReading(false); }
   };
@@ -192,7 +202,8 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
         if (curSrc.status === "ready") {
           const bRes = await api.studyBoards();
           await list.refresh();
-          if (bRes.boards.length) setCurId(bRes.boards[0].id);
+          const made = boardOf(curSrc.outputs) ?? bRes.boards[0]?.id;
+          if (made) setCurId(made);
           toast("PDF imported onto a board.");
           done = true;
         }
@@ -231,8 +242,11 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
 
   return (
     <div className="nbf bdf" role="dialog" aria-label="Board">
-      {activeId && (
-        <BoardCanvas
+      {activeId && loaded !== activeId && (
+        <div className="nbf-empty">{lost ? <button className="nbf-btn go" onClick={() => setTries((n) => n + 1)}>This board didn't load. Try again</button> : <span className="ip-spin" />}</div>
+      )}
+      {activeId && loaded === activeId && (
+        <BoardCanvas key={activeId}
           items={items} tool={tool} color={color} width={width} pencilOnly={pencilOnly}
           cam={cam} onCam={setCam} onUpsert={upsert} onDelete={del}
           onSelect={setSel} selectedId={sel} onPlace={place}

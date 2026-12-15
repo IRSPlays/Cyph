@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundsOf, nextZoom, fitCam, gridStep, hitItem, lassoItems, moveBy, onScreen, recolour, textBoxFor } from "./boardInk";
+import { boardOf, boundsOf, sameInk, zoomAt, nextZoom, fitCam, gridStep, hitItem, lassoItems, moveBy, onScreen, recolour, textBoxFor } from "./boardInk";
 import type { BoardItem } from "./types";
 
 const stroke = (id: string, x: number, y: number, pts: number[][], w = 3): BoardItem => ({ id, kind: "stroke", x, y, w: 100, h: 40, data: { pts, c: "#000000", w, k: "pen" } });
@@ -29,6 +29,21 @@ describe("opening a board", () => {
     expect((590 - near.x) / 1).toBeCloseTo((590 - whole.x) / whole.scale);
     expect(nextZoom(near, items, 1180, 820)).toEqual(whole);
     expect(nextZoom({ x: 3, y: 4, scale: 2 }, [], 1180, 820)).toEqual({ x: 40, y: 90, scale: 1 });
+  });
+  it("zooms about the middle, and far enough out for a big import", () => {
+    const c = zoomAt({ x: 10, y: 20, scale: 1 }, 0.5, 1000, 600);
+    expect(c).toEqual({ x: 255, y: 160, scale: 0.5 });
+    expect(zoomAt({ x: 0, y: 0, scale: 0.06 }, 0.5, 1000, 600).scale).toBe(0.05);
+  });
+  it("opens the board the import made, not whichever changed last", () => {
+    expect(boardOf({ board: JSON.stringify({ board_id: "b7" }) })).toBe("b7");
+    expect(boardOf({})).toBeNull();
+    expect(boardOf({ board: "{" })).toBeNull();
+  });
+  it("ink counts as unchanged while a picture is dragged", () => {
+    const s = stroke("a", 0, 0, [[0, 0]]), was = sameInk([], [s, box("p", 0, 0)]);
+    expect(sameInk(was, [s, box("p", 9, 0)])).toBe(was);
+    expect(sameInk(was, [{ ...s, x: 4 }])).not.toBe(was);
   });
   it("keeps the dots apart however far out", () => {
     for (const s of [0.05, 0.13, 0.5, 1, 4]) { const g = gridStep(s); expect(g).toBeGreaterThanOrEqual(14); expect(g).toBeLessThan(110); }

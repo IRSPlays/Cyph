@@ -1,11 +1,11 @@
 import { canGrab, resizeTo, textLook } from "../../lib/boardResize";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { boundsOf, gridStep, hitItem, lassoItems, MIN_ZOOM, onScreen } from "../../lib/boardInk";
+import { boundsOf, gridStep, hitItem, lassoItems, MIN_ZOOM, onScreen, sameInk } from "../../lib/boardInk";
 import { alignTo, type Guide } from "../../lib/guides";
 import { Hold, straighten } from "../../lib/hold";
 import { COLORS, simplify } from "../../lib/ink";
 import { edgeAt, onEdge, rulerNow, type Ruler } from "../../lib/ruler";
-import { isEraserEnd, logPen, markPencil, pinchBegan, sawPencil, pinchTransform, shouldIgnoreTouch, touchEndsStroke, type Cam, type FingerPair } from "../../lib/pencil";
+import { isEraserEnd, logPen, markPencil, pinchBegan, sawPencil, pinchTransform, shouldIgnoreTouch, type Cam, type FingerPair } from "../../lib/pencil";
 import { useStylusGuard } from "./useStylusGuard";
 import { pageImage } from "../../lib/resources";
 import { useResource } from "../../lib/store";
@@ -34,6 +34,7 @@ function PdfItemImg({ fileId }: { fileId: string }) {
 }
 
 const NONE: Set<string> = new Set();
+const NOTHING: BoardItem[] = [];
 
 /** Full-bleed Freeform infinite canvas with Apple Pencil "no-lift" optimization:
  *  - Cached DOMRect (zero layout thrash in pointermove)
@@ -79,8 +80,10 @@ export function BoardCanvas({
   const [guides, setGuides] = useState<Guide[]>([]);
   const hold = useRef(new Hold());
   useEffect(() => { const h = hold.current; return () => h.stop(); }, []);
+  const inkRef = useRef(NOTHING);
+  const strokes = (inkRef.current = useMemo(() => sameInk(inkRef.current, items), [items]));
   const still = useMemo(() => items.filter((it) => it.kind !== "stroke"), [items]);
-  const held = useMemo(() => (picked.size ? items.filter((it) => picked.has(it.id)) : []), [items, picked]);
+  const held = useMemo(() => (picked.size ? items.filter((it) => picked.has(it.id)) : NOTHING), [items, picked]);
   const heldBox = useMemo(() => boundsOf(held), [held]);
   const dragItem = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number; size?: { w: number; h: number } } | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
@@ -131,7 +134,7 @@ export function BoardCanvas({
     // everything that is not being touched right now is one picture, redrawn only when it or the view changes
     const p = (pic.current ??= { cv: document.createElement("canvas"), items: null, cam, lifted: false, many: false });
     const lifted = !!off;
-    const fits = p.cv.width === W && p.cv.height === H && p.items === items && p.lifted === lifted;
+    const fits = p.cv.width === W && p.cv.height === H && p.items === strokes && p.lifted === lifted;
     const moved = p.cam.x !== cam.x || p.cam.y !== cam.y || p.cam.scale !== cam.scale;
     const rough = fits && moved && p.many && !sharp;
     clearTimeout(p.settle);
@@ -144,8 +147,8 @@ export function BoardCanvas({
       round(g);
       const view = { x: -cam.x / cam.scale, y: -cam.y / cam.scale, w: cv.clientWidth / cam.scale, h: cv.clientHeight / cam.scale };
       let n = 0;
-      for (const it of items) if (it.kind === "stroke" && !(lifted && picked.has(it.id)) && onScreen(it, view)) { item(g, it); n++; }
-      Object.assign(p, { items, cam, lifted, many: n > MANY });
+      for (const it of strokes) if (!(lifted && picked.has(it.id)) && onScreen(it, view)) { item(g, it); n++; }
+      Object.assign(p, { items: strokes, cam, lifted, many: n > MANY });
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -164,7 +167,7 @@ export function BoardCanvas({
       ctx.setLineDash([]);
     }
     ctx.globalAlpha = 1;
-  }, [items, cam, off, picked, held]);
+  }, [strokes, cam, off, picked, held]);
   const drawRef = useRef(drawStrokes);
   drawRef.current = drawStrokes;
   useEffect(() => () => { const p = pic.current; if (p) { clearTimeout(p.settle); p.cv.width = 0; pic.current = null; } }, []);    // Safari keeps canvas memory until told
@@ -181,11 +184,10 @@ export function BoardCanvas({
   useEffect(() => {
     const inv = () => { rectRef.current = null; drawStrokes(); };
     addEventListener("resize", inv);
-    return () => {
-      removeEventListener("resize", inv);
-      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
-    };
+    return () => removeEventListener("resize", inv);
   }, [drawStrokes]);
+  // only when the board closes: a frame cancelled between strokes must not leave the ref set, or live ink stops showing
+  useEffect(() => () => { if (rafRef.current != null) cancelAnimationFrame(rafRef.current); rafRef.current = null; }, []);
 
   const pairOf = (): FingerPair | null => {
     const vals = [...touches.current.values()];
@@ -217,11 +219,14 @@ export function BoardCanvas({
   };
   const down = (e: React.PointerEvent) => {
     rectRef.current = wrapRef.current?.getBoundingClientRect() ?? null;
-    if (e.pointerType === "pen") { sawPen.current = true; markPencil(); }
+    if (e.pointerType === "pen") {
+      sawPen.current = true; markPencil();
+      touches.current.clear(); pinchFrom.current = null; prevPair.current = null;      // whatever is resting there is a palm now
+    }
     if (e.pointerType === "touch") {
+      if (activeType.current === "pen") return;                                         // a palm while the Pencil writes: ignored
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.current.size >= 2) {
-        if (penId.current != null && !touchEndsStroke(activeType.current)) return;   // a palm while the Pencil writes: ignored
         if (penId.current != null) logPen({ kind: "drop", type: "touch", note: "second finger: finger stroke dropped" });
         letGo();
         penId.current = null;
@@ -243,8 +248,8 @@ export function BoardCanvas({
       }
     }
     if (penId.current != null) {
-      if (e.pointerType !== "pen" || activeType.current === "pen") return;
-      letGo();     // the Pencil beats a finger's pan or stroke
+      if (e.pointerType !== "pen") return;
+      letGo();     // the Pencil beats a finger's pan or stroke, and its own last stroke if Safari never said it was lifted
     }
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     penId.current = e.pointerId;
@@ -264,7 +269,8 @@ export function BoardCanvas({
       return;
     }
     if (tool === "select") {
-      onSelect(null);
+      onSelect(null);                                  // empty paper: drag the board itself
+      dragItem.current = { id: "__pan__", startX: e.clientX, startY: e.clientY, origX: camRef.current.x, origY: camRef.current.y };
       return;
     }
     if (tool === "lasso") {
@@ -369,8 +375,9 @@ export function BoardCanvas({
       return;
     }
     if (lift.current) {
+      const [wx, wy] = toWorld(e.clientX, e.clientY), dx = wx - lift.current.x, dy = wy - lift.current.y;
       lift.current = null;
-      if (off && e.type !== "pointercancel" && Math.hypot(off.x, off.y) * camRef.current.scale > 2) onMovePicked?.(off.x, off.y);
+      if (e.type !== "pointercancel" && Math.hypot(dx, dy) * camRef.current.scale > 2) onMovePicked?.(dx, dy);
       setOff(null);
       return;
     }

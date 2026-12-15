@@ -207,12 +207,16 @@ def import_freeform_board(svc, src: dict, data: bytes) -> dict:
     st = svc.store
     sid = src["id"]
     got = (freeform_items if is_freeform(data) else pdf_board_items)(data, MAX_FLOW_PAGES)
-    bd = st.add_board(src["subject_id"], src["title"])
     for n, it in enumerate(got["items"]):
         png = it.pop("png", None)
         if png is not None:
             it["data"] = {**it["data"], "file_id": st.put_file(f"{src['title']}-p{it['data']['page']}-{n}.png", "image/png", png)}
-    st.put_items(bd["id"], got["items"])
+    bd = st.add_board(src["subject_id"], src["title"])
+    try:
+        st.put_items(bd["id"], got["items"])
+    except Exception:
+        st.remove_board(bd["id"])                      # never an empty board for an import that failed
+        raise
     rendered = {"pages": [None] * got["pages"], "total": got["total"], "failed": []}
     miss: list[str] = []
     skipped = max(0, rendered["total"] - len(rendered["pages"]) - len(rendered["failed"]))

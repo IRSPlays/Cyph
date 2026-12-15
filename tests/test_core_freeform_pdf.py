@@ -80,3 +80,33 @@ def test_thousands_of_items_go_in_at_once(tmp_path):
     with pytest.raises(Exception):
         st.put_items(bd["id"], [{"kind": "stroke", "x": 1, "data": {}}, {"kind": "nonsense"}])
     assert len(st.board(bd["id"])["items"]) == 5000                            # all or nothing
+
+
+def test_another_apps_vector_handwriting_is_not_taken_for_freeform():
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(842, 595))
+    for i in range(40):
+        c.line(40 + i * 18, 100, 48 + i * 18, 130)
+    c.showPage(); c.save()
+    assert not is_freeform(buf.getvalue())
+
+
+def test_very_many_shapes_become_a_few_pictures():
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(842, 595))
+    c.setCreator("Freeform")
+    for i in range(400):
+        c.rect(20 + (i % 25) * 32, 20 + (i // 25) * 34, 6, 6, fill=1)
+    c.showPage(); c.save()
+    assert 1 <= len(freeform_items(buf.getvalue())["items"]) <= 60
+
+
+def test_a_picture_off_the_page_is_skipped():
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(842, 595))
+    c.setCreator("Freeform")
+    c.drawImage(ImageReader(ink_png()), 100, 300, 400, 200, mask="auto")
+    c.drawImage(ImageReader(ink_png()), 900, 300, 400, 200, mask="auto")
+    c.rect(-300, 20, 100, 100, fill=1)
+    c.showPage(); c.save()
+    assert [i["kind"] for i in freeform_items(buf.getvalue())["items"]] == ["stroke", "stroke"]

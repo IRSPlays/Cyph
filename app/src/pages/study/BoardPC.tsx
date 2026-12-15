@@ -1,6 +1,7 @@
 import "../../ipad/study/board.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
+import { boardOf, fitCam, nextZoom, zoomAt } from "../../lib/boardInk";
 import { COLORS } from "../../lib/ink";
 import type { Cam } from "../../lib/pencil";
 import { studyBoards, studyLibrary } from "../../lib/resources";
@@ -42,6 +43,8 @@ export function BoardPC({ initialBoardId }: { initialBoardId?: string }) {
   const [importing, setImporting] = useState(false);
   const [askReply, setAskReply] = useState<string | null>(null);
   const pdfPick = useRef<HTMLInputElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const size = (): [number, number] => [area.current?.clientWidth || 1000, area.current?.clientHeight || 600];
 
   useEffect(() => {
     if (!activeId) { setBoard(null); setItems([]); return; }
@@ -50,6 +53,7 @@ export function BoardPC({ initialBoardId }: { initialBoardId?: string }) {
       if (dead) return;
       setBoard(b);
       setItems(b.items);
+      setCam(fitCam(b.items, ...size()));
     }).catch((e) => toast(String((e as Error)?.message ?? e)));
     return () => { dead = true; };
   }, [activeId]);
@@ -104,18 +108,21 @@ export function BoardPC({ initialBoardId }: { initialBoardId?: string }) {
     try {
       const src = await api.inboxUpload(file.name, "application/pdf", await toB64(file));
       await api.sourceFile(src.id, sid, undefined, false, "board");
-      for (let i = 0; i < 30; i++) {
+      let done = false;
+      for (let i = 0; i < 225 && !done; i++) {                        // a big Freeform board takes the server a while: up to 3 minutes
         const curSrc = await api.studySource(src.id);
         if (curSrc.status === "ready") {
           const bRes = await api.studyBoards();
           await list.refresh();
-          if (bRes.boards.length) setCur(bRes.boards[0].id);
+          const made = boardOf(curSrc.outputs) ?? bRes.boards[0]?.id;
+          if (made) setCur(made);
           toast("Freeform PDF imported onto board.");
-          break;
+          done = true;
         }
-        if (curSrc.status === "failed") { toast(curSrc.error || "Could not import PDF."); break; }
-        await new Promise((r) => setTimeout(r, 800));
+        if (curSrc.status === "failed") { toast(curSrc.error || "Could not import PDF."); done = true; }
+        if (!done) await new Promise((r) => setTimeout(r, 800));
       }
+      if (!done) toast("Still importing. The board will be in your list when it's ready.");
     } catch (e) { toast(String((e as { detail?: string })?.detail ?? (e as Error)?.message ?? e)); }
     finally { setImporting(false); }
   };
@@ -160,9 +167,9 @@ export function BoardPC({ initialBoardId }: { initialBoardId?: string }) {
       {!activeId ? (
         <div className="s3-card"><p className="s3-dim">No Freeform boards yet. Click "Import Freeform PDF" or create a board above.</p></div>
       ) : (
-        <div style={{ position: "relative", height: "68vh", minHeight: 500, borderRadius: 16, overflow: "hidden", border: "1px solid var(--s3-ln2)", background: "#f7f6f2" }}>
+        <div ref={area} style={{ position: "relative", height: "68vh", minHeight: 500, borderRadius: 16, overflow: "hidden", border: "1px solid var(--s3-ln2)", background: "#f7f6f2" }}>
           <div style={{ display: "flex", height: "100%", flexDirection: "column" }}>
-            <BoardCanvas
+            <BoardCanvas key={activeId}
               items={items} tool={tool} color={color} width={3} pencilOnly={false}
               cam={cam} onCam={setCam} onUpsert={upsert} onDelete={del}
               onSelect={setSel} selectedId={sel} onPlace={place}
@@ -177,9 +184,9 @@ export function BoardPC({ initialBoardId }: { initialBoardId?: string }) {
               <button key={c} className={"nb-col" + (color === c ? " on" : "")} style={{ "--c": ink(c) } as React.CSSProperties} aria-label="colour" onClick={() => setColor(c)} />
             ))}
             <i className="bdf-sep" />
-            <button className="bdf-tl" onClick={() => setCam((c) => ({ ...c, scale: Math.min(3, c.scale * 1.2) }))}>+</button>
-            <button className="bdf-tl" onClick={() => setCam({ x: 32, y: 32, scale: 0.75 })}>{Math.round(cam.scale * 100)}%</button>
-            <button className="bdf-tl" onClick={() => setCam((c) => ({ ...c, scale: Math.max(0.25, c.scale / 1.2) }))}>-</button>
+            <button className="bdf-tl" onClick={() => setCam((c) => zoomAt(c, 1.25, ...size()))}>+</button>
+            <button className="bdf-tl" onClick={() => setCam((c) => nextZoom(c, items, ...size()))}>{Math.round(cam.scale * 100)}%</button>
+            <button className="bdf-tl" onClick={() => setCam((c) => zoomAt(c, 0.8, ...size()))}>-</button>
             <button className="bdf-tl go" disabled={busy} onClick={() => void askCyph()}>{busy ? "Asking…" : "Ask Cyph"}</button>
           </div>
           {askReply && (

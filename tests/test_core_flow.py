@@ -274,6 +274,21 @@ class TestFlow(Base):
         self.assertTrue(all(it["data"]["file_id"] for it in bd["items"] if it["kind"] == "image"))
         self.assertEqual(self.store.notebooks(), [])
 
+    def test_a_board_import_that_fails_half_way_leaves_no_empty_board(self):
+        try:
+            from tests.test_core_freeform_pdf import board_pdf
+        except Exception:
+            self.skipTest("reportlab is not installed")
+        src = self.svc.import_source(None, "Chapter 10.pdf", "application/pdf", board_pdf())
+        def boom(*a, **k):
+            raise RuntimeError("disk full")
+        self.store.put_items = boom
+        try:
+            self.svc.file_source(src["id"], self.chem, mode="board")
+        except RuntimeError:
+            pass
+        self.assertEqual(self.store.boards(self.chem), [])
+
     def test_freeform_board_import_never_touches_notes_or_chunks(self):
         src = self.svc.import_source(None, "freeform-chem.pdf", "application/pdf", pdf_of(3))
         filed = self.svc.file_source(src["id"], self.chem, mode="board")
