@@ -56,6 +56,17 @@ def test_the_list_shows_chapters_that_have_imports(tmp_path):
     assert ai.prompts == []                                      # listing never asks the model
 
 
+def test_the_list_carries_each_chapters_first_lines_as_plain_text(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    assert svc.chapters.list(chem["id"])[0]["first"] == ""       # not written yet
+    tid = topic_id(st)
+    svc.chapters.edit(tid, "# Rate of reactions\n\n## What rate means\n\nThe **rate** is $\\frac{a}{t}$, the `change` per [time](x).\n- fastest first\n\n" + "word " * 100)
+    first = svc.chapters.list(chem["id"])[0]["first"]
+    assert first.startswith("The rate is") and "change per time. fastest first" in first
+    assert not set("#*$`[") & set(first) and len(first) <= 161
+    assert "body" not in svc.chapters.list(chem["id"])[0]
+
+
 def test_a_new_import_rewrites_a_chapter_he_has_not_edited(tmp_path):
     st, chem, svc, ai = setup(tmp_path)
     tid = topic_id(st)

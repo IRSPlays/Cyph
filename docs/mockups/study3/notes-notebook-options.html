@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cyph's notes + notebook: three directions each</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&family=Kalam:wght@300;400&family=Caveat:wght@500;600&family=Patrick+Hand&display=swap" rel="stylesheet">
+<style>
+:root{--ol:#10150e;--ol2:#0b0f08;--pn:#141a10;--pn2:#192014;--ln:#2c3820;--ln2:#3a4a2b;--ne:#5dff7a;--am:#d9984a;--cr:#f3ecb2;--tl:#2f9d8f;--co:#f08a73;--dim:#7d8c6f;--tx:#e6efd8;--ink:#1d2a6b;--cy:#1f8a3a;--red:#c0392b}
+*{box-sizing:border-box;margin:0}
+body{background:#20261c;color:var(--tx);font:14px/1.5 "DM Mono",monospace;padding:40px 32px 80px}
+h1{font:400 44px/1.1 "Instrument Serif";margin-bottom:6px}
+.lead{color:var(--dim);max-width:70ch;margin-bottom:40px}
+h2{font:400 32px "Instrument Serif";margin:56px 0 4px}
+.opt{margin:28px 0 8px;display:flex;gap:14px;align-items:baseline}
+.opt b{font:400 26px "Instrument Serif";color:var(--ne)}
+.opt span{color:var(--dim);max-width:80ch}
+/* an iPad in landscape, 1180 x 820, shown at 0.82 */
+.pad{width:968px;height:672px;border-radius:30px;padding:14px;background:#0a0c09;box-shadow:0 30px 80px rgba(0,0,0,.5);flex:none}
+.scr{width:100%;height:100%;border-radius:18px;overflow:hidden;position:relative}
+.row{display:flex;gap:30px;align-items:flex-start;flex-wrap:wrap}
+.note{max-width:300px;color:#b9c6a9;font-size:12.5px}
+.note li{margin:0 0 8px 16px}
+
+/* ============ Cyph's notes: shared app chrome (dark, the iPad study app) ============ */
+.app{background:var(--ol);height:100%;display:flex;color:var(--tx)}
+.rail{width:64px;background:var(--ol2);border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:22px}
+.rail i{width:30px;height:30px;border-radius:9px;background:var(--pn2);border:1px solid var(--ln)}
+.rail i.on{background:rgba(93,255,122,.15);border-color:rgba(93,255,122,.5)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:20px 24px 0}
+.tabs{display:flex;gap:6px;margin-bottom:14px;font-size:11px}
+.tabs span{padding:6px 11px;border-radius:99px;border:1px solid var(--ln2);color:#a8b59a}
+.tabs span.on{background:rgba(93,255,122,.12);border-color:rgba(93,255,122,.5);color:var(--ne)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:99px;border:1px solid var(--ln2);font-size:11px;color:#c7d3b9;background:none}
+.chip.go{background:var(--ne);color:#0b1a0d;border-color:var(--ne)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c);display:inline-block}
+
+/* A: revision guide: chapter index on the left, the chapter set like a printed guide on the right */
+.a-wrap{flex:1;min-height:0;display:flex;gap:18px}
+.a-toc{width:230px;flex:none;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+.a-toc h5{font:400 11px "DM Mono";color:var(--dim);margin:12px 0 6px;display:flex;gap:8px;align-items:center}
+.a-toc a{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:12px;color:#cfdac2;font-size:12.5px}
+.a-toc a small{color:var(--dim)}
+.a-toc a.on{background:var(--pn2);border:1px solid var(--ln2);color:var(--tx)}
+.a-toc a.on small{color:var(--ne)}
+.a-pg{flex:1;min-width:0;background:#f6f1e3;color:#20241c;border-radius:16px 16px 0 0;padding:28px 40px 0;overflow:hidden;position:relative}
+.a-pg .k{font:500 10.5px "DM Mono";color:#7a7a62;display:flex;gap:10px;align-items:center}
+.a-pg h3{font:400 40px/1 "Instrument Serif";margin:8px 0 4px}
+.a-pg .src{font-size:11px;color:#7a7a62;margin-bottom:16px}
+.a-pg h4{font:400 22px "Instrument Serif";margin:16px 0 6px;color:#1f6b33}
+.a-pg p{font:15px/1.6 "Instrument Serif";font-size:17px;max-width:60ch}
+.a-pg .kw{background:linear-gradient(transparent 55%,#d6f5c9 55%)}
+.a-pg .box{border-left:3px solid #1f8a3a;background:#ebe5d2;padding:10px 14px;margin:12px 0;font:13px "DM Mono";border-radius:0 10px 10px 0}
+.a-acts{position:absolute;top:22px;right:24px;display:flex;gap:8px}
+.a-acts .chip{color:#20241c;border-color:#cfc7ae}
+.a-acts .chip.go{background:#1f8a3a;color:#fff;border-color:#1f8a3a}
+
+/* B: a shelf of chapter cards, then a full-width reader */
+.b-head{display:flex;align-items:end;justify-content:space-between;margin-bottom:14px}
+.b-head h3{font:400 34px/1 "Instrument Serif"}
+.b-head h3 em{color:var(--ne);font-style:italic}
+.b-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.b-card{position:relative;border-radius:18px;padding:16px 16px 14px;background:var(--pn2);border:1px solid var(--ln);min-height:132px;display:flex;flex-direction:column;overflow:hidden}
+.b-card::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--c)}
+.b-card .s{font-size:10.5px;color:var(--dim)}
+.b-card h4{font:400 23px/1.1 "Instrument Serif";margin:4px 0 8px}
+.b-card p{font-size:11.5px;color:#a8b59a;flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.b-card .m{display:flex;gap:6px;margin-top:10px;font-size:10.5px;color:var(--dim)}
+.b-card .m span{padding:3px 8px;border-radius:99px;background:var(--ol2)}
+.b-card.new .m span:last-child{background:rgba(93,255,122,.14);color:var(--ne)}
+.b-card.wait{opacity:.6}
+.b-card.wait h4::after{content:" ·";color:var(--dim)}
+
+/* C: Cyph's own notebook: his write-up looks handwritten, on dark paper, with his margin comments */
+.c-wrap{flex:1;min-height:0;display:flex;gap:16px}
+.c-list{width:200px;flex:none;display:flex;flex-direction:column;gap:8px}
+.c-list a{padding:10px 12px;border-radius:12px;border:1px dashed var(--ln2);font:15px "Patrick Hand";color:#cfdac2;display:flex;gap:8px;align-items:center}
+.c-list a.on{border-style:solid;border-color:var(--ne);color:var(--ne);background:rgba(93,255,122,.06)}
+.c-pg{flex:1;min-width:0;border-radius:16px 16px 0 0;padding:22px 30px 0 64px;position:relative;overflow:hidden;
+  background:#161d12 repeating-linear-gradient(to bottom,transparent 0 31px,rgba(93,255,122,.09) 31px 32px);background-position:0 12px}
+.c-pg::before{content:"";position:absolute;left:46px;top:0;bottom:0;width:1px;background:rgba(240,138,115,.35)}
+.c-pg h3{font:600 34px/1 "Caveat";color:var(--ne);margin-bottom:10px}
+.c-pg p{font:19px/32px "Kalam";font-weight:300;color:#e6efd8;max-width:56ch}
+.c-pg u{text-decoration:none;border-bottom:2px solid var(--am)}
+.c-pg .side{position:absolute;right:26px;width:170px;font:17px/1.2 "Caveat";color:var(--am);transform:rotate(-2deg)}
+.c-pg .face{position:absolute;left:10px;top:18px;width:28px;height:28px;border-radius:50%;background:#0b0f08;border:1px solid rgba(93,255,122,.5)}
+.c-acts{position:absolute;right:20px;top:18px;display:flex;gap:8px}
+
+/* ============ Notebook: shared ============ */
+.desk{height:100%;position:relative;overflow:hidden}
+.bar{position:absolute;left:0;right:0;top:0;height:54px;display:flex;align-items:center;gap:12px;padding:0 18px;z-index:5;font-size:12px}
+.bar .bk{color:#1f8a3a}
+.bar .nm{font:600 14px -apple-system,system-ui,sans-serif;color:#1c1c1e}
+.bar .seg{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:3px;padding:3px;border-radius:11px;background:rgba(0,0,0,.07)}
+.bar .seg span{padding:5px 12px;border-radius:8px;font-size:11px;color:#555}
+.bar .seg span.on{background:#fff;color:#111;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.bar .r{margin-left:auto;display:flex;gap:10px;align-items:center}
+.bar .btn{padding:7px 12px;border-radius:10px;border:1px solid rgba(0,0,0,.14);background:rgba(255,255,255,.7);font-size:11px}
+.cy{width:40px;height:40px;border-radius:50%;background:#11160f;border:1px solid rgba(93,255,122,.45);position:relative;
+  background-image:radial-gradient(circle at 38% 45%,var(--ne) 0 2.5px,transparent 3px),radial-gradient(circle at 62% 45%,var(--ne) 0 2.5px,transparent 3px)}
+.cy::after{content:"";position:absolute;top:0;right:0;width:9px;height:9px;border-radius:50%;background:var(--ne);box-shadow:0 0 0 2px #11160f}
+.pal{position:absolute;right:20px;top:50%;transform:translateY(-50%);width:52px;padding:12px 0;border-radius:26px;background:#fff;box-shadow:0 8px 26px rgba(0,0,0,.16);display:flex;flex-direction:column;align-items:center;gap:9px;z-index:4}
+.pal i{width:24px;height:24px;border-radius:50%;background:var(--c)}
+.pal i.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #1c1c1e}
+.pal b{width:34px;height:9px;border-radius:3px 6px 6px 3px;background:#ececf0}
+.ink{font-family:"Kalam";font-weight:300;color:#1d2a6b}
+.ink.red{color:#c0392b}
+
+/* N1: Singapore school exercise book */
+.n1{background:#3b4a3a radial-gradient(circle at 30% 20%,#4a5b47,#2c372b)}
+.n1 .bar{background:rgba(245,243,236,.92);backdrop-filter:blur(8px);border-bottom:1px solid rgba(0,0,0,.08)}
+.n1 .book{position:absolute;left:86px;top:74px;bottom:-30px;width:600px;background:#fbfaf3;border-radius:3px 6px 0 0;
+  box-shadow:0 1px 0 #e8e5d8,0 3px 0 #f4f2e8,0 4px 0 #e2dfd1,0 6px 0 #f1efe4,0 18px 40px rgba(0,0,0,.35)}
+.n1 .spine{position:absolute;left:-22px;top:0;bottom:0;width:22px;background:var(--subj);border-radius:4px 0 0 4px;box-shadow:inset -3px 0 6px rgba(0,0,0,.25)}
+.n1 .spine::before,.n1 .spine::after{content:"";position:absolute;left:8px;width:24px;height:3px;background:#b8b8b8;border-radius:2px;box-shadow:0 1px 1px rgba(0,0,0,.3)}
+.n1 .spine::before{top:28%}.n1 .spine::after{top:68%}
+.n1 .lines{position:absolute;inset:92px 0 0 0;background:repeating-linear-gradient(to bottom,transparent 0 31px,#a9c4e0 31px 32px)}
+.n1 .mg{position:absolute;top:0;bottom:0;left:70px;width:4px;border-left:1px solid #e07a7a;border-right:1px solid #e07a7a}
+.n1 .hdr{position:absolute;left:84px;right:24px;top:22px;height:54px;display:grid;grid-template-columns:1fr 150px;gap:10px;font:10px "DM Mono";color:#6b7a99}
+.n1 .hdr div{border-bottom:1px solid #a9c4e0;display:flex;align-items:end;gap:8px;padding-bottom:4px}
+.n1 .hdr .ink{font-size:19px;line-height:1}
+.n1 .txt{position:absolute;left:86px;right:30px;top:92px}
+.n1 .txt p{font-size:20px;line-height:32px;height:32px;white-space:nowrap}
+.n1 .pgn{position:absolute;right:20px;bottom:42px;font:11px "DM Mono";color:#9aa5bd}
+.n1 .tabs2{position:absolute;left:700px;top:96px;display:flex;flex-direction:column;gap:8px}
+.n1 .tabs2 span{width:62px;height:82px;border-radius:4px;background:#fbfaf3;box-shadow:0 4px 12px rgba(0,0,0,.25);font:10px "DM Mono";color:#7a8499;display:grid;place-items:end center;padding-bottom:6px;
+  background-image:repeating-linear-gradient(to bottom,transparent 0 7px,#d4e1ef 7px 8px)}
+.n1 .tabs2 span.on{outline:2px solid #5dff7a;outline-offset:2px}
+.n1 .tabs2 span.add{background:rgba(255,255,255,.12);box-shadow:none;border:1.5px dashed rgba(255,255,255,.4);color:#dfe8d6;place-items:center;font-size:20px;padding:0}
+
+/* N2: spiral notebook on a desk */
+.n2{background:#d9d2c3 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence baseFrequency='.8' numOctaves='2'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .38  0 0 0 0 .3  0 0 0 .08 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.n2 .bar{background:transparent}
+.n2 .book{position:absolute;left:110px;top:66px;bottom:-24px;width:600px;background:#fffdf6;border-radius:4px 10px 0 0;transform:rotate(-.6deg);
+  box-shadow:0 20px 50px rgba(60,40,20,.28),0 2px 4px rgba(60,40,20,.15)}
+.n2 .book::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,rgba(0,0,0,.06),transparent 40px)}
+.n2 .holes{position:absolute;left:-14px;top:24px;bottom:10px;width:40px;display:flex;flex-direction:column;justify-content:space-between}
+.n2 .holes i{display:block;width:40px;height:14px;border-radius:8px;border:2.5px solid #8b8f96;border-left-color:#c9ccd1;background:transparent;position:relative}
+.n2 .holes i::after{content:"";position:absolute;right:4px;top:2px;width:6px;height:6px;border-radius:50%;background:#e8e0cf}
+.n2 .lines{position:absolute;inset:70px 0 0 0;background:repeating-linear-gradient(to bottom,transparent 0 29px,#cfdcef 29px 30px)}
+.n2 .mg{position:absolute;top:0;bottom:0;left:76px;border-left:1.5px solid #ef9a9a}
+.n2 .date{position:absolute;right:30px;top:30px;font:11px "DM Mono";color:#97a3bd}
+.n2 .date .ink{font-size:18px;margin-left:6px}
+.n2 .txt{position:absolute;left:92px;right:30px;top:70px}
+.n2 .txt p{font-size:19px;line-height:30px;height:30px;white-space:nowrap}
+.n2 .ribbon{position:absolute;right:70px;top:-6px;width:16px;height:120px;background:#1f8a3a;clip-path:polygon(0 0,100% 0,100% 100%,50% 88%,0 100%);box-shadow:0 2px 3px rgba(0,0,0,.2)}
+.n2 .thumbs{position:absolute;left:740px;top:90px;display:flex;flex-direction:column;gap:10px;font:10px "DM Mono";color:#6d6150}
+.n2 .thumbs span{width:56px;height:74px;background:#fffdf6;border-radius:3px;box-shadow:0 3px 8px rgba(60,40,20,.2);display:grid;place-items:end center;padding-bottom:5px}
+.n2 .thumbs span.on{box-shadow:0 0 0 2px #1f8a3a,0 3px 8px rgba(60,40,20,.2)}
+.n2 .pal{right:24px}
+
+/* N3: an open book: two pages side by side in landscape */
+.n3{background:#1f2a1d}
+.n3 .bar{background:transparent}
+.n3 .bar .nm{color:#e6efd8}.n3 .bar .bk{color:var(--ne)}
+.n3 .bar .seg{background:rgba(255,255,255,.08)}.n3 .bar .seg span{color:#b9c6a9}.n3 .bar .seg span.on{background:#e6efd8;color:#111}
+.n3 .bar .btn{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.18);color:#dfe8d6}
+.n3 .spread{position:absolute;left:40px;right:92px;top:66px;bottom:26px;display:flex;filter:drop-shadow(0 22px 40px rgba(0,0,0,.45))}
+.n3 .pg{flex:1;position:relative;background:#f7f3e6;overflow:hidden;
+  background-image:repeating-linear-gradient(to bottom,transparent 0 27px,#d9dcc8 27px 28px);background-position:0 54px}
+.n3 .pg.l{border-radius:8px 0 0 8px;background-color:#f4f0e2}
+.n3 .pg.l::after{content:"";position:absolute;inset:0 0 0 auto;width:60px;background:linear-gradient(90deg,transparent,rgba(0,0,0,.12))}
+.n3 .pg.r{border-radius:0 8px 8px 0}
+.n3 .pg.r::before{content:"";position:absolute;inset:0 auto 0 0;width:40px;background:linear-gradient(90deg,rgba(0,0,0,.1),transparent)}
+.n3 .pg .txt{position:absolute;left:34px;right:24px;top:54px}
+.n3 .pg .txt p{font-size:17px;line-height:28px;height:28px;white-space:nowrap;overflow:hidden}
+.n3 .pg .n{position:absolute;bottom:12px;font:10px "DM Mono";color:#a39c84}
+.n3 .pg.l .n{left:20px}.n3 .pg.r .n{right:20px}
+.n3 .pg .h{position:absolute;left:34px;top:18px;font:400 22px "Instrument Serif";color:#3a3a2a}
+.n3 .stack{position:absolute;left:36px;right:88px;bottom:20px;height:8px;background:repeating-linear-gradient(to bottom,#e9e4d2 0 1px,#cfc9b4 1px 2px);border-radius:0 0 8px 8px;opacity:.8}
+.n3 .pal{background:#e6efd8}
+</style>
+</head>
+<body>
+<h1>Cyph's notes and the notebook: three directions each</h1>
+<p class="lead">These are pictures, not the app. Pick one direction for each, or mix them (for example "notebook 1 with the ribbon from 2"). The text is made-up Chemistry. Cyph's avatar sits at the right end of the top bar in every notebook option, which is what is now built.</p>
+
+<h2>Cyph's notes</h2>
+
+<div class="opt"><b>1 · Revision guide</b><span>Chapters listed down the left, grouped by subject. The open chapter is set like a printed revision guide: a serif heading, key words highlighted, formulas in boxes. You can switch chapters without going back.</span></div>
+<div class="row">
+<div class="pad"><div class="scr"><div class="app">
+  <div class="rail"><i></i><i class="on"></i><i></i><i></i></div>
+  <div class="main">
+    <div class="tabs"><span>Today</span><span>Questions</span><span>Weak spots</span><span>My notes</span><span class="on">Cyph's notes</span><span>Notebooks</span><span>Boards</span></div>
+    <div class="a-wrap">
+      <nav class="a-toc">
+        <h5><span class="dot" style="--c:#5dff7a"></span>Chemistry</h5>
+        <a class="on">Rate of reactions <small>3</small></a>
+        <a>Redox <small>2</small></a>
+        <a>Acids and bases <small>4</small></a>
+        <a>Chemical bonding <small>1</small></a>
+        <h5><span class="dot" style="--c:#d9984a"></span>Physics</h5>
+        <a>Kinematics <small>2</small></a>
+        <a>Turning effect <small>1</small></a>
+        <h5><span class="dot" style="--c:#2f9d8f"></span>Biology</h5>
+        <a>Enzymes <small>3</small></a>
+      </nav>
+      <article class="a-pg">
+        <div class="a-acts"><span class="chip">Edit</span><span class="chip go">Ask Cyph</span></div>
+        <div class="k"><span class="dot" style="--c:#1f8a3a"></span>Chemistry · chapter</div>
+        <h3>Rate of reactions</h3>
+        <div class="src">From Lecture 1, Lecture 2, Worksheet 3</div>
+        <h4>What rate means</h4>
+        <p>The <span class="kw">rate of reaction</span> is the change in the amount of a reactant or product per unit time. It is fastest at the start, when reactants are most <span class="kw">concentrated</span>.</p>
+        <div class="box">rate = change in volume of gas ÷ time taken</div>
+        <h4>Collision theory</h4>
+        <p>Particles must collide with energy at least equal to the <span class="kw">activation energy</span>. More effective collisions per second means a faster rate.</p>
+      </article>
+    </div>
+  </div>
+</div></div></div>
+<ul class="note"><li>Reads best for long chapters: wide margins, about 60 characters a line.</li><li>Light paper inside the dark app makes the chapter feel like the thing you study from.</li><li>Fixes the overflow by design: only the page scrolls.</li></ul>
+</div>
+
+<div class="opt"><b>2 · Chapter shelf</b><span>Each chapter is a card showing its first lines, how many imports it came from, and a "new" tag when something was added. Tapping a card opens it full screen to read.</span></div>
+<div class="row">
+<div class="pad"><div class="scr"><div class="app">
+  <div class="rail"><i></i><i class="on"></i><i></i><i></i></div>
+  <div class="main">
+    <div class="tabs"><span>Today</span><span>Questions</span><span>Weak spots</span><span>My notes</span><span class="on">Cyph's notes</span><span>Notebooks</span><span>Boards</span></div>
+    <div class="b-head"><h3>Chemistry, <em>by chapter</em></h3><span class="chip">All subjects ▾</span></div>
+    <div class="b-grid">
+      <div class="b-card new" style="--c:#5dff7a"><span class="s">Chemistry</span><h4>Rate of reactions</h4><p>The rate of reaction is the change in amount of a reactant or product per unit time…</p><div class="m"><span>3 imports</span><span>+ new from Worksheet 3</span></div></div>
+      <div class="b-card" style="--c:#5dff7a"><span class="s">Chemistry</span><h4>Redox</h4><p>Oxidation is the gain of oxygen, loss of hydrogen, loss of electrons or increase in oxidation state…</p><div class="m"><span>2 imports</span><span>edited by you</span></div></div>
+      <div class="b-card" style="--c:#5dff7a"><span class="s">Chemistry</span><h4>Acids and bases</h4><p>An acid produces H⁺ ions in water; a base neutralises an acid to give salt and water only…</p><div class="m"><span>4 imports</span></div></div>
+      <div class="b-card" style="--c:#5dff7a"><span class="s">Chemistry</span><h4>Chemical bonding</h4><p>Ionic bonds form between metals and non-metals by transfer of electrons…</p><div class="m"><span>1 import</span></div></div>
+      <div class="b-card wait" style="--c:#5dff7a"><span class="s">Chemistry</span><h4>Metals</h4><p>Not written yet. Open it and Cyph writes it from your 2 imports.</p><div class="m"><span>2 imports</span></div></div>
+    </div>
+  </div>
+</div></div></div>
+<ul class="note"><li>Fastest for finding a chapter at a glance.</li><li>Reading is a second screen (like today), so it needs one more tap.</li></ul>
+</div>
+
+<div class="opt"><b>3 · Cyph's own notebook</b><span>The chapter looks like Cyph wrote it himself in his own handwriting, on dark ruled paper in his green, with comments in his margin. It has the most character, but it is the hardest to read for long chapters.</span></div>
+<div class="row">
+<div class="pad"><div class="scr"><div class="app">
+  <div class="rail"><i></i><i class="on"></i><i></i><i></i></div>
+  <div class="main">
+    <div class="tabs"><span>Today</span><span>Questions</span><span>Weak spots</span><span>My notes</span><span class="on">Cyph's notes</span><span>Notebooks</span><span>Boards</span></div>
+    <div class="c-wrap">
+      <nav class="c-list"><a class="on">Rate of reactions</a><a>Redox</a><a>Acids and bases</a><a>Chemical bonding</a><a>Kinematics</a></nav>
+      <article class="c-pg">
+        <i class="face"></i>
+        <div class="c-acts"><span class="chip">Edit</span><span class="chip go">Ask Cyph</span></div>
+        <h3>Rate of reactions</h3>
+        <p>Rate = how fast a <u>reactant is used up</u> or a <u>product is made</u>, per unit time.</p>
+        <p>Fastest at the start: most particles, most collisions.</p>
+        <p>Particles must hit with at least the <u>activation energy</u>.</p>
+        <p>Catalyst: lowers activation energy, is not used up.</p>
+        <div class="side" style="top:150px">← this one comes up in Paper 2 a lot!</div>
+      </article>
+    </div>
+  </div>
+</div></div></div>
+<ul class="note"><li>Most "Cyph" of the three.</li><li>Handwriting fonts tire the eyes on a long chapter; maths and tables look out of place.</li></ul>
+</div>
+
+<h2>The notebook</h2>
+
+<div class="opt"><b>1 · School exercise book</b><span>A Singapore school exercise book: blue lines, a red double margin, a Date and Topic line at the top, staples on a spine in the subject's colour. The pages sit on a dark desk, with mini pages down the side.</span></div>
+<div class="row">
+<div class="pad"><div class="scr"><div class="desk n1" style="--subj:#1f8a3a">
+  <div class="bar"><span class="bk">‹ Study</span><span class="nm">Chemistry</span><div class="seg"><span class="on">Notebook</span><span>Boards</span></div><div class="r"><span class="btn">Touch + Pencil</span><span class="cy"></span></div></div>
+  <div class="book"><span class="spine"></span><div class="lines"></div><span class="mg"></span>
+    <div class="hdr"><div>Topic <span class="ink">Rate of reactions</span></div><div>Date <span class="ink">15/12</span></div></div>
+    <div class="txt">
+      <p class="ink">Rate = change in amount ÷ time</p>
+      <p class="ink">— fastest at the start (most particles)</p>
+      <p class="ink">Collision theory:</p>
+      <p class="ink">&nbsp;&nbsp;particles must collide with E ≥ Ea</p>
+      <p class="ink red">&nbsp;&nbsp;Catalyst lowers Ea, not used up!</p>
+      <p class="ink">Factors: conc., temp., surface area, catalyst</p>
+    </div>
+    <span class="pgn">p. 4</span>
+  </div>
+  <div class="tabs2"><span>p3</span><span class="on">p4</span><span>p5</span><span class="add">+</span></div>
+  <div class="pal"><b></b><b></b><i class="on" style="--c:#1d2a6b"></i><i style="--c:#c0392b"></i><i style="--c:#1f8a3a"></i></div>
+</div></div></div>
+<ul class="note"><li>Looks like the books you already write in at school.</li><li>The Topic line at the top can be filled in by Cyph from the chapter he files the page under.</li><li>The page edge shows a stack, so you can feel how far into the book you are.</li></ul>
+</div>
+
+<div class="opt"><b>2 · Spiral notebook on a desk</b><span>A cream spiral notebook lying slightly tilted on a paper-textured desk, with a green ribbon bookmark and the date in the corner. The warmest and most "real" of the three.</span></div>
+<div class="row">
+<div class="pad"><div class="scr"><div class="desk n2">
+  <div class="bar"><span class="bk">‹ Study</span><span class="nm">Chemistry</span><div class="seg"><span class="on">Notebook</span><span>Boards</span></div><div class="r"><span class="btn">Touch + Pencil</span><span class="cy"></span></div></div>
+  <div class="book"><div class="holes"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="lines"></div><span class="mg"></span><span class="ribbon"></span>
+    <div class="date">Date <span class="ink">15 Dec</span></div>
+    <div class="txt">
+      <p class="ink">Rate of reactions</p>
+      <p class="ink">rate = change in amount ÷ time</p>
+      <p class="ink">collisions need E ≥ Ea</p>
+      <p class="ink red">catalyst → lowers Ea</p>
+      <p class="ink">higher temp → more particles above Ea</p>
+    </div>
+  </div>
+  <div class="thumbs"><span>p3</span><span class="on">p4</span><span>p5</span></div>
+  <div class="pal"><b></b><b></b><i class="on" style="--c:#1d2a6b"></i><i style="--c:#c0392b"></i><i style="--c:#1f8a3a"></i></div>
+</div></div></div>
+<ul class="note"><li>The tilt is only a look: your writing still lands where your Pencil is (the page is drawn straight underneath).</li><li>The desk texture costs a little battery on an older iPad.</li></ul>
+</div>
+
+<div class="opt"><b>3 · Open book, two pages</b><span>In landscape the notebook opens like a real book: the page you are on on the right, the one before it on the left, with a soft fold in the middle and a page stack below. In portrait it goes back to one page.</span></div>
+<div class="row">
+<div class="pad"><div class="scr"><div class="desk n3">
+  <div class="bar"><span class="bk">‹ Study</span><span class="nm">Chemistry</span><div class="seg"><span class="on">Notebook</span><span>Boards</span></div><div class="r"><span class="btn">Touch + Pencil</span><span class="cy"></span></div></div>
+  <div class="spread">
+    <div class="pg l"><span class="h">Collision theory</span><div class="txt"><p class="ink">particles collide with E ≥ Ea</p><p class="ink">more collisions / s = faster</p><p class="ink">temp ↑ → faster particles</p><p class="ink">conc ↑ → more particles</p></div><span class="n">3</span></div>
+    <div class="pg r"><span class="h">Catalysts</span><div class="txt"><p class="ink">lowers activation energy</p><p class="ink red">not used up in the reaction!</p><p class="ink">e.g. MnO₂ for H₂O₂</p></div><span class="n">4</span></div>
+  </div>
+  <div class="stack"></div>
+  <div class="pal"><b></b><b></b><i class="on" style="--c:#1d2a6b"></i><i style="--c:#c0392b"></i><i style="--c:#1f8a3a"></i></div>
+</div></div></div>
+<ul class="note"><li>Most like flipping through a real book; you see the last page while you write.</li><li>Each page is narrower than today, so writing space per page is smaller in landscape.</li></ul>
+</div>
+</body>
+</html>

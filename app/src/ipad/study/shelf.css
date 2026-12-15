@@ -56,19 +56,45 @@
 .ip-mergerow small{display:block;font:11px "DM Mono",monospace;color:var(--dim);margin-bottom:4px}
 .ip-mergerow .ip-chip{min-height:40px}
 
-/* Cyph's notes: chapters by subject, and one chapter to read or edit */
-.ip-chlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:8px}
-.ip-chrow{display:flex;align-items:center;gap:12px;text-align:left;padding:14px 16px;border-radius:16px;background:var(--pn);border:1px solid var(--ln);color:var(--tx);min-height:64px}
-.ip-chrow i{width:8px;align-self:stretch;border-radius:9px;background:var(--c,var(--ne));flex:none}
-.ip-chrow span{display:flex;flex-direction:column;gap:3px;font-size:15px}
-.ip-chrow small{font-size:12px;color:var(--dim)}
-.ip-chrow:active{transform:scale(.98)}
-.ip-chapter{display:flex;flex-direction:column;gap:12px;max-width:860px}
-.ip-chapter .ip-rd{font-size:16px;line-height:1.65}
-.ip-chedit{min-height:60vh;font:14px/1.6 "DM Mono",ui-monospace,monospace}
+/* Cyph's notes. The subject's colour is used as ink: a dot by its name, and on the guide page its headings and the
+   highlighter under key words. No bars down the side of anything. */
+.chn-shelf{display:flex;flex-direction:column;gap:30px;padding-bottom:24px}
+.chn-sub{display:flex;align-items:center;gap:10px;font:400 26px/1.1 "Instrument Serif";color:var(--tx)}
+.chn-sub i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.chn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-top:12px}
+.chn-card{display:flex;flex-direction:column;gap:8px;min-height:158px;padding:18px 20px 16px;text-align:left;border-radius:18px;background:var(--pn2);border:1px solid var(--ln);color:var(--tx);transition:transform .2s var(--out),border-color .2s}
+.chn-card:active{transform:scale(.98);border-color:var(--c)}
+.chn-card b{font:400 23px/1.12 "Instrument Serif";overflow-wrap:anywhere}
+.chn-card p{flex:1;font-size:12.5px;line-height:1.5;color:#a8b59a;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.chn-card small{display:flex;gap:12px;font-size:11.5px;color:var(--dim)}
+.chn-card em{font-style:normal;color:var(--cr)}
+.chn-card.wait{background:none;border-style:dashed;border-color:var(--ln2)}
 
-/* a long chapter scrolls inside its card instead of running out of it; wide maths and tables scroll sideways */
-.ip-sbody>.ip-card.ip-chapter{overflow:auto;-webkit-overflow-scrolling:touch}
-.ip-chapter .ip-rd{min-width:0;overflow-wrap:anywhere}
-.ip-chapter .ip-rd .katex-display,.ip-chapter .ip-rd table,.ip-chapter .ip-rd pre{display:block;max-width:100%;overflow-x:auto}
-.ip-chapter .ip-rd img{max-width:100%;height:auto}
+.chn-guide{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+.chn-body{flex:1;min-height:0;display:flex;gap:20px}
+.chn-toc{width:228px;flex:none;overflow:auto;display:flex;flex-direction:column;gap:18px;padding-bottom:20px;-webkit-overflow-scrolling:touch}
+.chn-toc .chn-sub{font-size:18px;margin-bottom:6px;padding-left:12px}
+.chn-toc button{display:block;width:100%;text-align:left;min-height:44px;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.35;color:#b9c6a9;overflow-wrap:anywhere}
+.chn-toc button.on{background:#f6f1e3;color:#20241c}
+.ip.port .chn-toc{display:none}
+.chn-page{--k:color-mix(in srgb,var(--c,#1f8a3a) 38%,#14301b);flex:1;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#f6f1e3;color:#20241c;border-radius:16px;padding:34px clamp(22px,5vw,56px) 60px}
+.chn-page>*{max-width:68ch}
+.chn-page h2{font:400 42px/1.05 "Instrument Serif";overflow-wrap:anywhere}
+.chn-src{font-size:12px;line-height:1.5;color:#6d6d57;margin:8px 0 20px}
+.chn-page .ip-rd{font:400 18.5px/1.6 "Instrument Serif",Georgia,serif;min-width:0;overflow-wrap:anywhere}
+.chn-page .ip-rd>div>h1:first-child{display:none}                 /* the page already has the chapter's name on top */
+.chn-page .ip-rd h1,.chn-page .ip-rd h2{font-size:28px;line-height:1.15;margin:28px 0 8px;color:var(--k)}
+.chn-page .ip-rd h3{font-size:22px;margin:20px 0 6px;color:var(--k)}
+.chn-page .ip-rd strong{font-weight:400;background:linear-gradient(transparent 56%,color-mix(in srgb,var(--c,#5dff7a) 38%,transparent) 56%)}
+.chn-page .ip-rd li{margin-bottom:5px}
+.chn-page .ip-rd code,.chn-page .ip-rd pre{background:#e9e2cd;color:inherit;font-size:14px}
+.chn-page .ip-rd blockquote{margin:14px 0;padding:12px 16px;border:0;border-radius:12px;background:#ebe5d2}
+.chn-page .ip-rd td,.chn-page .ip-rd th{border-color:#cfc7ae}
+.chn-page .ip-rd table{font:13.5px/1.45 "DM Mono",ui-monospace,monospace}
+.chn-page .ip-rd .katex-display,.chn-page .ip-rd table,.chn-page .ip-rd pre{display:block;max-width:100%;overflow-x:auto}
+.chn-page .ip-rd .katex-display{margin:14px 0;padding:12px 16px;border-radius:12px;background:#ebe5d2}
+.chn-page .ip-rd img{max-width:100%;height:auto}
+.chn-page .ip-spin{border-color:#cfc7ae;border-top-color:var(--k)}
+.chn-err{padding:14px 16px;border-radius:12px;background:#f6ddd4;color:#8a2f1c;font-size:13px;line-height:1.5}
+.chn-err button{min-height:40px;padding:0 14px;margin-left:8px;border-radius:99px;border:1px solid currentColor;color:inherit;font-size:12.5px}
+.chn-edit{display:block;width:100%;max-width:none!important;min-height:60vh;padding:16px;border-radius:12px;border:1px solid #cfc7ae;background:#fffdf6;color:#20241c;font:14px/1.6 "DM Mono",ui-monospace,monospace;resize:vertical}

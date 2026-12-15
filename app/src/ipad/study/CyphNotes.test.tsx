@@ -1,18 +1,28 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ChapterList, ChapterView, keepPolling } from "./CyphNotes";
+import { ChapterCards, ChapterIndex, ChapterView, keepPolling } from "./CyphNotes";
 
-const ch = (topic: string, subject = "Chemistry", ready = true) => ({ topic_id: topic, topic, subject_id: "c", subject, color: "#5dff7a", sources: 2, edited: false, ready, updated: ready ? "2026-12-15T10:00:00+08:00" : null });
+const ch = (topic: string, subject = "Chemistry", ready = true) => ({ topic_id: topic, topic, subject_id: "c", subject, color: "#5dff7a", sources: 2, edited: false, ready, updated: ready ? "2026-12-15T10:00:00+08:00" : null, first: ready ? "Oxidation is loss of electrons." : "" });
 
 describe("Cyph's notes", () => {
   it("lists chapters under their subject, with how many imports each is written from", () => {
-    const html = renderToStaticMarkup(<ChapterList chapters={[ch("Redox"), ch("Forces", "Physics", false)]} onOpen={() => {}} />);
+    const html = renderToStaticMarkup(<ChapterCards chapters={[ch("Redox"), ch("Forces", "Physics", false)]} onOpen={() => {}} />);
     expect(html.indexOf("Chemistry")).toBeLessThan(html.indexOf("Redox"));
-    expect(html).toContain("from 2 imports");
+    expect(html).toContain("2 imports");
+    expect(html).toContain("Oxidation is loss of electrons.");
     expect(html).toContain("not written yet");
   });
+  it("marks the subject with a dot by its name, never a bar down each card", () => {
+    const html = renderToStaticMarkup(<ChapterCards chapters={[ch("Redox"), ch("Acids")]} onOpen={() => {}} />);
+    expect((html.match(/<i /g) ?? []).length).toBe(1);
+  });
+  it("keeps the chapter list beside the guide, with the open chapter marked", () => {
+    const html = renderToStaticMarkup(<ChapterIndex chapters={[ch("Redox"), ch("Forces", "Physics")]} open="Forces" onOpen={() => {}} />);
+    expect(html).toMatch(/aria-current="page"[^>]*>Forces/);
+    expect((html.match(/aria-current/g) ?? []).length).toBe(1);
+  });
   it("says what to do when nothing has been imported", () => {
-    expect(renderToStaticMarkup(<ChapterList chapters={[]} onOpen={() => {}} />)).toContain("Import a PDF or slides");
+    expect(renderToStaticMarkup(<ChapterCards chapters={[]} onOpen={() => {}} />)).toContain("Import a PDF or slides");
   });
   it("shows the chapter with maths drawn, an Edit and an Ask Cyph", () => {
     const html = renderToStaticMarkup(<ChapterView note={{ topic_id: "t", topic: "Redox", state: "ready", body: "# Redox\n\n$x^2$", edited: false, sources: ["L1", "L2"], updated: null }} onSave={async () => {}} onAsk={() => {}} onBack={() => {}} />);

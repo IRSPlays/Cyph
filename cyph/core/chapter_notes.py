@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 
 from .study import CARD_RULES, StudyError, now_iso, sysfor
@@ -16,6 +17,16 @@ PROMPT = ("Write ONE revision note for the chapter \"{topic}\" from all of the i
           "worksheets, slides). Merge what repeats, keep every fact, definition, example and diagram description, invent "
           "nothing, and order it the way the chapter is taught, with markdown headings. " + CARD_RULES +
           " Reply with the markdown note only.\n\n")
+
+
+def _first_lines(body: str, n: int = 160) -> str:
+    """The note's first sentences as plain text, for its card: no headings, maths or markdown signs."""
+    text = " ".join(ln for ln in body.splitlines() if not ln.lstrip().startswith(("#", "|", "---")))
+    text = re.sub(r"\$\$.*?(\$\$|$)|\$[^$]*(\$|$)", "…", text)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"(^|\s)(?:[-+>]|\d+\.)\s+", r"\1", re.sub(r"[*`#\[\]]", "", text))
+    text = " ".join(text.split())
+    return text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "…"
 
 
 class ChapterNotes:
@@ -39,13 +50,18 @@ class ChapterNotes:
 
     def list(self, subject_id: str | None = None) -> list[dict]:
         rows = self.st.q("SELECT t.id topic_id, t.name topic, s.id subject_id, s.name subject, s.color, COUNT(n.id) sources, "
-                         "c.edited, c.updated FROM topics t JOIN subjects s ON s.id=t.subject_id "
+                         "c.edited, c.updated, substr(c.body,1,1500) body FROM topics t JOIN subjects s ON s.id=t.subject_id "
                          "JOIN notes n ON n.topic_id=t.id AND n.kind='import' AND n.source_id<>'' "
                          "LEFT JOIN chapter_notes c ON c.topic_id=t.id "
                          "WHERE COALESCE(t.code,'')<>'unfiled' "            # Unfiled is not a chapter
                          + ("AND t.subject_id=? " if subject_id else "") + "GROUP BY t.id ORDER BY s.name, t.name",
                          (subject_id,) if subject_id else ())
-        return [{**dict(r), "edited": bool(r["edited"]), "ready": r["updated"] is not None} for r in rows]
+        out = []
+        for r in rows:
+            d = dict(r)
+            first = _first_lines(d.pop("body") or "")
+            out.append({**d, "edited": bool(r["edited"]), "ready": r["updated"] is not None, "first": first})
+        return out
 
     def get(self, tid: str, retry: bool = False) -> dict:
         topic = self.st.one("SELECT id, name, subject_id, code FROM topics WHERE id=?", (tid,))
