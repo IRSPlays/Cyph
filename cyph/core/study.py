@@ -1139,15 +1139,11 @@ class StudyStore:
                       (subject_id,) if subject_id else ())
         return rows
 
-    def put_item(self, bid, item: dict):
-        self.board(bid)
+    def _item_row(self, bid, item: dict) -> tuple:
         kind = item.get("kind")
         if kind not in self.BOARD_KINDS:
             raise StudyError("item kind: " + ", ".join(self.BOARD_KINDS))
         iid = str(item.get("id") or new_id("i"))[:20]
-        other = self.one("SELECT board_id FROM board_items WHERE id=?", (iid,))
-        if other and other["board_id"] != bid:             # ids are global: never move another board's item
-            raise StudyError("that item belongs to another board", 409)
         data = json.dumps(item.get("data") or {})
         if len(data) > 400000:
             raise StudyError("that item is too big")
@@ -1155,9 +1151,34 @@ class StudyStore:
             vals = [float(item.get(k, 0) or 0) for k in ("x", "y", "w", "h")]
         except (TypeError, ValueError):
             raise StudyError("bad item size or position")
-        self.run("INSERT OR REPLACE INTO board_items VALUES(?,?,?,?,?,?,?,?,?)", (iid, bid, kind, *vals, data, now_iso()))
-        self.run("UPDATE boards SET updated=? WHERE id=?", (now_iso(), bid))
-        return next(i for i in self.board(bid)["items"] if i["id"] == iid)
+        return (iid, bid, kind, *vals, data, now_iso())
+
+    def put_items(self, bid, items: list[dict], deletes=()) -> int:
+        """Many changes at once (an import, a lasso move): all of them land, or none. A board's other items are not read."""
+        if not self.one("SELECT 1 FROM boards WHERE id=?", (bid,)):
+            raise StudyError("no such board", 404)
+        rows = [self._item_row(bid, i) for i in items]
+        with self.lock:
+            try:
+                for iid in deletes:
+                    self.db.execute("DELETE FROM board_items WHERE id=? AND board_id=?", (iid, bid))
+                for r in rows:                              # ids are global: never move another board's item
+                    n = self.db.execute("INSERT INTO board_items VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, x=excluded.x, y=excluded.y, "
+                                        "w=excluded.w, h=excluded.h, data=excluded.data, updated=excluded.updated WHERE board_id=excluded.board_id", r).rowcount
+                    if not n:
+                        raise StudyError("that item belongs to another board", 409)
+                self.db.execute("UPDATE boards SET updated=? WHERE id=?", (now_iso(), bid))
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
+        return len(rows)
+
+    def put_item(self, bid, item: dict):
+        item = {**item, "id": str(item.get("id") or new_id("i"))[:20]}
+        self.put_items(bid, [item])
+        got = self.one("SELECT * FROM board_items WHERE id=?", (item["id"],))
+        return {**got, "data": json.loads(got["data"] or "{}")}
 
     def remove_item(self, bid, iid):
         self.board(bid)

@@ -74,3 +74,72 @@ def test_board_batch_ask_presence_live_ink_and_quiet_routes(tmp_path):
         assert r_q.json()["schedule"]["enabled"] is False
     finally:
         devices.close()
+
+
+class ReadingAI:
+    """Hands back what he wrote, and keeps the picture it was shown."""
+    reply = '{"text": "sin \\u03b8 = 1/\\u221a2"}'
+
+    def generate(self, system, prompt, images=()):
+        self.images = list(images)
+        return self.reply
+
+
+def stroke(iid, x, y, pts, c="#e6283c", w=3):
+    return {"id": iid, "kind": "stroke", "x": x, "y": y, "w": 100, "h": 40, "data": {"pts": pts, "c": c, "w": w, "k": "pen"}}
+
+
+def board_with_ink(tmp_path, ai):
+    st = StudyStore(tmp_path / "study.db")
+    svc = StudyService(st, ai, background=False)
+    bd = st.add_board(st.subject("Chemistry")["id"], "Trig")
+    st.put_items(bd["id"], [stroke("a", 500, 300, [[0, 0], [100, 40]]), stroke("b", 620, 300, [[0, 40], [60, 0]]),
+                            stroke("far", 7000, 4000, [[0, 0], [90, 90]], c="#0000ff")])
+    return st, svc, bd
+
+
+def test_turn_into_text_reads_only_the_chosen_ink(tmp_path):
+    import io
+    from PIL import Image
+    from cyph.core.boards import BoardService
+    ai = ReadingAI()
+    st, svc, bd = board_with_ink(tmp_path, ai)
+    assert BoardService(svc).read_ink(bd["id"], ["a", "b"]) == {"text": "sin \u03b8 = 1/\u221a2"}
+    im = Image.open(io.BytesIO(ai.images[0]["data"])).convert("RGB")
+    colours = {c for _, c in im.getcolors(1 << 20)}
+    assert (230, 40, 60) in colours and (0, 0, 255) not in colours
+    assert len(st.board(bd["id"])["items"]) == 3                     # the app swaps the ink for the text, so undo can bring it back
+
+
+def test_turn_into_text_says_so_when_there_is_nothing_to_read(tmp_path):
+    import pytest
+    from cyph.core.boards import BoardService
+    from cyph.core.study import StudyError
+    ai = ReadingAI()
+    st, svc, bd = board_with_ink(tmp_path, ai)
+    with pytest.raises(StudyError):
+        BoardService(svc).read_ink(bd["id"], ["nope"])
+    ai.reply = '{"text": ""}'
+    with pytest.raises(StudyError):
+        BoardService(svc).read_ink(bd["id"], ["a"])
+
+
+def test_a_batch_is_one_change_and_can_answer_without_the_whole_board(tmp_path):
+    import pytest
+    from cyph.core.boards import BoardService
+    st, svc, bd = board_with_ink(tmp_path, ReadingAI())
+    b = BoardService(svc)
+    got = b.batch_items(bd["id"], [stroke("a", 1, 2, [[0, 0]])], ["b"], light=True)
+    assert got == {"upserted": 1, "deleted": 1}
+    with pytest.raises(Exception):
+        b.batch_items(bd["id"], [{"kind": "nonsense"}], ["a"])
+    assert {i["id"] for i in st.board(bd["id"])["items"]} == {"a", "far"}
+
+
+def test_the_board_picture_cyph_sees_keeps_his_ink_colours(tmp_path):
+    import io
+    from PIL import Image
+    from cyph.core.boards import BoardService
+    st, svc, bd = board_with_ink(tmp_path, ReadingAI())
+    im = Image.open(io.BytesIO(BoardService(svc).snapshot_png(bd["id"]))).convert("RGB")
+    assert (0, 0, 255) in {c for _, c in im.getcolors(1 << 20)}

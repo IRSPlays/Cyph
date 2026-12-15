@@ -16,6 +16,11 @@ from .quiet import is_quiet, quiet_schedule, set_quiet_schedule
 class BatchItemsIn(BaseModel):
     upserts: list[dict[str, Any]] = []
     deletes: list[str] = []
+    light: bool = False                # answer with counts only, not the whole board again
+
+
+class InkIn(BaseModel):
+    ids: list[str] = []
 
 
 class BoardAskIn(BaseModel):
@@ -47,7 +52,11 @@ def mount_board_routes(app, svc, auth, guard, changed):
 
     @app.post("/study/boards/{bid}/items/batch")
     def board_batch(bid: str, body: BatchItemsIn, dev: dict = Depends(auth)):
-        return guard(lambda: BoardService(svc()).batch_items(bid, body.upserts, body.deletes))
+        return guard(lambda: BoardService(svc()).batch_items(bid, body.upserts, body.deletes, body.light))
+
+    @app.post("/study/boards/{bid}/text")
+    def board_text(bid: str, body: InkIn, dev: dict = Depends(auth)):
+        return guard(lambda: BoardService(svc()).read_ink(bid, body.ids))
 
     @app.post("/study/boards/{bid}/ask")
     def board_ask(bid: str, body: BoardAskIn, dev: dict = Depends(auth)):

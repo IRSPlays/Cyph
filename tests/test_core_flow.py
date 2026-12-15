@@ -261,6 +261,19 @@ class TestFlow(Base):
         pic = next(it for it in bd["items"] if it["kind"] == "image")
         self.assertEqual(self.store.get_file(pic["data"]["file_id"])[0]["mime"], "image/png")
 
+    def test_a_freeform_export_arrives_as_pen_strokes_on_a_board(self):
+        try:
+            from tests.test_core_freeform_pdf import board_pdf
+        except Exception:
+            self.skipTest("reportlab is not installed")
+        src = self.svc.import_source(None, "Chapter 10.pdf", "application/pdf", board_pdf())
+        self.svc.file_source(src["id"], self.chem, mode="board")
+        bd = self.store.board(self.store.boards(self.chem)[0]["id"])
+        kinds = [it["kind"] for it in bd["items"]]
+        self.assertEqual((kinds.count("stroke"), kinds.count("image"), kinds.count("text")), (2, 2, 1))
+        self.assertTrue(all(it["data"]["file_id"] for it in bd["items"] if it["kind"] == "image"))
+        self.assertEqual(self.store.notebooks(), [])
+
     def test_freeform_board_import_never_touches_notes_or_chunks(self):
         src = self.svc.import_source(None, "freeform-chem.pdf", "application/pdf", pdf_of(3))
         filed = self.svc.file_source(src["id"], self.chem, mode="board")
