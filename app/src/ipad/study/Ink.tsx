@@ -10,6 +10,7 @@ import { toast } from "../../lib/toast";
 import type { BoardItem, InkStroke, StudyBoard, StudyPage } from "../../lib/types";
 import { errText, Icon, Sheet, useIPadPrefs, useTwice } from "../kit";
 import { getPencilOnly, isEraserEnd, logPen, markPencil, sawPencil, shouldIgnoreTouch } from "../../lib/pencil";
+import { canvasScale } from "../../lib/bookView";
 import { PageBg } from "../../study3/PageCanvas";
 import { useStylusGuard } from "./useStylusGuard";
 
@@ -18,8 +19,8 @@ const PAPER: Record<string, string> = { "#e8e4d8": "#1d2a6b", "#5dff7a": "#1f8a3
 export const ink = (c: string) => PAPER[c] ?? c;
 const coalesced = (e: React.PointerEvent): PointerEvent[] => { const g = e.nativeEvent.getCoalescedEvents?.() ?? []; return g.length ? g : [e.nativeEvent]; };
 
-export function paint(ctx: CanvasRenderingContext2D, W: number, H: number, strokes: InkStroke[], sel: Set<number>, live?: InkStroke | null, lasso?: number[][], bg?: string) {
-  ctx.clearRect(0, 0, W, H);
+export function paint(ctx: CanvasRenderingContext2D, W: number, H: number, strokes: InkStroke[], sel: Set<number>, live?: InkStroke | null, lasso?: number[][], bg?: string, over = false) {
+  if (!over) ctx.clearRect(0, 0, W, H);
   if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); }
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -61,9 +62,11 @@ export function paint(ctx: CanvasRenderingContext2D, W: number, H: number, strok
 type Tool = "pen" | "hl" | "erase" | "lasso" | "line" | "rect" | "ellipse";
 const TOOL_ICON: [Tool, string, string][] = [["pen", "pen", "Pen"], ["hl", "hl", "Highlighter"], ["erase", "erase", "Eraser"], ["lasso", "lasso", "Lasso"], ["line", "line", "Line"], ["rect", "rect", "Box"], ["ellipse", "ellipse", "Oval"]];
 
+const NO_SEL = new Set<number>();
+
 /** Everything that turns pointer events into strokes on one page: tools, palm rejection, undo, lasso. */
-function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (s: InkStroke[]) => void; disabled?: boolean }) {
-  const { W, H } = opts;
+function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (s: InkStroke[]) => void; disabled?: boolean; sharp?: boolean }) {
+  const { W, H, sharp = false } = opts;
   const prefs = useIPadPrefs();
   const [strokes, setStrokes] = useState<InkStroke[]>(opts.initial);
   const [tool, setTool] = useState<Tool>("pen");
@@ -78,6 +81,7 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   const cv = useRef<HTMLCanvasElement>(null);
   const live = useRef<InkStroke | null>(null);
   const lasso = useRef<number[][]>([]);
+  const base = useRef<{ cv: HTMLCanvasElement; strokes: InkStroke[] | null; sel: Set<number> } | null>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const moveBase = useRef<InkStroke[] | null>(null);
   const sawPen = useRef(sawPencil());                 // palm rejection from the first touch once this iPad has seen a Pencil
@@ -93,9 +97,42 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
   onChange.current = opts.onChange;
 
   const redraw = useCallback(() => {
-    const ctx = cv.current?.getContext("2d");
-    if (ctx) paint(ctx, W, H, latest.current, sel, live.current, tool === "lasso" ? lasso.current : undefined);
-  }, [sel, tool, W, H]);
+    const c = cv.current, ctx = c?.getContext("2d");
+    if (!c || !ctx) return;
+    const k = c.width / W;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    if (!sharp || !live.current) { paint(ctx, W, H, latest.current, sel, live.current, tool === "lasso" ? lasso.current : undefined); return; }
+    // writing on a big sharp page: what is already there is kept as a picture, so each frame draws only the new stroke
+    const b = (base.current ??= { cv: document.createElement("canvas"), strokes: null, sel });
+    if (b.strokes !== latest.current || b.sel !== sel || b.cv.width !== c.width) {
+      paint(ctx, W, H, latest.current, sel);
+      b.cv.width = c.width; b.cv.height = c.height;
+      b.cv.getContext("2d")?.drawImage(c, 0, 0);
+      b.strokes = latest.current; b.sel = sel;
+    } else {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(b.cv, 0, 0);
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+    }
+    paint(ctx, W, H, [], NO_SEL, live.current, undefined, undefined, true);
+  }, [sel, tool, W, H, sharp]);
+  const draw = useRef(redraw);
+  draw.current = redraw;
+  // sharp: the canvas has the screen's own pixels at whatever size the page is laid out; redrawn before that size is shown
+  useEffect(() => {
+    const c = cv.current;
+    if (!sharp || !c) return;
+    const fit = () => {
+      const k = canvasScale(c.clientWidth, globalThis.devicePixelRatio || 1), w = Math.round(W * k);
+      if (w === c.width) return;
+      c.width = w; c.height = Math.round(H * k);
+      draw.current();
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(c);
+    return () => { ro.disconnect(); c.width = 0; if (base.current) base.current.cv.width = 0; base.current = null; };      // Safari keeps canvas memory until told
+  }, [sharp, W, H]);
   const scheduleRedraw = useCallback(() => {
     if (rafRef.current != null) return;
     rafRef.current = requestAnimationFrame(() => {
@@ -137,9 +174,9 @@ function useInk(opts: { W: number; H: number; initial: InkStroke[]; onChange?: (
     const pencilOnly = getPencilOnly();
     if (e.pointerType === "pen") { sawPen.current = true; markPencil(); }
     else if (shouldIgnoreTouch(lastPenUp.current, performance.now(), e.pointerType, pencilOnly || (sawPen.current && prefs.palm))) {
-      // palm rejection / no-lift guard: a finger scrolls instead of drawing
+      // palm rejection / no-lift guard: a finger scrolls instead of drawing (the full-screen notebook scrolls itself, useBook)
       const sc = scroller();
-      if (sc && penId.current == null) { pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; (e.target as Element).setPointerCapture(e.pointerId); }
+      if (sc && !sc.dataset.book && penId.current == null) { pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; (e.target as Element).setPointerCapture(e.pointerId); }
       return;
     }
     if (penId.current != null) {
@@ -320,7 +357,8 @@ export const InkPad = forwardRef<PadHandle, { disabled?: boolean; onInk?: (has: 
 });
 
 /* ------------------------------------------------------------------------------------------- notebooks */
-export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSaved: () => void; onDelete?: () => void; n: number }) {
+/** `paper` draws the sheet's own paper under the ink, and turns on ink at the screen's full sharpness (the full-screen notebook). */
+export function usePage({ page, onSaved, onDelete, n, paper }: { page: StudyPage; onSaved: () => void; onDelete?: () => void; n: number; paper?: (bg: string) => React.ReactNode }) {
   const waiting = useMemo(() => pendingPage(page.id), [page.id]);
   const [bg, setBg] = useState(waiting?.background ?? page.background);
   const [saved, setSaved] = useState<"saved" | "saving" | "waiting">(waiting ? "waiting" : "saved");
@@ -334,7 +372,7 @@ export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSav
     catch { queuePage(page.id, strokes, b); setSaved("waiting"); }
   }, [page.id, onSaved]);
   const k = useInk({
-    W: PAGE_W, H: PAGE_H, initial: latest.current.strokes,
+    W: PAGE_W, H: PAGE_H, initial: latest.current.strokes, sharp: !!paper,
     onChange: (s) => { latest.current = { ...latest.current, strokes: s }; setStrokes(s); queuePage(page.id, s, latest.current.bg); setSaved("saving"); clearTimeout(timer.current); timer.current = setTimeout(() => void send(), 700); },
   });
   useEffect(() => {
@@ -350,6 +388,7 @@ export function usePage({ page, onSaved, onDelete, n }: { page: StudyPage; onSav
   return { k, bg, setBackground, saved, flush, strokes, node: (
     <div className={"ip-sheetpg " + (page.image_id ? "blank has-img" : bg)}>
       {page.image_id && <PageBg imageId={page.image_id} className="s3-pagebg" />}
+      {paper?.(page.image_id ? "blank" : bg)}
       <canvas ref={k.cv} width={PAGE_W} height={PAGE_H} style={{ aspectRatio: `${PAGE_W}/${PAGE_H}` }} {...k.handlers} aria-label={`page ${n}`} />
       <span className="ip-pgn">{n}</span>
       {onDelete && <button className="ip-pgx" onClick={onDelete}>delete page</button>}

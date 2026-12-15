@@ -1,5 +1,6 @@
-/* The iPad notebook, full screen in the light paper style (docs/mockups/study3/devices.html screens 2 and 3): a white
-   ruled sheet, page thumbnails beside it, the vertical pen palette on the right edge and a green handle that pulls Cyph in.
+/* The iPad notebook, full screen: a school exercise book on a desk (docs/mockups/study3/notes-notebook-options.html,
+   notebook 1) as wide as the iPad, the pen palette on the right edge and the page list in a drawer on the left. The book
+   zooms, scrolls and turns as one object (useBook.ts); the pill bottom left switches between full width and the whole book.
    After school a checked page carries Cyph's marks and he floats in on the right with what he found; in class he stays
    quiet behind one dark chip. Writing on the page is Ink.tsx's usePage, unchanged: pen, eraser, lasso, undo, saving.
    A blurt page (kind "blurt") is the same sheet with a timer and Done in the top bar; its marks come with the "What you
@@ -7,13 +8,14 @@
 import "./notebook.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { MARGIN_X, PAGE_H, PAGE_W, RULE } from "../../lib/ink";
+import { PAGE_H, PAGE_W } from "../../lib/ink";
 import { QUIET, blurtClock, blurtSays, checkLine, fixWord, inkBoxes, leaveCheck, nbMode, padReplies, pickNotebook, replyAction } from "../../lib/notesCheck";
 import { studyChecks, studyLibrary, studyNotebooks, studyToday } from "../../lib/resources";
 import { go } from "../../lib/route";
 import { invalidate, useResource } from "../../lib/store";
 import { matchOptions } from "../../lib/study3";
 import { getPencilOnly, setPencilOnly } from "../../lib/pencil";
+import { pageBeside } from "../../lib/bookView";
 import { cardBox } from "../../lib/inkCard";
 import { toast } from "../../lib/toast";
 import type { PageCheck, StudyCard, StudyNotebook, StudyPage } from "../../lib/types";
@@ -21,17 +23,17 @@ import { checkNow, confirmLine, useCheck } from "../../lib/useNotesCheck";
 import { CheckMarks } from "../../study3/CheckMarks";
 import { CyphCanvas } from "../../ui/CyphCanvas";
 import { CyphButton } from "./CyphButton";
-import { askHandoff, closeCyph, errText, openCyph, openNotebook, studyHandoff, useOver } from "../kit";
+import { askHandoff, closeCyph, errText, openCyph, openNotebook, studyHandoff, useIPadPrefs, useOver } from "../kit";
 import { setOverStudy, type StudyLine } from "../Over";
 import { BlurtResult, BlurtStart, explainPrompt } from "./Blurt";
 import { Tools, usePage } from "./Ink";
 import { ZoomPill } from "./BoardParts";
 import { InkCard } from "./InkCard";
 import { DEVICE } from "./Session";
-import { usePinchZoom } from "./usePinchZoom";
+import { BookPaper, PagesButton, PagesDrawer } from "./NotebookPages";
+import { useBook } from "./useBook";
 import { useStylusGuard } from "./useStylusGuard";
 
-const PAPER = { "--rule": `${(RULE / PAGE_H) * 100}%`, "--margin": `${(MARGIN_X / PAGE_W) * 100}%`, "--col": `${(RULE / PAGE_W) * 100}%` } as React.CSSProperties;
 const NOT_NOW = (label = "Not now") => ({ label, onPick: () => closeCyph() });
 type Reply = StudyLine["replies"][number];
 /** 2 or 3 replies on every line: the padding ones ("Okay", "Not now") just dismiss him. */
@@ -58,14 +60,18 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   const [page, setPage] = useState<StudyPage | null>(null);
   const [said, setSaid] = useState<StudyLine | null>(null);
   const [pencilOnly, setPO] = useState(() => getPencilOnly());
-  const [zoom, setZoom] = useState(1);                  // pinch the page: 75% to 300%, kept across pages
-  const togglePencil = () => { const next = !pencilOnly; setPO(next); setPencilOnly(next); toast(next ? "Pencil only: fingers scroll." : "Touch + Pencil can draw."); };
+  const [zoom, setZoom] = useState(1);                  // 1 = the book fills the width; kept across pages
+  const [pagesOpen, setPagesOpen] = useState(false);
+  const [enter, setEnter] = useState(0);                // which side the next page slides in from (1 right, -1 left, 0 none)
+  const toggleZoom = useRef<(() => void) | null>(null);
+  const togglePencil = () => { const next = !pencilOnly; setPO(next); setPencilOnly(next); toast(next ? "Pencil only: one finger scrolls, and swipes to turn the page." : "Touch + Pencil can draw. Swipe with two fingers to turn the page."); };
   const check = useCheck(cur?.id ?? null);
   const c = check.data && check.data.page_id === cur?.id ? check.data : null;
   const row = checks.data?.pages.find((p) => p.page_id === cur?.id);
   const quiet = !!checks.data?.quiet;
   const mode = nbMode(c ?? row?.check ?? null, quiet);
-  const subjName = today.data?.subjects.find((s) => s.id === nb?.subject_id)?.name || row?.subject || "";
+  const subj = today.data?.subjects.find((s) => s.id === nb?.subject_id);
+  const subjName = subj?.name || row?.subject || "";
   const topic = c?.topic || row?.check?.topic || "";
   const lib = useResource(studyLibrary());
 
@@ -122,13 +128,21 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   const sortCards = () => toStudy(() => studyHandoff("sort"));
   const lesson = () => c && toStudy(() => askHandoff(explainPrompt(blurtTopic || c.topic, c), nb?.subject_id));
 
+  // turning: the next page is asked for as this one slides away, so it is there when the slide ends
+  const ahead = useRef<{ id: string; page: Promise<StudyPage> } | null>(null);
+  const turn = (step: -1 | 1) => {
+    const to = nb && cur && !blurt ? pageBeside(nb.pages.map((p) => p.id), cur.id, step) : null;
+    return to ? () => { setEnter(step); setPid(to); } : null;
+  };
   useEffect(() => {
     setPage(null);
     setSaid(null);
     const id = cur?.id;
     if (!id) return;
     let live = true;
-    api.studyPage(id).then((p) => live && setPage(p)).catch((e) => toast(errText(e)));
+    const coming = ahead.current?.id === id ? ahead.current.page : api.studyPage(id);
+    ahead.current = null;
+    coming.then((p) => live && setPage(p)).catch((e) => toast(errText(e)));
     return () => { live = false; };
   }, [cur?.id]);
 
@@ -172,7 +186,7 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
 
   const addPage = async () => {
     if (!nb) return;
-    try { const p = await api.studyAddPage(nb.id, page?.background ?? "lined"); setPid(p.id); void list.refresh(); } catch (e) { toast(errText(e)); }
+    try { const p = await api.studyAddPage(nb.id, page?.background ?? "lined"); setPagesOpen(false); setEnter(1); setPid(p.id); void list.refresh(); } catch (e) { toast(errText(e)); }
   };
   const testMe = async (topicId: string) => {
     if (!topicId) return void toast("This page has no topic yet.");
@@ -238,10 +252,11 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
   const reading = blurt ? finishing || mode === "reading" : mode === "reading";
   const pushed = ov.open || (blurt && resOpen);
   return (
-    <div className="nbf" role="dialog" aria-label="Notebook" style={{ ...PAPER, "--z": zoom } as React.CSSProperties}>
+    <div className="nbf bkf" role="dialog" aria-label="Notebook" style={{ "--z": zoom, "--subj": subj?.color ?? "#1f8a3a" } as React.CSSProperties}>
       <header className="nbf-bar">
         <button className="nbf-back" onClick={onClose}>‹ Study</button>
         <span className="nbf-nm">{subjName || nb?.title || "Notebook"}{info && <small>{info}</small>}</span>
+        {nb && cur && !blurt && <PagesButton n={n} of={nb.pages.length} open={pagesOpen} onToggle={() => setPagesOpen(!pagesOpen)} />}
         <div className="nbf-seg" role="tablist" aria-label="Notebook or boards">
           <button role="tab" aria-selected="true" className="on">Notebook</button>
           <button role="tab" aria-selected="false" onClick={onBoards}>Boards</button>
@@ -264,20 +279,13 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
 
       {!nb && (list.ready && !waiting ? <MakeNotebook subject={subject} onMade={() => { void list.refresh(); setPid(null); }} /> : <div className="nbf-empty"><span className="ip-spin" /></div>)}
       {nb && cur && (page && page.id === cur.id
-        ? <Sheet key={page.id} page={page} n={n} onSaved={onSaved} check={mode === "marks" ? c : null} hidePal={pushed} flush={flush} zoom={zoom} onZoom={setZoom} />
-        : <div className="nbf-scroll"><div className="nbf-pagebox nbf-loading"><span className="ip-spin" /></div></div>)}
+        ? <Sheet key={page.id} page={page} n={n} onSaved={onSaved} check={mode === "marks" ? c : null} hidePal={pushed} flush={flush} zoom={zoom} onZoom={setZoom} turn={turn} enter={enter} toggle={toggleZoom} />
+        : <div className="nbf-empty nbf-late"><span className="ip-spin" /></div>)}
       {nb && !cur && <div className="nbf-empty"><button className="nbf-btn go" onClick={() => void addPage()}>Add the first page</button></div>}
 
-      {nb && !blurt && (
-        <nav className={"nbf-thumbs" + (ov.open || zoom > 1.05 ? " away" : "")} aria-label="Pages" aria-hidden={ov.open || zoom > 1.05}>
-          {nb.pages.map((p, i) => (
-            <button key={p.id} className={p.id === cur?.id ? "on" : ""} aria-current={p.id === cur?.id ? "page" : undefined} aria-label={`page ${i + 1}`} onClick={() => setPid(p.id)}>p{i + 1}</button>
-          ))}
-          <button className="add" aria-label="new page" onClick={() => void addPage()}>+</button>
-        </nav>
-      )}
+      {nb && !blurt && <PagesDrawer pages={nb.pages} cur={cur?.id} open={pagesOpen} onPick={(id) => { setPagesOpen(false); setEnter(0); setPid(id); }} onAdd={() => void addPage()} onClose={() => setPagesOpen(false)} />}
 
-      {nb && cur && <ZoomPill zoom={zoom} onReset={() => setZoom(1)} />}
+      {nb && cur && <ZoomPill zoom={zoom} onReset={() => toggleZoom.current?.()} />}
       {!quiet && c && (c.state === "needs_topic" || c.state === "needs_subject") && nb && <Pick c={c} nb={nb} />}
 
       {marked && c && (
@@ -296,13 +304,16 @@ export function NotebookFull({ notebookId, pageId, subject, timer, onClose, onBo
 }
 
 /** The page he writes on, with Cyph's marks over it when the check is done, and the pen palette. */
-function Sheet({ page, n, onSaved, check, hidePal, flush, zoom, onZoom }: {
+function Sheet({ page, n, onSaved, check, hidePal, flush, zoom, onZoom, turn, enter, toggle }: {
   page: StudyPage; n: number; onSaved: () => void; check: PageCheck | null; hidePal: boolean; flush?: React.RefObject<(() => Promise<boolean>) | null>;
-  zoom: number; onZoom: (z: number) => void;
+  zoom: number; onZoom: (z: number) => void; turn: (step: -1 | 1) => (() => void) | null; enter: number; toggle: React.RefObject<(() => void) | null>;
 }) {
-  const pg = usePage({ page, onSaved, n });
+  const pg = usePage({ page, onSaved, n, paper: (bg) => <BookPaper bg={bg} /> });
+  const { palm } = useIPadPrefs();
   const scroll = useRef<HTMLDivElement>(null);
-  usePinchZoom(scroll, zoom, onZoom);
+  const book = useRef<HTMLDivElement>(null);
+  const flip = useBook(scroll, book, { zoom, onZoom, palm, turn });
+  useEffect(() => { toggle.current = flip; });
   useStylusGuard(scroll);
   const [making, setMaking] = useState(false);
   const [inkCard, setInkCard] = useState<{ card: StudyCard; read: string; conf: number } | null>(null);
@@ -325,29 +336,25 @@ function Sheet({ page, n, onSaved, check, hidePal, flush, zoom, onZoom }: {
   const ink = useMemo(() => (check && !check.changed ? inkBoxes(pg.strokes) : []), [marking]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <div ref={scroll} className="nbf-scroll ip-paper" style={{ "--z": zoom } as React.CSSProperties}>
-        <div className="nbf-pagebox">
-          {pg.node}
-          {check && <CheckMarks check={check} ink={ink} onConfirm={(ln, text) => void confirmLine(page.id, ln, text)} />}
+      <div ref={scroll} className="nbf-scroll ip-paper" data-book="1" style={{ "--z": zoom } as React.CSSProperties}>
+        <div ref={book} className={"nbf-book" + (enter > 0 ? " from-r" : enter < 0 ? " from-l" : "")}>
+          <span className="nbf-spine" aria-hidden="true" />
+          <div className="nbf-pagebox">
+            {pg.node}
+            {check && <CheckMarks check={check} ink={ink} onConfirm={(ln, text) => void confirmLine(page.id, ln, text)} />}
+            {box && !inkCard && (
+              <button className="nbf-mkcard" disabled={making} onClick={() => void makeCard()} style={{ left: `${((box[0] + box[2]) / 2 / PAGE_W) * 100}%`, top: `${(box[3] / PAGE_H) * 100}%` }}>
+                {making ? "Reading…" : "Make a card"}
+              </button>
+            )}
+          </div>
         </div>
       </div>
-      {box && !inkCard && (
-        <button className="nbf-mkcard" disabled={making} onClick={() => void makeCard()} style={cardSpot(box, pg.k.cv.current)}>
-          {making ? "Reading…" : "Make a card"}
-        </button>
-      )}
       {inkCard && <InkCard card={inkCard.card} read={inkCard.read} conf={inkCard.conf} onDone={() => setInkCard(null)} />}
       {pg.saved !== "saved" && <span className="nbf-save" role="status">{pg.saved === "saving" ? "saving…" : "on this iPad, sends when back online"}</span>}
       <div className={"nbf-pal" + (hidePal ? " away" : "")}><Tools k={pg.k} layout="pill" /></div>
     </>
   );
-}
-
-/** Under the circled ink, wherever the page is zoomed and scrolled to (where it is when the circle closes). */
-function cardSpot(box: number[], cv: HTMLCanvasElement | null): React.CSSProperties {
-  const r = cv?.getBoundingClientRect();
-  if (!r) return { left: `calc(var(--sl) + ${(box[0] + box[2]) / 2 / PAGE_W} * var(--sw))`, top: `calc(64px + ${box[3] / PAGE_H} * (var(--sw) * ${PAGE_H / PAGE_W}))` };
-  return { left: r.left + ((box[0] + box[2]) / 2 / PAGE_W) * r.width, top: r.top + (box[3] / PAGE_H) * r.height };
 }
 
 /** The dark chip bottom right: Cyph's resting face and one line (in class, or while he reads the page). */

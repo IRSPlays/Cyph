@@ -1,7 +1,6 @@
 /* The full-screen iPad notebook, light paper (docs/mockups/study3/devices.html .nb, screens 2 and 3). It sits above the
    side bar; Cyph's panel (z 30), sheets and toasts stay above it. */
-.nbf{position:fixed;inset:0;z-index:28;background:#fbfbf9;color:#1d2a6b;--sw:min(640px,calc(100vw - 300px));--sl:70px;
-  font:14px/1.5 "DM Mono",ui-monospace,monospace;animation:nbf-in .35s cubic-bezier(.2,.8,.25,1)}
+.nbf{position:fixed;inset:0;z-index:28;background:#fbfbf9;color:#1d2a6b;font:14px/1.5 "DM Mono",ui-monospace,monospace;animation:nbf-in .35s cubic-bezier(.2,.8,.25,1)}
 @keyframes nbf-in{from{opacity:0;transform:scale(.985)}}
 
 /* top bar: ‹ Study, the subject, a grey line, and the Notebook | Boards toggle in the middle */
@@ -14,29 +13,56 @@
 .nbf-seg button.on{background:#fff;color:#1c1c1e;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .nbf button:focus-visible{outline:2px solid #1f8a3a;outline-offset:2px}
 
-/* the sheet: white, ruled every RULE page units in #e6e2d4, the red margin line at MARGIN_X */
-.nbf .nbf-scroll{position:absolute;inset:0;overflow:auto;padding:calc(70px + var(--st,0px)) 0 0 var(--sl);-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;scrollbar-width:none}
-.nbf .nbf-scroll::-webkit-scrollbar{display:none}
-.nbf-pagebox{position:relative;width:calc(var(--sw) * var(--z,1));container-type:inline-size}
-/* pinch zoom: the pill bottom left says how far in, a tap goes back to 100% (board.html .zoom) */
+/* ---- the exercise book (.bkf; the board shares .nbf's bar and pens) ----
+   --bw is the book filling the width beside the pens; everything on the book is sized from the book (cqw), so it scales
+   as one thing. While two fingers are down only .nbf-book's transform changes (useBook.ts). */
+.bkf{--bw:calc(100vw - 98px - var(--sl,0px) - var(--sr,0px));background:#34432f radial-gradient(circle at 30% 20%,#4a5b47,#2c372b)}
+.bkf .nbf-bar{height:calc(54px + var(--st,0px));padding:var(--st,0px) calc(16px + var(--sr,0px)) 0 calc(16px + var(--sl,0px));background:#f5f3ec;box-shadow:0 1px 0 rgba(0,0,0,.12),0 6px 18px rgba(0,0,0,.18)}
+.bkf .nbf-seg{top:calc(9px + var(--st,0px))}
+.bkf .nbf-nm{max-width:calc(50vw - 310px);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bkf .nbf-scroll{position:absolute;inset:0;overflow:auto;display:flex;align-items:flex-start;padding:calc(66px + var(--st,0px)) 0 0 calc(12px + var(--sl,0px));touch-action:none;overscroll-behavior:none;scrollbar-width:none}
+.bkf .nbf-scroll::-webkit-scrollbar{display:none}
+.bkf .nbf-scroll::after{content:"";flex:none;width:calc(86px + var(--sr,0px));height:1px}      /* room to scroll the page's right edge out from under the pens */
+.nbf-book{position:relative;flex:none;margin:0 auto 40px;width:calc(var(--bw) * var(--z,1));container-type:inline-size;transform-origin:0 0;will-change:transform}
+.nbf-book.from-r{animation:bk-r .26s cubic-bezier(.2,.8,.25,1)}
+.nbf-book.from-l{animation:bk-l .26s cubic-bezier(.2,.8,.25,1)}
+@keyframes bk-r{from{transform:translateX(100vw)}}
+@keyframes bk-l{from{transform:translateX(-100vw)}}
+.nbf-spine{position:absolute;left:0;top:0;bottom:0;width:2.2cqw;background:var(--subj);border-radius:.5cqw 0 0 .5cqw;box-shadow:inset -.3cqw 0 .6cqw rgba(0,0,0,.28)}
+.nbf-spine::before,.nbf-spine::after{content:"";position:absolute;z-index:3;left:.9cqw;width:2.3cqw;height:.3cqw;border-radius:.2cqw;background:#c2c4c6;box-shadow:0 .1cqw .1cqw rgba(0,0,0,.35)}
+.nbf-spine::before{top:28%}.nbf-spine::after{top:68%}
+.nbf-pagebox{position:relative;margin-left:2.2cqw;container-type:inline-size;border-radius:0 .6cqw .6cqw 0;box-shadow:0 .25cqw 0 #e2dfd1,0 .5cqw 0 #f4f2e8,0 .6cqw 0 #d9d5c4,0 .85cqw 0 #f1efe4,0 2cqw 3.6cqw rgba(0,0,0,.35)}
+/* how far in you are; a tap goes to full width, or from there to the whole book */
 .nbf-zoom{position:absolute;left:16px;bottom:calc(16px + var(--sbm,0px));z-index:3;min-height:34px;padding:0 12px;border-radius:10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.1);font:12.5px "DM Mono",monospace;color:#1f8a3a;font-variant-numeric:tabular-nums}
-.nbf-loading{aspect-ratio:1000/1414;background:#fff;box-shadow:0 0 0 1px #ececec;display:grid;place-items:center}
-.nbf .ip-sheetpg{margin:0;max-width:none;border-radius:0;background-color:#fff;box-shadow:0 0 0 1px #ececec,0 10px 30px rgba(0,0,0,.06);-webkit-touch-callout:none;user-select:none}
+.bkf .nbf-zoom{min-height:44px;min-width:60px}
+.nbf.bkf .ip-sheetpg[class]{margin:0;max-width:none;border-radius:inherit;overflow:hidden;background:#fbfaf3;box-shadow:none;animation:none;-webkit-touch-callout:none;user-select:none}
+.nbf-paper{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 /* Cyph's marks sit between the paper and the ink, so what he writes into a red box shows on top of it; only the
    "did you mean" chip rises above the ink, to be tapped */
-.nbf .ip-sheetpg canvas{position:relative;z-index:2;touch-action:none;-webkit-touch-callout:none;user-select:none}
-.nbf .s3-marks{z-index:auto}
-.nbf .s3-marks>*{z-index:1}
-.nbf .s3-marks .s3-mean{z-index:3}
-.nbf .ip-sheetpg.lined{background-image:linear-gradient(to bottom,transparent calc(100% - 1px),#e6e2d4 0);background-size:100% var(--rule)}
-.nbf .ip-sheetpg.grid{background-image:linear-gradient(to bottom,transparent calc(100% - 1px),#e6e2d4 0),linear-gradient(to right,transparent calc(100% - 1px),#e6e2d4 0);background-size:var(--col) var(--rule)}
-.nbf .ip-sheetpg.dots{background-image:radial-gradient(circle at 50% 50%,#e6e2d4 0 1.5px,transparent 1.8px);background-size:var(--col) var(--rule)}
-.nbf .ip-sheetpg.lined::before{content:"";position:absolute;left:var(--margin);top:0;bottom:0;width:1.5px;background:#eab3aa}
-.nbf .ip-sheetpg.has-img::before{display:none}
-.nbf .ip-sheetpg .ip-pgn{display:none}
+.bkf .ip-sheetpg canvas{position:relative;z-index:2;touch-action:none;-webkit-touch-callout:none;user-select:none}
+.bkf .s3-marks{z-index:auto}
+.bkf .s3-marks>*{z-index:1}
+.bkf .s3-marks .s3-mean{z-index:3}
+.bkf .ip-sheetpg .ip-pgn{bottom:1.2cqw;right:1.8cqw;font-size:1.4cqw;color:#9aa5bd}
+.nbf-late{animation:bk-late .2s .5s both}          /* only a slow load shows the spinner */
+@keyframes bk-late{from{opacity:0}}
+
+.nbf.bkf .nbf-save{left:88px;right:auto;top:auto;bottom:calc(16px + var(--sbm,0px));line-height:44px;padding:0 14px;border-radius:10px;background:#fff;color:#6b6b70;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+
+/* the page list: a small button, and a drawer of mini pages from the left edge */
+.nbf-pgbtn{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:12px;border:1px solid #d9d6ca;background:#fff;color:#3a3a3c;font:12.5px "DM Mono",monospace;white-space:nowrap}
+.nbf-pgbtn[aria-expanded=true]{background:#e8f3eb;border-color:#1f8a3a;color:#1f8a3a}
+.nbf-pgscrim{position:absolute;inset:0;z-index:4;background:rgba(16,21,14,.28);animation:bk-late .2s}
+.nbf-pages{position:absolute;left:0;top:calc(54px + var(--st,0px));bottom:0;z-index:5;width:calc(198px + var(--sl,0px));padding:18px 24px calc(24px + var(--sbm,0px)) calc(24px + var(--sl,0px));box-sizing:border-box;display:flex;flex-direction:column;gap:14px;overflow:auto;background:#ece9de;box-shadow:10px 0 30px rgba(0,0,0,.25);animation:bk-in .26s cubic-bezier(.2,.8,.25,1);-webkit-overflow-scrolling:touch}
+@keyframes bk-in{from{transform:translateX(-100%)}}
+.nbf-pages button{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;font:12px "DM Mono",monospace;color:#6b6b70}
+.nbf-mini{display:block;width:150px;height:212px;border-radius:3px 6px 6px 3px;overflow:hidden;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.nbf-pages button.on{color:#1f8a3a;font-weight:500}
+.nbf-pages button.on .nbf-mini{box-shadow:0 0 0 3px #1f8a3a}
+.nbf-pages button.add{min-height:48px;justify-content:center;border:1.5px dashed #b5b1a0;border-radius:12px;color:#3a3a3c}
 
 /* circle-to-card pill + floating card */
-.nbf-mkcard{position:fixed;transform:translate(-50%,8px);z-index:28;padding:9px 18px;border-radius:99px;background:#1f8a3a;color:#fff;font:500 13px "DM Mono",monospace;box-shadow:0 10px 24px rgba(31,138,58,.32);transition:transform .18s var(--out,ease-out),background .18s;animation:nbf-in .2s}
+.nbf-mkcard{position:absolute;transform:translate(-50%,8px);z-index:5;white-space:nowrap;padding:9px 18px;border-radius:99px;background:#1f8a3a;color:#fff;font:500 13px "DM Mono",monospace;box-shadow:0 10px 24px rgba(31,138,58,.32);transition:transform .18s var(--out,ease-out),background .18s;animation:nbf-in .2s}
 .nbf-mkcard:active{transform:translate(-50%,8px) scale(.97)}
 .nbf-inkcard{position:fixed;right:24px;bottom:calc(24px + var(--sbm,0px));width:min(380px,calc(100vw - 48px));z-index:35;display:flex;flex-direction:column;gap:12px;padding:18px 20px;border-radius:20px;background:#fbfbf9;color:#1c1c1e;box-shadow:0 0 0 1px #e6e4dc,0 24px 50px rgba(0,0,0,.18);font:13px/1.5 "DM Mono",ui-monospace,monospace;animation:nbf-in .24s cubic-bezier(.2,.8,.25,1)}
 .nbf-inkcard header{display:flex;align-items:center;justify-content:space-between}
@@ -47,17 +73,10 @@
 @media (prefers-reduced-motion:reduce){.nbf-mkcard,.nbf-inkcard{animation:none;transition:none}}
 .nbf-save{position:absolute;right:24px;top:calc(22px + var(--st,0px));z-index:3;font-size:11px;color:#8e8e93}
 
-/* page thumbnails in a column right of the sheet; they make way when Cyph floats in */
-.nbf-thumbs{position:absolute;left:calc(var(--sl) + var(--sw) + 30px);top:calc(90px + var(--st,0px));bottom:20px;display:flex;flex-direction:column;gap:12px;overflow:auto;padding:3px;z-index:2;scrollbar-width:none;transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.25,1)}
-.nbf-thumbs::-webkit-scrollbar{display:none}
-.nbf-thumbs button{flex:none;width:86px;height:110px;border-radius:6px;background:#fff;box-shadow:0 0 0 1px #e6e6e6;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font:11px "DM Mono",monospace;color:#8e8e93;transition:box-shadow .2s}
-.nbf-thumbs button.on{box-shadow:0 0 0 2.5px #1f8a3a}
-.nbf-thumbs button.add{align-items:center;padding:0;font-size:26px;color:#b3b3b8;background:transparent;box-shadow:0 0 0 1.5px #dcdcdf inset;border-radius:6px}
-.nbf-thumbs.away,.nbf-pal.away{opacity:0;pointer-events:none;transform:translateX(30px)}
-
 /* the vertical white pen palette on the right edge: nibs, colours, then eraser, lasso, undo, redo */
 .nbf-pal{position:absolute;right:26px;top:50%;transform:translateY(-50%);z-index:3;transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.25,1)}
-.nbf-pal.away{transform:translate(30px,-50%)}
+.nbf-pal.away{opacity:0;pointer-events:none;transform:translate(30px,-50%)}
+.bkf .nbf-pal{right:calc(14px + var(--sr,0px))}
 .nb-pal{width:60px;padding:14px 0;border-radius:30px;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.14);display:flex;flex-direction:column;align-items:center;gap:5px}
 .nb-nib{position:relative;width:60px;height:14px;display:grid;place-items:center}
 .nb-nib::before{content:"";width:44px;height:10px;border-radius:3px 6px 6px 3px;background:#ededf0;transition:transform .25s cubic-bezier(.2,1.25,.35,1)}
@@ -90,7 +109,7 @@
 @keyframes nbf-chip{from{opacity:0;transform:translateY(10px)}}
 
 /* picking the topic or the subject, on the paper */
-.nbf-pick{position:absolute;left:var(--sl);bottom:calc(18px + var(--sbm,0px));width:var(--sw);box-sizing:border-box;z-index:4;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:#fff;border:1px solid #f0d9b5;box-shadow:0 10px 30px rgba(0,0,0,.12);font-size:12.5px;color:#3a3a3c}
+.nbf-pick{position:absolute;left:calc(92px + var(--sl,0px));bottom:calc(18px + var(--sbm,0px));width:min(560px,calc(100vw - 200px));box-sizing:border-box;z-index:4;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:#fff;border:1px solid #f0d9b5;box-shadow:0 10px 30px rgba(0,0,0,.12);font-size:12.5px;color:#3a3a3c}
 .nbf-pick p{flex:1 1 100%}
 .nbf-pick select{flex:1;font:13px "DM Mono",monospace;color:#1c1c1e;background:#f6f6f4;border:1px solid #dcdcdf;border-radius:10px;padding:8px 10px}
 .nbf-btn{padding:8px 16px;border-radius:12px;font:12.5px "DM Mono",monospace;border:1px solid #dcdcdf;color:#1c1c1e;background:#fff}
@@ -118,7 +137,6 @@
 .nbf-blz .nbf-btn,.blz-start .nbf-btn,.blz-res .nbf-btn{min-height:44px;min-width:44px;padding:0 18px}
 .nbf-timer{font:500 15px "DM Mono",monospace;color:#1c1c1e;padding:6px 12px;border-radius:10px;background:#efefef;font-variant-numeric:tabular-nums}
 .nbf-timer.up{font-size:12.5px;color:#a8402c;background:rgba(255,240,235,.9);border:1px solid rgba(226,85,63,.35)}
-.nbf-bar:has(.nbf-blz)~.nbf-save{top:calc(66px + var(--st,0px))}
 
 /* the start sheet, over Study or over the notebook ("Blurt again") */
 :where(.blz-scrim,.blz-res) button{border:0;background:none;font:inherit;color:inherit;cursor:pointer}
@@ -171,7 +189,7 @@
 .blz-g.solid i{font-style:normal;font-weight:700;color:#2e9e4a;margin-right:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
-@media (prefers-reduced-motion:reduce){.nbf,.nbf-quiet,.blz-scrim{animation:none}.nbf-thumbs,.nbf-pal,.nb-nib::before,.nb-nib::after,.blz-res{transition:none}}
+@media (prefers-reduced-motion:reduce){.nbf-book,.nbf-pages,.nbf,.nbf-quiet,.blz-scrim{animation:none}.nbf-pal,.nb-nib::before,.nb-nib::after,.blz-res{transition:none}}
 
 /* Study → My notes: the week's notebook pages (dark, like the rest of Study) */
 .ip-nbpages{display:flex;flex-direction:column;gap:6px}

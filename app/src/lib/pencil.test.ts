@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PALM_GUARD_MS, flushBoardQueue, getPencilOnly, isEraserEnd, pendingBoardItems, pinchTransform, pinchZoom, queueBoardItem, setPencilOnly, shouldIgnoreTouch, zoomScroll, ZOOM } from "./pencil";
+import { PALM_GUARD_MS, flushBoardQueue, getPencilOnly, isEraserEnd, pendingBoardItems, pinchTransform, queueBoardItem, setPencilOnly, shouldIgnoreTouch } from "./pencil";
 import type { BoardItem } from "./types";
 
 describe("pencil no-lift helpers", () => {
@@ -43,25 +43,6 @@ describe("pencil no-lift helpers", () => {
     expect(n).toBe(1);
     expect(send).toHaveBeenCalledWith(it);
     expect(pendingBoardItems("b1")).toHaveLength(0);
-  });
-});
-
-describe("notebook zoom", () => {
-  it("keeps the page point under the fingers when it zooms", () => {
-    // page x 100 sits at screen x 170 (70 px left pad, not scrolled); at 2x it must still sit at 170
-    const s = zoomScroll({ zoom: 1, left: 0, top: 0 }, 2, { x: 70, y: 70 }, { x: 170, y: 270 }, { x: 170, y: 270 });
-    expect(s).toEqual({ left: 100, top: 200 });
-    expect(70 + 100 * 2 - s.left).toBe(170);
-  });
-  it("follows the fingers when they move while pinching, and never scrolls past the start", () => {
-    expect(zoomScroll({ zoom: 1, left: 0, top: 0 }, 1, { x: 70, y: 70 }, { x: 170, y: 170 }, { x: 190, y: 170 }).left).toBe(0);
-    expect(zoomScroll({ zoom: 2, left: 300, top: 0 }, 2, { x: 70, y: 70 }, { x: 170, y: 170 }, { x: 120, y: 170 }).left).toBe(350);
-  });
-  it("scales by how far the fingers spread, inside 75% to 300%", () => {
-    const pair = (d: number) => ({ x1: 0, y1: 0, x2: d, y2: 0 });
-    expect(pinchZoom(pair(100), pair(150), 1)).toBe(1.5);
-    expect(pinchZoom(pair(100), pair(1000), 1)).toBe(ZOOM.max);
-    expect(pinchZoom(pair(100), pair(10), 1)).toBe(ZOOM.min);
   });
 });
 
