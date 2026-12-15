@@ -1,25 +1,31 @@
-"""A second pass over every imported PDF for the cards that need a picture: a diagram, graph, structure, apparatus or
-table. The first import sent the PDF as a file, which the free model may only read as text, so here each page goes as a
+"""A second pass over every imported PDF for the cards that need a picture: a diagram, graph, structure or
+apparatus, never a table. The first import sent the PDF as a file, which the free model may only read as text, so here each page goes as a
 picture the model can see. New cards are drafts for him to keep or bin; each PDF is done once; no card is repeated."""
 from __future__ import annotations
 
+import io
 import json
 import logging
 import threading
 
-from .flow_import import crop_box, for_model, pdf_pages
-from .study import CARD_RULES, StudyError, parse_json, sysfor
+from PIL import Image
+
+from .flow_import import _cut, crop_whole, find_crop, for_model, pdf_pages, source_page_image, whole
+from .study import CARD_RULES, PICTURE_KINDS, PICTURE_RULE, StudyError, is_visual, parse_json, sysfor
 
 log = logging.getLogger(__name__)
 
 PAGES_PER_CALL = 8
 MAX_PAGES = 60
 PROMPT = ("These are pictures of pages from \"{title}\": {which}. Write flashcards ONLY for what needs a "
-          "picture to learn: a labelled diagram, apparatus, graph, structure, table or flow chart on these pages. Skip pages "
-          "with none. Each card has \"image\": {{\"picture\": which picture (1 is the first in this message), \"box\": [ymin, xmin, ymax, xmax] on a 0..1000 "
-          "scale around the picture}}. Facts from the pages only. " + CARD_RULES.replace("{", "{{").replace("}", "}}") +
+          "picture to learn: a labelled diagram, apparatus, graph, structure or flow chart on these pages. Skip pages "
+          "with none. Each card has \"image\": {{\"picture\": which picture (1 is the first in this message), \"kind\": ..., \"box\": [ymin, xmin, ymax, xmax] on a 0..1000 "
+          "scale around the WHOLE visual, with its title and labels}}. " + PICTURE_RULE + " Facts from the pages only. " + CARD_RULES.replace("{", "{{").replace("}", "}}") +
           " He already has these cards, do not repeat them:\n{have}\n"
-          'Reply with JSON only: {{"cards": [{{"front": ..., "back": ..., "image": {{"picture": ..., "box": [...]}}}}]}}.')
+          'Reply with JSON only: {{"cards": [{{"front": ..., "back": ..., "image": {{"picture": ..., "kind": ..., "box": [...]}}}}]}}.')
+
+SORT = ("Each picture here was cut from a lesson for a flashcard. Say what each one is: " + PICTURE_KINDS + ". "
+        'Reply with JSON only, in the order of the pictures: {"kinds": ["...", ...]}.')
 
 
 class PictureCards:
@@ -67,6 +73,8 @@ class PictureCards:
         self.running = True
         made = sources = 0
         try:
+            self._recut()
+            self._drop_tables()
             done = self._done()
             rows = self.st.q("SELECT s.* FROM sources s JOIN files f ON f.id=s.file_id WHERE s.status='ready' "
                              "AND f.mime='application/pdf' ORDER BY s.created")
@@ -90,6 +98,63 @@ class PictureCards:
         finally:
             self.running = False
 
+    def _recut(self):
+        """Once: the pictures cut before the box was allowed to grow often lost half a table. Each is found again on its page
+        and cut whole. Pictures he added himself have other names and are left alone; the old file stays."""
+        if self.st._kv("pictures:recut"):
+            return
+        rows = self.st.q("SELECT c.id, c.source_id, c.image_id, f.name FROM cards c JOIN files f ON f.id=c.image_id "
+                         "WHERE c.source_id IS NOT NULL AND (f.name LIKE 'card-p%' OR f.name LIKE 'exam-c-p%') ORDER BY c.source_id, f.name")
+        at, page, fixed = None, None, 0
+        for r in rows:
+            try:
+                where = (r["source_id"], int(r["name"].rsplit("-p", 1)[1].split(".")[0]))
+                if where != at:
+                    at, page = where, None
+                    page = Image.open(io.BytesIO(source_page_image(self.st, *where))).convert("RGB")
+                got = self.st.get_file(r["image_id"])
+                px = find_crop(page, Image.open(io.BytesIO(got[1])).convert("RGB")) if page and got else None
+                if not px:
+                    continue
+                new = whole(page, px)
+                if new == px:
+                    continue
+                fid = self.st.put_file(r["name"], "image/png", _cut(page, new))
+                self.st.run("UPDATE cards SET image_id=? WHERE id=? AND image_id=?", (fid, r["id"], r["image_id"]))
+                fixed += 1
+            except Exception as e:                        # one that can't be cut again keeps the picture it has
+                log.warning("picture cards: one was not cut again (%s)", type(e).__name__)
+        self.st.run("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("pictures:recut", "1"))
+        log.info("picture cards: %d of %d cut again", fixed, len(rows))
+        if fixed:
+            self.svc.changed("study")
+
+    def _drop_tables(self):
+        """Once: the drafts made while tables still counted as pictures lose those pictures; the cards stay. Cards he kept and
+        pictures he added are left alone."""
+        if self.st._kv("pictures:sorted"):
+            return
+        rows = self.st.q("SELECT c.id, c.image_id FROM cards c JOIN files f ON f.id=c.image_id WHERE c.state='draft' "
+                         "AND (f.name LIKE 'card-p%' OR f.name LIKE 'exam-c-p%') ORDER BY c.rowid")
+        got = [(r, f[1]) for r in rows if (f := self.st.get_file(r["image_id"]))]
+        off = 0
+        try:
+            for at in range(0, len(got), PAGES_PER_CALL):
+                batch = got[at:at + PAGES_PER_CALL]
+                reply = parse_json(self.svc.ai.generate(sysfor(""), SORT, [{"mime": "image/jpeg", "data": for_model(d)} for _, d in batch]))
+                kinds = reply.get("kinds") if isinstance(reply, dict) else reply
+                if not isinstance(kinds, list) or len(kinds) != len(batch):
+                    continue                              # can't tell which is which: leave these as they are
+                for (r, _), kind in zip(batch, kinds):
+                    if not is_visual({"kind": kind}):
+                        self.st.run("UPDATE cards SET image_id=NULL WHERE id=? AND image_id=? AND state='draft'", (r["id"], r["image_id"]))
+                        off += 1
+            self.st.run("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("pictures:sorted", "1"))
+        except Exception as e:                            # no requests left today: again next time
+            log.warning("picture cards: the old drafts were not sorted (%s)", type(e).__name__)
+        if off:
+            self.svc.changed("study")
+
     def _one(self, src: dict) -> int:
         got = self.st.get_file(src["file_id"])
         if not got:
@@ -112,7 +177,7 @@ class PictureCards:
                                                     [{"mime": "image/jpeg", "data": for_model(p)} for p in batch]))
             cards = reply.get("cards") if isinstance(reply, dict) else reply
             for c in cards if isinstance(cards, list) else []:
-                if not isinstance(c, dict) or not isinstance(c.get("image"), dict):
+                if not isinstance(c, dict) or not isinstance(c.get("image"), dict) or not is_visual(c["image"]):
                     continue                              # this pass adds picture cards only
                 front, back = str(c.get("front") or "").strip(), str(c.get("back") or "").strip()
                 if not front or not back or front.lower() in have_set:
@@ -122,7 +187,7 @@ class PictureCards:
                     if not 1 <= pic <= len(batch):
                         continue
                     page = nums[at + pic - 1]
-                    crop = crop_box(batch[pic - 1], c["image"].get("box"))
+                    crop = crop_whole(batch[pic - 1], c["image"].get("box"))
                 except (StudyError, TypeError, ValueError):
                     continue                              # a picture card without its picture is no use
                 fid = self.st.put_file(f"card-p{page}.png", "image/png", crop)

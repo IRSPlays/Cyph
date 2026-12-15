@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
-from .study import AI_CARD_CEILING, StudyError, new_id, now_iso, parse_json, sysfor
+from .study import AI_CARD_CEILING, PICTURE_RULE, StudyError, is_visual, new_id, now_iso, parse_json, sysfor
 
 log = logging.getLogger(__name__)
 
@@ -35,8 +35,9 @@ EXAM_PROMPT = """Analyse this graded exam paper or worksheet across the whole pa
     "etype": one of "careless", "concept", "method", "misread", "blank",
     "skill": optional prerequisite skill id e.g. "signs", "fractions", "rearrange"}
  ],
- "cards": optional up to 15 targeted revision flashcards [{"front": ..., "back": ..., "image": optional {"page": 1, "box": [ymin, xmin, ymax, xmax]}}] for errors made on this paper}
-Extract per-question marks where visible; if only the total score or marked errors are visible, include the marked errors in "items" and set overall "score" and "max"."""
+ "cards": optional up to 15 targeted revision flashcards [{"front": ..., "back": ..., "image": optional {"page": 1, "kind": ..., "box": [ymin, xmin, ymax, xmax]}}] for errors made on this paper}
+Extract per-question marks where visible; if only the total score or marked errors are visible, include the marked errors in "items" and set overall "score" and "max".
+""" + PICTURE_RULE
 
 
 class ExamImport:
@@ -153,13 +154,13 @@ class ExamImport:
             if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("back") or "").strip():
                 card_img_id = None
                 img_spec = c.get("image")
-                if isinstance(img_spec, dict) and img_spec.get("box"):
+                if isinstance(img_spec, dict) and img_spec.get("box") and is_visual(img_spec):
                     try:
-                        from .flow_import import crop_box, source_page_image
+                        from .flow_import import crop_whole, source_page_image
                         pg_num = max(1, int(img_spec.get("page") or 1))
                         if pg_num not in page_cache:
                             page_cache[pg_num] = source_page_image(st, sid, pg_num)
-                        card_img_id = st.put_file(f"exam-c-p{pg_num}.png", "image/png", crop_box(page_cache[pg_num], img_spec["box"]))
+                        card_img_id = st.put_file(f"exam-c-p{pg_num}.png", "image/png", crop_whole(page_cache[pg_num], img_spec["box"]))
                     except Exception:
                         card_img_id = None
                 st.add_card(src["subject_id"], c["front"], c["back"], "draft", None, None, image_id=card_img_id, source_id=sid)

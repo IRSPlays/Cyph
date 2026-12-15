@@ -160,3 +160,71 @@ def test_the_server_catches_up_on_old_pdfs_when_it_starts(tmp_path):
         time.sleep(0.05)
     assert svc2.pictures.status()["done"] == 1
     assert st.one("SELECT COUNT(*) n FROM cards WHERE front LIKE 'Label the apparatus%'")["n"] == 1
+
+
+def test_cards_cut_too_tight_before_are_cut_again_once_and_his_own_pictures_are_left(tmp_path):
+    from cyph.core.flow_import import crop_box, pdf_pages
+    from test_core_card_images import _slide
+    st = StudyStore(tmp_path / "study.db")
+    chem, ai = st.subject("Chemistry"), FakeAI()
+    buf = io.BytesIO()
+    _slide().save(buf, "PDF")
+    src = st.add_source(chem["id"], "Salts", "notes", st.put_file("salts.pdf", "application/pdf", buf.getvalue()), status="ready")
+    tight = crop_box(pdf_pages(buf.getvalue())["pages"][0], [350, 430, 750, 800])
+    add = lambda front, name: st.add_card(chem["id"], front, "b", "draft", None, None, image_id=st.put_file(name, "image/png", tight), source_id=src["id"])
+    cut, his = add("What is insoluble?", "card-p1.png"), add("Mine", "photo.png")
+    svc = StudyService(st, ai, background=False)
+    svc.pictures.run()
+    size = lambda c: Image.open(io.BytesIO(st.get_file(st.one("SELECT image_id FROM cards WHERE id=?", (c["id"],))["image_id"])[1])).size
+    old = Image.open(io.BytesIO(tight)).size
+    assert size(cut)[0] > 2 * old[0] - 50 and size(cut)[1] > old[1] + 100 and size(his) == old
+    now = st.one("SELECT image_id FROM cards WHERE id=?", (cut["id"],))["image_id"]
+    svc.pictures.run()
+    assert st.one("SELECT image_id FROM cards WHERE id=?", (cut["id"],))["image_id"] == now       # once
+
+
+def test_only_visuals_become_pictures_never_a_table_or_text(tmp_path):
+    st, chem, svc, ai, src, note = setup(tmp_path)
+    card = lambda front, kind: {"front": front, "back": "b", "image": {"picture": 1, "kind": kind, "box": [100, 100, 600, 900]}}
+    def reply(system, prompt, parts=()):
+        ai.calls.append((prompt, len(parts)))
+        return json.dumps({"cards": [card("Solubility?", "table"), card("Wording?", "Text"), card("Label the cell.", "diagram")]})
+    ai.generate = reply
+    assert svc.pictures.run()["made"] == 1
+    assert st.one("SELECT front FROM cards WHERE image_id IS NOT NULL")["front"] == "Label the cell."
+    assert "never a table" in ai.calls[0][0]
+
+
+def test_an_import_keeps_a_table_card_but_without_the_picture(tmp_path):
+    from test_core_card_images import _png_bytes
+    st = StudyStore(tmp_path / "study.db")
+    chem, ai = st.subject("Chemistry"), FakeAI()
+    ai.generate = lambda system, prompt, parts=(): json.dumps({"title": "Salts", "kind": "notes", "subject": "Chemistry", "topic": "Salts",
+        "clean_notes": "Salts.", "summary": "", "key_terms": [], "study_guide": "", "questions": [],
+        "cards": [{"front": "Which chlorides are insoluble?", "back": "AgCl, PbCl2", "image": {"page": 1, "kind": "table", "box": [100, 100, 600, 900]}}]})
+    StudyService(st, ai, background=False).import_source(chem["id"], "salts.png", "image/png", _png_bytes(300, 300))
+    assert [(c["front"], c["image_id"]) for c in st.cards(chem["id"])] == [("Which chlorides are insoluble?", None)]
+
+
+def test_table_pictures_come_off_old_drafts_once_and_kept_cards_are_left(tmp_path):
+    st = StudyStore(tmp_path / "study.db")
+    chem, ai = st.subject("Chemistry"), FakeAI()
+    png = io.BytesIO()
+    Image.new("RGB", (60, 40), "white").save(png, "PNG")
+    add = lambda front, name, state="draft": st.add_card(chem["id"], front, "b", state, None, None, image_id=st.put_file(name, "image/png", png.getvalue()))
+    table, graph = add("Table?", "card-p1.png"), add("Graph?", "card-p2.png")
+    kept, his = add("Kept?", "card-p1.png", "approved"), add("His?", "photo.png")
+    svc = StudyService(st, ai, background=False)
+    def out(system, prompt, parts=()):
+        raise RuntimeError("openrouter 429 rate limited")
+    ai.generate = out
+    svc.pictures.run()                                         # no requests left: tried again next time
+    def reply(system, prompt, parts=()):
+        ai.calls.append((prompt, len(parts)))
+        return json.dumps({"kinds": ["table", "graph"]})
+    ai.generate = reply
+    svc.pictures.run()
+    svc.pictures.run()
+    assert [n for _, n in ai.calls] == [2]
+    pic = lambda c: st.one("SELECT image_id FROM cards WHERE id=?", (c["id"],))["image_id"]
+    assert pic(table) is None and pic(graph) and pic(kept) and pic(his)

@@ -4,13 +4,13 @@ from __future__ import annotations
 import base64
 import io
 import json
-from PIL import Image
+from PIL import Image, ImageDraw
 import pytest
 from fastapi.testclient import TestClient
 
 from cyph.core.app import Deps, create_app
 from cyph.core.devices import DeviceStore
-from cyph.core.flow_import import crop_box, source_page_image
+from cyph.core.flow_import import crop_box, crop_whole, find_crop, source_page_image
 from cyph.core.limiter import Limiter
 from cyph.core.study import StudyError, StudyService, StudyStore
 from cyph.memory import MemoryStore
@@ -63,6 +63,69 @@ def test_crop_box_rejects_invalid_boxes():
         crop_box(raw, [100, 100])
 
 
+TABLE = (150, 220, 1350, 700)
+
+
+def _slide() -> Image.Image:
+    """A white slide: a title, a two-column table with words in it, and a footer well below."""
+    im = Image.new("RGB", (1500, 844), "white")
+    d = ImageDraw.Draw(im)
+    d.rectangle((150, 60, 900, 110), fill=(30, 30, 30))                                    # the title
+    for i in range(6):
+        d.rectangle((150, 220 + i * 80, 1350, 220 + i * 80 + 77), fill=(232, 200, 200) if i % 2 else (244, 232, 232))
+        d.rectangle((180, 245 + i * 80, 500, 270 + i * 80), fill=(20, 20, 20))
+        d.rectangle((760, 245 + i * 80, 1300, 270 + i * 80), fill=(20, 20, 20))
+    d.line((700, 220, 700, 700), fill="white", width=3)
+    d.rectangle((150, 790, 400, 810), fill=(90, 90, 90))                                   # the footer
+    return im
+
+
+def _bytes(im, kind="PNG") -> bytes:
+    buf = io.BytesIO()
+    im.save(buf, kind, quality=82)
+    return buf.getvalue()
+
+
+def test_a_rough_box_grows_until_the_table_is_whole():
+    got = Image.open(io.BytesIO(crop_whole(_bytes(_slide(), "JPEG"), [350, 430, 750, 800])))       # through the middle of it
+    w, h = TABLE[2] - TABLE[0], TABLE[3] - TABLE[1]
+    assert w <= got.width <= w + 60 and h <= got.height <= h + 40                          # all of the table, not the title or the footer
+
+
+def test_a_good_box_stays_and_a_photo_only_gets_a_margin():
+    im = Image.open(io.BytesIO(crop_whole(_bytes(_slide()), [245, 90, 845, 910])))
+    assert im.width < 1300 and im.height < 560
+    noise = Image.effect_noise((800, 600), 90).convert("RGB")                             # a photo has no plain background to stop at
+    got = Image.open(io.BytesIO(crop_whole(_bytes(noise), [400, 400, 600, 600])))
+    assert 160 < got.width < 320 and 120 < got.height < 240
+
+
+def test_specks_on_a_scanned_page_do_not_pull_the_crop_to_the_edges():
+    im = _slide()
+    for x in range(40, 1500, 130):
+        im.putpixel((x, 703), (60, 60, 60))
+        im.putpixel((x, 712), (60, 60, 60))
+        im.putpixel((x, 721), (60, 60, 60))
+        im.putpixel((x, 730), (60, 60, 60))
+    got = Image.open(io.BytesIO(crop_whole(_bytes(im), [350, 430, 750, 800])))
+    assert got.height <= TABLE[3] - TABLE[1] + 40
+
+
+def test_card_rules_forbid_asking_what_the_picture_already_says():
+    from cyph.core.picture_cards import PROMPT
+    from cyph.core.exam_import import EXAM_PROMPT
+    from cyph.core.study import IMPORT_PROMPT, PICTURE_RULE
+    assert "shown with the question" in PICTURE_RULE
+    assert all(PICTURE_RULE in p for p in (PROMPT, IMPORT_PROMPT, EXAM_PROMPT))
+
+
+def test_an_old_crop_is_found_on_its_page():
+    page = _slide()
+    old = Image.open(io.BytesIO(crop_box(_bytes(page, "JPEG"), [350, 430, 750, 800])))
+    assert find_crop(page, old) == (645, 295, 1200, 633)
+    assert find_crop(page, Image.effect_noise((200, 100), 90).convert("RGB")) is None
+
+
 def test_import_extracts_card_image_crop(tmp_path):
     st = StudyStore(tmp_path / "study.db")
     chem = st.subject("Chemistry")
@@ -92,7 +155,8 @@ def test_import_extracts_card_image_crop(tmp_path):
     got = st.get_file(with_img[0]["image_id"])
     assert got is not None and got[0]["mime"] == "image/png"
     cropped = Image.open(io.BytesIO(got[1]))
-    assert cropped.getpixel((10, 10)) == (200, 80, 20)
+    assert cropped.getpixel((cropped.width // 2, cropped.height // 2)) == (200, 80, 20)
+    assert cropped.getpixel((2, 2)) == (20, 40, 60)                                       # and a little of the page around it
     assert src["id"]
 
 

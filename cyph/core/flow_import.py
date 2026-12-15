@@ -5,6 +5,7 @@ import io
 import json
 import threading
 
+import numpy as np
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 from PIL import Image
@@ -86,8 +87,8 @@ def for_model(jpeg: bytes) -> bytes:
     return buf.getvalue()
 
 
-def crop_box(image_bytes: bytes, box: list[int | float]) -> bytes:
-    """Crop a 0..1000 [ymin, xmin, ymax, xmax] box from an image and return PNG bytes."""
+def _pixels(size: tuple[int, int], box) -> tuple[int, int, int, int]:
+    """A 0..1000 [ymin, xmin, ymax, xmax] box as (x0, y0, x1, y1) in pixels."""
     if not isinstance(box, (list, tuple)) or len(box) != 4:
         raise StudyError("crop box must be [ymin, xmin, ymax, xmax]")
     try:
@@ -98,15 +99,89 @@ def crop_box(image_bytes: bytes, box: list[int | float]) -> bytes:
     ymax, xmax = max(0.0, min(1000.0, ymax)), max(0.0, min(1000.0, xmax))
     if ymin >= ymax or xmin >= xmax:
         raise StudyError("crop box has zero or negative area")
-    im = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    w, h = im.size
+    w, h = size
     x0, y0 = max(0, round(xmin * w / 1000.0)), max(0, round(ymin * h / 1000.0))
     x1, y1 = min(w, round(xmax * w / 1000.0)), min(h, round(ymax * h / 1000.0))
     if x1 <= x0 or y1 <= y0:
         raise StudyError("crop box is too small")
+    return x0, y0, x1, y1
+
+
+def _cut(im: Image.Image, px) -> bytes:
     buf = io.BytesIO()
-    im.crop((x0, y0, x1, y1)).save(buf, "PNG")
+    im.crop(px).save(buf, "PNG")
     return buf.getvalue()
+
+
+def crop_box(image_bytes: bytes, box: list[int | float]) -> bytes:
+    """Crop a 0..1000 [ymin, xmin, ymax, xmax] box from an image, exactly, and return PNG bytes."""
+    im = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    return _cut(im, _pixels(im.size, box))
+
+
+def crop_whole(image_bytes: bytes, box: list[int | float]) -> bytes:
+    """crop_box for a box the AI gave, which is only rough: it grows until it cuts through nothing."""
+    im = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    return _cut(im, whole(im, _pixels(im.size, box)))
+
+
+def whole(im: Image.Image, px) -> tuple[int, int, int, int]:
+    """Each side moves out until there is a clear gap of plain page beyond it, so a table or a diagram is never cut. A photo
+    has no plain page to find, so there it only gets a margin."""
+    a = np.asarray(im, dtype=np.int16)
+    h, w = a.shape[:2]
+    x0, y0, x1, y1 = px
+    m = max(2, round(min(w, h) * 0.02))
+    rim = np.concatenate([a[:m].reshape(-1, 3), a[-m:].reshape(-1, 3), a[:, :m].reshape(-1, 3), a[:, -m:].reshape(-1, 3)])
+    shades, n = np.unique(rim // 16, axis=0, return_counts=True)
+    paper = np.median(rim[(rim // 16 == shades[n.argmax()]).all(axis=1)], axis=0)
+    off = np.abs(rim - paper).max(axis=1)
+    if (off < 28).mean() < 0.6:
+        dx, dy = round((x1 - x0) * 0.08), round((y1 - y0) * 0.08)
+        return max(0, x0 - dx), max(0, y0 - dy), min(w, x1 + dx), min(h, y1 + dy)
+    level = min(28, max(12, np.percentile(off[off < 28], 95) + 6))      # a clean page shows even a pale table row; a scan is noisier
+    ink = (np.abs(a - paper.astype(np.int16)).max(axis=2) > level).astype(np.int32)
+    total = np.pad(ink, ((1, 0), (1, 0))).cumsum(axis=0).cumsum(axis=1)
+
+    def drawn(l, t, r, b) -> bool:
+        l, t, r, b = max(0, l), max(0, t), min(w, r), min(h, b)
+        return l < r and t < b and total[b, r] - total[t, r] - total[b, l] + total[t, l] > max(3, (r - l + b - t) // 60)
+    gx, gy = max(6, round(w * 0.016)), max(5, round(h * 0.012))        # wider than the space between two words; less than between two blocks
+    grew = True
+    while grew:
+        grew = False
+        while x0 > 0 and drawn(x0 - gx, y0, x0, y1):
+            x0, grew = max(0, x0 - 2), True
+        while x1 < w and drawn(x1, y0, x1 + gx, y1):
+            x1, grew = min(w, x1 + 2), True
+        while y0 > 0 and drawn(x0, y0 - gy, x1, y0):
+            y0, grew = max(0, y0 - 2), True
+        while y1 < h and drawn(x0, y1, x1, y1 + gy):
+            y1, grew = min(h, y1 + 2), True
+    return max(0, x0 - gx), max(0, y0 - gy), min(w, x1 + gx), min(h, y1 + gy)
+
+
+def find_crop(page: Image.Image, crop: Image.Image) -> tuple[int, int, int, int] | None:
+    """Where on a page this picture was cut from, or None when it wasn't."""
+    a, c = np.asarray(page, dtype=np.int16)[:, :, 1], np.asarray(crop, dtype=np.int16)[:, :, 1]
+    (h, w), (ch, cw) = a.shape, c.shape
+    if ch > h or cw > w or ch < 4 or cw < 4 or c.std() < 2:
+        return None
+    off = np.zeros((h - ch + 1, w - cw + 1), dtype=np.int32)
+    rnd, spots = np.random.default_rng(1), []
+    for axis in (1, 0):                                  # upright edges say how far across it is, level ones how far down; plain areas say nothing
+        edge = np.argwhere(np.abs(np.diff(c, axis=axis)) > 40)
+        spots += rnd.permutation(edge)[:40].tolist() if len(edge) else []
+    spots += [[int(rnd.integers(ch)), int(rnd.integers(cw))] for _ in range(80 - len(spots))]
+    for y, x in spots:
+        off += np.abs(a[y:y + h - ch + 1, x:x + w - cw + 1] - c[y, x])
+    best = None
+    for at in np.argpartition(off, min(19, off.size - 1), axis=None)[:20].tolist():       # the few best places, looked at whole
+        y, x = divmod(at, off.shape[1])
+        d = np.abs(a[y:y + ch, x:x + cw] - c).mean()
+        if d < 5 and (best is None or d < best[0]):
+            best = (d, (x, y, x + cw, y + ch))
+    return best[1] if best else None
 
 
 def source_page_image(store, source_id: str, page: int = 1) -> bytes:

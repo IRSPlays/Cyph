@@ -1576,6 +1576,17 @@ QUESTION_SHAPE = """{"ref": its number as printed ("Q4", "2(b)") or "", "text": 
 CARD_RULES = ("Card wording: every keyword, scientific name, value and unit stays EXACTLY as the material words it "
               "(\"dynamic equilibrium\", \"aqueous sodium chloride\", \"concentration\"), never a looser or shorter word, and no qualifier "
               "is dropped (\"concentrated\", \"dilute\", \"excess\"). Write maths as LaTeX between $...$ and chemistry with \\ce{...}.")
+PICTURE_KINDS = "diagram, apparatus, graph, structure, flow chart, map, photo, table or text"
+PICTURE_RULE = ("A card's picture is a real visual: a diagram, apparatus, graph, structure, flow chart, map or photo, never a table and never "
+                "words; what a table says goes in the card's own words, without a picture. Give each image its \"kind\": " + PICTURE_KINDS + ". "
+                "A card's picture is shown with the question, so never ask for something that can simply be read off it: ask what it "
+                "shows, why, or how to use it, or leave the picture out.")
+
+
+def is_visual(spec: dict) -> bool:
+    """False when the AI itself calls the picture a table or words: those are no use as a card's picture."""
+    return not any(w in str(spec.get("kind") or "").lower() for w in ("table", "text"))
+
 
 IMPORT_PROMPT = """Turn the attached study material into revision material. Reply with ONE JSON object:
 {"title": short title, "kind": "notes", "worksheet" or "paper", "subject": the school subject it belongs to,
@@ -1584,7 +1595,7 @@ IMPORT_PROMPT = """Turn the attached study material into revision material. Repl
  "summary": five sentences at most,
  "key_terms": [{"term": ..., "definition": ...}],
  "study_guide": a short step by step plan to learn it,
- "cards": as many cards as the material needs (at most 40) [{"front": a question testing ONE fact or step, "back": the short answer, "image": optional {"page": 1-based page number, "box": [ymin, xmin, ymax, xmax]} on 0..1000 scale ONLY if a diagram, chemical structure, or graph in the source is essential to the card}], facts from the material only, """ + CARD_RULES + """
+ "cards": as many cards as the material needs (at most 40) [{"front": a question testing ONE fact or step, "back": the short answer, "image": optional {"page": 1-based page number, "kind": ..., "box": [ymin, xmin, ymax, xmax]} on 0..1000 scale ONLY if a diagram, chemical structure, or graph in the source is essential to the card}], facts from the material only, """ + CARD_RULES + " " + PICTURE_RULE + """
  "questions": every question PRINTED in the material (at most 20), copied word for word, never invented, each as
   """ + QUESTION_SHAPE + """}
 If the material prints no questions, "questions" is []. Never make up a source, a quotation or a case study."""
@@ -1871,13 +1882,13 @@ class StudyService:
                 if isinstance(c, dict) and str(c.get("front") or "").strip() and str(c.get("back") or "").strip():
                     card_img_id: str | None = None
                     img_spec = c.get("image")
-                    if isinstance(img_spec, dict) and img_spec.get("box"):
+                    if isinstance(img_spec, dict) and img_spec.get("box") and is_visual(img_spec):
                         try:
-                            from .flow_import import crop_box, source_page_image
+                            from .flow_import import crop_whole, source_page_image
                             pg_num = max(1, int(img_spec.get("page") or 1))
                             if pg_num not in page_cache:
                                 page_cache[pg_num] = source_page_image(st, sid, pg_num)
-                            cropped = crop_box(page_cache[pg_num], img_spec["box"])
+                            cropped = crop_whole(page_cache[pg_num], img_spec["box"])
                             card_img_id = st.put_file(f"card-p{pg_num}.png", "image/png", cropped)
                         except Exception:
                             card_img_id = None
