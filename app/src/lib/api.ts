@@ -36,7 +36,7 @@ import type {
   ProactiveSettings,
   StudySubject, StudyToday, StudyStats, StudySource, StudyOutputs, StudyNoteRow, StudyNote, StudyCard, StudyTopic,
   StudyHit, StudyHint, StudyQuestion, StudyMarked, StudyAttempt, StudyTest, StudyNotebook, StudyPage, InkStroke,
-  StudyBoard, StudyBoardRow, ShelfEdit, BoardItem, StudyNow, SessionView, StepResult, DebriefOut, InboxItem, LibSubject, TopicDetail, DisputeOut, Homework,
+  StudyBoard, StudyBoardRow, ShelfEdit, BoardItem, Look, LookAsk, StudyNow, SessionView, StepResult, DebriefOut, InboxItem, LibSubject, TopicDetail, DisputeOut, Homework,
 } from "./types";
 
 const q = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
@@ -148,6 +148,12 @@ export const api = {
   studyBoardText: (bid: string, ids: string[]) => ipc.api<{ text: string }>("POST", `/study/boards/${bid}/text`, { ids }),
   studyBoardAsk: (bid: string, question: string, add_sticky = false) =>
     ipc.api<{ reply: string; sticky: BoardItem | null }>("POST", `/study/boards/${bid}/ask`, { question, add_sticky }),
+  studyLook: (bid: string, ids: string[], ask: LookAsk, question = "") => ipc.api<Look>("POST", `/study/boards/${bid}/look`, { ids, ask, question }),
+  studyLookAt: (id: string) => ipc.api<Look>("GET", `/study/looks/${id}`),
+  studyLookStop: (id: string) => ipc.api<Look>("POST", `/study/looks/${id}/stop`),
+  studyBoardPicture: (bid: string, ids: string[]) => ipc.api<{ mime: string; data: string }>("POST", `/study/boards/${bid}/picture`, { ids }),
+  voiceReady: () => ipc.api<{ stt: boolean; tts: boolean }>("GET", "/voice"),
+  hear: (pcm: string) => ipc.api<{ text: string }>("POST", "/voice/stt", { pcm }),
   studyPresence: (view: string, ref = "") => ipc.api<{ ok: boolean }>("POST", "/study/presence", { view, ref }),
   studyLiveInkPush: (channel: string, kind: string, payload: Record<string, unknown>) =>
     ipc.api<{ seq: number }>("POST", "/study/live-ink", { channel, kind, payload }),

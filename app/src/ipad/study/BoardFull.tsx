@@ -3,20 +3,22 @@
    Cyph in. Asking Cyph about the board goes through his panel, like the notebook. */
 import "./notebook.css";
 import "./board.css";
+import { CyphPill, LookBoxes, useBoardCyph } from "./BoardCyph";
 import { CyphButton } from "./CyphButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { EMPTY, record, redo, undo, type Change, type Op } from "../../lib/boardHistory";
 import { boardOf, fitCam, moveBy, nextZoom, recolour, textBoxFor } from "../../lib/boardInk";
+import { camOn } from "../../lib/boardNotes";
 import { BoardOutbox, waitingBoards } from "../../lib/boardOutbox";
 import { COLORS } from "../../lib/ink";
 import { getPencilOnly, setPencilOnly, type Cam } from "../../lib/pencil";
 import { studyBoards, studyLibrary } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
-import type { BoardItem } from "../../lib/types";
+import type { BoardItem, LookAsk } from "../../lib/types";
 import { closeCyph, errText, holdFullBoard, Icon, openCyph, Sheet, useOver } from "../kit";
-import { setOverStudy, type StudyLine } from "../Over";
+import { setOverStudy } from "../Over";
 import { BoardCanvas, type BoardTool } from "./BoardCanvas";
 import { BoardPalette, LassoBar, ZoomPill } from "./BoardParts";
 import { RulerOn } from "./RulerOn";
@@ -215,28 +217,45 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
     finally { setImporting(false); }
   };
 
-  // Cyph's side of the board lives in his panel, like the notebook: pull the handle, pick what to ask
-  const askRef = useRef<(q: string) => void>(() => {});
-  askRef.current = (q: string) => {
-    if (!activeId) return;
-    setOverStudy({ text: "Reading your board…", mood: "think", replies: [], status: "reading the board" }, "notebook");
-    openCyph();
-    void api.studyBoardAsk(activeId, q, true).then((r) => {
-      if (r.sticky) { setHist((h) => record(h, [{ before: null, after: r.sticky! }])); setItems((prev) => [...prev.filter((x) => x.id !== r.sticky!.id), r.sticky!]); }
-      setOverStudy(line(r.reply + (r.sticky ? " I put it on a sticky note." : ""), "happy"), "notebook");
-    }).catch((e) => setOverStudy(line(errText(e), "confused"), "notebook"));
+  // Cyph stays small on a board: his face offers, looks and answers (lib/boardCyph.ts); the panel opens only when asked for
+  const flight = useRef(0);
+  const land = () => { cancelAnimationFrame(flight.current); flight.current = 0; };
+  useEffect(() => land, [activeId]);
+  const camNow = useRef(cam);
+  camNow.current = cam;
+  const fly = (to: Cam) => {
+    land();
+    const from = camNow.current, t0 = performance.now(), quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frame = (t: number) => {
+      const k = quick ? 1 : Math.min(1, Math.max(0, (t - t0) / 650)), e = 1 - (1 - k) ** 3;
+      setCam({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, scale: from.scale + (to.scale - from.scale) * e });
+      flight.current = k < 1 ? requestAnimationFrame(frame) : 0;
+    };
+    flight.current = requestAnimationFrame(frame);
   };
-  const line = (text: string, mood: string): StudyLine => ({
-    text, mood,
-    replies: [
-      { label: "What should I add next?", onPick: () => askRef.current("What should I check or add next?") },
-      { label: "Check my board", onPick: () => askRef.current("Check what's on my board. Is anything wrong or missing?") },
-      { label: "Not now", onPick: () => closeCyph() },
-    ],
-  });
+  const toChat = async (ids: string[], said: string) => {
+    const bid = activeId, draft = said ? `You said: "${said}" ` : "";
+    if (!bid || !ids.length) { openCyph(draft); return; }
+    try {
+      if (!(await outbox(bid).flush())) { toast("Cyph needs the internet to see what you circled."); openCyph(draft); return; }
+      const p = await api.studyBoardPicture(bid, ids);
+      if (boardNow.current === bid) openCyph(draft, [{ ...p, url: `data:${p.mime};base64,${p.data}` }]);
+    } catch (e) { toast(errText(e)); if (boardNow.current === bid) openCyph(draft); }
+  };
+  const { cyph, state: his } = useBoardCyph({
+    items: () => itemsRef.current, picked: () => picked, newId, step,
+    flush: () => (activeId ? outbox(activeId).flush() : Promise.resolve(false)),
+    start: (ids, ask, q) => api.studyLook(activeId!, ids, ask, q), poll: api.studyLookAt, stop: api.studyLookStop,
+    fly: (b) => fly(b ? camOn(b, innerWidth, innerHeight) : fitCam(itemsRef.current, innerWidth, innerHeight)),
+    chat: (ids, said) => void toChat(ids, said), unpick: () => setPicked(new Set()), wait: (ms) => new Promise((ok) => setTimeout(ok, ms)), say: errText,
+  }, activeId);
   useEffect(() => {
-    setOverStudy(activeId ? line("Draw it out with me. What's on this board shows on the PC too.", "excited") : null, "notebook");
-  }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+    const ask = (what: LookAsk) => () => { closeCyph(); setPicked(new Set()); setTimeout(() => void cyph.look(what)); };
+    setOverStudy(activeId && loaded === activeId ? {
+      text: "Draw it out with me. What's on this board shows on the PC too.", mood: "excited",
+      replies: [{ label: "What should I add next?", onPick: ask("next") }, { label: "Check my board", onPick: ask("check") }, { label: "Not now", onPick: () => closeCyph() }],
+    } : null, "notebook");
+  }, [activeId, loaded, cyph]);
   useEffect(() => () => setOverStudy(null, "notebook"), []);
   useEffect(() => holdFullBoard(), []);
 
@@ -248,10 +267,10 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
       {activeId && loaded === activeId && (
         <BoardCanvas key={activeId}
           items={items} tool={tool} color={color} width={width} pencilOnly={pencilOnly}
-          cam={cam} onCam={setCam} onUpsert={upsert} onDelete={del}
+          cam={cam} onCam={(c) => { land(); setCam(c); }} onInk={() => { land(); cyph.penDown(); }} onUpsert={upsert} onDelete={del}
           onSelect={setSel} selectedId={sel} onPlace={place}
           assist picked={picked} onPick={(ids) => setPicked(new Set(ids))} onMovePicked={movePicked}
-          pickedBar={<LassoBar ink={inkPicked} reading={reading} onColor={colorPicked} onText={() => void readPicked()} onDelete={dropPicked} />}
+          pickedBar={his.mode === "idle" && <LassoBar ink={inkPicked} reading={reading} onColor={colorPicked} onText={() => void readPicked()} onDelete={dropPicked} />}
         />
       )}
 
@@ -275,7 +294,7 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
             {importing ? <span className="ip-spin" /> : <Icon k="pdf" size={18} />}
           </button>
           <input ref={pdfPick} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { void importPdf(e.target.files?.[0]); e.target.value = ""; }} />
-          <CyphButton open={ov.open} onToggle={openCyph} />
+          <span className="bcy-room" />
         </div>
       </header>
 
@@ -295,14 +314,18 @@ export function BoardFull({ boardId, subject, onClose, onNotebook }: {
 
       {activeId && (
         <>
+          <LookBoxes parts={his.mode === "look" ? his.parts : []} cam={cam} />
           <div className={"nbf-pal" + (ov.open ? " away" : "")}>
             <BoardPalette tool={tool} width={width} color={color} canUndo={hist.past.length > 0} canRedo={hist.future.length > 0} selected={!!sel} ruler={{ on: ruler, toggle: () => setRuler(!ruler) }}
               onTool={pickTool} onColor={setColor} onUndo={doUndo} onRedo={doRedo} onDelete={() => sel && del(sel)} />
           </div>
-          <ZoomPill zoom={cam.scale} onReset={() => setCam((c) => nextZoom(c, items, innerWidth, innerHeight))} />
+          <ZoomPill zoom={cam.scale} onReset={() => { land(); setCam((c) => nextZoom(c, items, innerWidth, innerHeight)); }} />
           {ruler && <RulerOn />}
         </>
       )}
+
+      {activeId && loaded === activeId && !ov.open && <CyphPill state={his} circled={picked.size > 0} onTap={cyph.tap} onAsk={(q) => void cyph.look("own", q)} onAskClose={cyph.tap} />}
+      {!(activeId && loaded === activeId) && !ov.open && <div className="bcy"><CyphButton open={false} onToggle={openCyph} /></div>}
 
       {naming && (
         <Sheet onClose={() => setNaming(false)} center>

@@ -1,0 +1,212 @@
+import { describe, expect, it } from "vitest";
+import { BoardCyph, type Deps } from "./boardCyph";
+import type { Change } from "./boardHistory";
+import type { BoardItem, Look } from "./types";
+
+const ink = (id: string, x: number): BoardItem => ({ id, kind: "stroke", x, y: 0, w: 50, h: 30, data: { pts: [[0, 0], [50, 30]], c: "#1d2a6b", w: 3, k: "pen" } });
+const part = (state: "wait" | "now" | "done" | "lost" = "done") => ({ x: 0, y: 0, w: 50, h: 30, state });
+const look = (o: Partial<Look> = {}): Look => ({ id: "k1", board: "b", ask: "check", state: "done", reply: "Fine.", note: "", error: "", finds: [], parts: [part()], ...o });
+const find = (of: string[], note = "Fix.") => ({ note, of, x: 0, y: 0, w: 50, h: 30 });
+
+function rig(answers: (Look | Error)[], o: Partial<Deps> = {}) {
+  let items = [ink("a", 0), ink("b", 3000)], picked = new Set<string>(), n = 0;
+  const log: string[] = [], steps: Change[][] = [], asked: unknown[][] = [];
+  const next = () => { const a = answers.length > 1 ? answers.shift()! : answers[0]; if (a instanceof Error) throw a; return a; };
+  const d: Deps = {
+    items: () => items, picked: () => picked, newId: () => "n" + ++n,
+    step: (c) => { steps.push(c); const del = c.filter((x) => !x.after).map((x) => x.before!.id); const put = c.flatMap((x) => (x.after ? [x.after] : [])); items = [...items.filter((i) => !del.includes(i.id) && !put.some((p) => p.id === i.id)), ...put]; },
+    flush: async () => true, start: async (...a) => { asked.push(a); return next(); }, poll: async () => next(), stop: async (id) => { log.push("stop " + id); },
+    fly: (b) => { log.push(b ? "fly " + Math.round(b.x) : "fly all"); }, chat: (ids, said) => { log.push(`chat ${ids.join()} ${said}`); }, unpick: () => { picked = new Set(); }, wait: async () => {}, ...o,
+  };
+  const c = new BoardCyph(d);
+  return { c, log, steps, asked, pick: (...ids: string[]) => { picked = new Set(ids); }, items: () => items, set: (i: BoardItem[]) => { items = i; },
+    labels: () => (c.state.card?.acts ?? c.state.acts).map((a) => a.label), press: (l: string) => { const a = [...(c.state.card?.acts ?? []), ...c.state.acts].find((x) => x.label === l); if (!a) throw new Error("no button " + l); return a.run(); } };
+}
+
+describe("tapping his small face", () => {
+  it("offers the board when nothing is circled, and what was circled when something is", () => {
+    const r = rig([look()]);
+    r.c.tap();
+    expect(r.labels()).toEqual(["Check my board", "What's next?", "Open chat"]);
+    r.c.tap();
+    expect(r.labels()).toEqual([]);
+    r.pick("a");
+    r.c.tap();
+    expect(r.labels()).toEqual(["Check this", "Explain this", "Ask…", "Open chat"]);
+  });
+  it("takes what was circled into the chat", () => {
+    const r = rig([look()]);
+    r.pick("a"); r.c.tap(); r.press("Open chat");
+    expect(r.log).toEqual(["chat a "]);
+    expect(r.c.state.mode).toBe("idle");
+  });
+});
+
+describe("checking what was circled", () => {
+  it("puts a note by the mistake as one step, and can take it off again", async () => {
+    const r = rig([look({ state: "run", parts: [part("now")] }), look({ reply: "One thing is off.", finds: [find(["a"])] })]);
+    r.pick("a"); r.c.tap();
+    await r.press("Check this");
+    expect(r.asked[0]).toEqual([["a"], "check", ""]);
+    expect(r.steps).toHaveLength(1);
+    expect(r.c.state.card?.text).toBe("One thing is off.");
+    expect(r.labels()).toEqual(["Remove note", "Open chat", "Got it"]);
+    await r.press("Remove note");
+    expect(r.items().some((i) => i.kind === "sticky")).toBe(false);
+    expect(r.c.state.mode).toBe("idle");
+  });
+  it("puts nothing on the board when nothing is wrong", async () => {
+    const r = rig([look()]);
+    r.pick("a"); await r.c.look("check");
+    expect(r.steps).toEqual([]);
+    expect(r.labels()).toEqual(["Open chat", "Got it"]);
+  });
+  it("leaves alone a mistake he rubbed out while Cyph was reading, and says so", async () => {
+    const r = rig([look({ reply: "One thing is off.", finds: [find(["a"])] })]);
+    r.pick("a"); r.set([ink("b", 3000)]);
+    await r.c.look("check");
+    expect(r.steps).toEqual([]);
+    expect(r.c.state.card?.text).toContain("changed");
+  });
+  it.each([
+    ["rubbed out one stroke of it", (i: BoardItem[]) => i.filter((x) => x.id !== "a2")],
+    ["changed its words", (i: BoardItem[]) => i.map((x) => (x.id === "a" ? { ...x, data: { ...x.data, text: "new" } } : x))],
+    ["wrote on it", (i: BoardItem[]) => [...i, ink("new", 10)]],
+  ])("leaves it alone when he %s while Cyph was reading", async (_, edit) => {
+    const r = rig([look({ state: "run" }), look({ reply: "One thing is off.", finds: [find(["a", "a2"])] })], { wait: async () => r.set(edit(r.items())) });
+    r.set([ink("a", 0), ink("a2", 20), ink("b", 3000)]);
+    await r.c.look("check");
+    expect(r.steps).toEqual([]);
+    expect(r.c.state.card?.text).toContain("changed");
+  });
+  it("still notes it when he only moved it, or wrote somewhere else", async () => {
+    const r = rig([look({ state: "run" }), look({ finds: [find(["a"])] })], { wait: async () => r.set([{ ...ink("a", 0), x: 400, data: { ...ink("a", 0).data } }, ink("b", 3000), ink("new", 2000)]) });
+    await r.c.look("check");
+    expect(r.steps).toHaveLength(1);
+  });
+});
+
+it("an explanation goes on the board only when he asks", async () => {
+  const r = rig([look({ ask: "explain", reply: "It is a sine curve.", note: "sin 270° = −1" })]);
+  r.pick("a"); await r.c.look("explain");
+  expect(r.steps).toEqual([]);
+  r.pick();
+  expect(r.labels()).toEqual(["Put it on the board", "Open chat", "Got it"]);
+  await r.press("Put it on the board");
+  expect(r.items().find((i) => i.kind === "sticky")?.data.text).toBe("sin 270° = −1");
+  expect(r.labels()).toEqual(["Open chat", "Got it"]);
+});
+
+it("his own question is sent with what he circled; an empty one is not", async () => {
+  const r = rig([look({ ask: "own" })]);
+  r.pick("a"); r.c.tap(); r.press("Ask…");
+  expect(r.c.state.mode).toBe("ask");
+  await r.c.look("own", "  ");
+  expect(r.asked).toEqual([]);
+  await r.c.look("own", "Why?");
+  expect(r.asked[0]).toEqual([["a"], "own", "Why?"]);
+});
+
+describe("the whole board", () => {
+  const two = look({ reply: "I read the whole board. Two things to look at.", parts: [part(), part()], finds: [find(["a"], "First."), find(["b"], "Second.")] });
+  it("shows all of it, says which part he is on, then walks through what he found", async () => {
+    const seen: string[] = [];
+    const r = rig([look({ state: "run", parts: [part("now"), part("wait")] }), look({ state: "run", parts: [part("done"), part("now")] }), two]);
+    r.c.on(() => seen.push(r.c.state.status));
+    r.c.tap(); await r.press("Check my board");
+    expect(r.asked[0]).toEqual([[], "check", ""]);
+    expect(seen).toContain("Read 1 of 2 parts");
+    expect(r.log[0]).toBe("fly all");
+    expect(r.steps).toHaveLength(1);                                     // both notes are one undo
+    expect(r.labels()).toEqual(["Not now", "Show me"]);
+    await r.press("Show me");
+    expect(r.c.state.card).toMatchObject({ text: "First.", note: "1 of 2" });
+    expect(r.labels()).toEqual(["Not now", "Next"]);
+    await r.press("Next");
+    expect(r.c.state.card).toMatchObject({ text: "Second.", note: "2 of 2" });
+    expect(r.labels()).toEqual(["Back", "Done"]);
+    await r.press("Done");
+    expect(r.c.state.mode).toBe("idle");
+    expect(r.log.filter((l) => l.startsWith("fly"))).toHaveLength(3);
+  });
+  it("zooms out at once, so it never starts under a pen that is already writing", () => {
+    const r = rig([look()], { flush: () => new Promise(() => {}) });
+    void r.c.look("check");
+    expect(r.log).toEqual(["fly all"]);
+  });
+  it("does not move his view back when it ends: he may have gone on writing", async () => {
+    const r = rig([look({ parts: [part(), part()] })]);
+    await r.c.look("check");
+    expect(r.log).toEqual(["fly all"]);
+  });
+});
+
+describe("while he is reading", () => {
+  it("writing does not stop him, and Stop does", async () => {
+    let go!: () => void;
+    const r = rig([look({ state: "run" })], { wait: () => new Promise<void>((ok) => { go = ok; }) });
+    const p = r.c.look("check");
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    r.c.penDown();
+    expect(r.c.state.mode).toBe("look");
+    expect(r.labels()).toEqual(["Stop"]);
+    await r.press("Stop");
+    expect(r.c.state.mode).toBe("idle");
+    expect(r.log).toContain("stop k1");
+    go(); await p;
+    expect(r.c.state.card).toBeNull();
+  });
+  it("an answer is never lost to the next pen stroke: it waits behind his face", async () => {
+    const r = rig([look({ reply: "Worth reading." })]);
+    await r.c.look("next");
+    r.c.penDown();
+    expect(r.c.state.card).toBeNull();
+    expect(r.c.state.waiting).toBe(true);
+    r.c.tap();
+    expect(r.c.state.card?.text).toBe("Worth reading.");
+    await r.press("Got it");
+    expect(r.c.state.waiting).toBe(false);
+    r.c.tap();
+    expect(r.labels()[0]).toBe("Check my board");
+  });
+  it("leaving the board stops him and a late answer touches nothing", async () => {
+    let go!: (l: Look) => void;
+    const r = rig([look({ state: "run" })], { poll: () => new Promise<Look>((ok) => { go = ok; }) });
+    const p = r.c.look("check");
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    r.c.leave();
+    go(look({ finds: [find(["a"])] })); await p;
+    expect(r.steps).toEqual([]);
+    expect(r.log).toContain("stop k1");
+  });
+});
+
+describe("when it goes wrong", () => {
+  it("says so offline, before asking", async () => {
+    const r = rig([look()], { flush: async () => false });
+    await r.c.look("check");
+    expect(r.asked).toEqual([]);
+    expect(r.c.state.card?.text).toContain("internet");
+  });
+  it("shows the server's own words", async () => {
+    const r = rig([look({ state: "error", error: "Today's free AI requests are used up." })]);
+    await r.c.look("check");
+    expect(r.c.state.card?.text).toBe("Today's free AI requests are used up.");
+  });
+  it("waits out a long time offline: the server still has the answer", async () => {
+    const off = Object.assign(new Error("net"), { status: 0 }), seen: string[] = [];
+    const r = rig([look({ state: "run" }), ...Array(60).fill(off), look({ reply: "Back." })]);
+    r.c.on(() => seen.push(r.c.state.status));
+    await r.c.look("check");
+    expect(seen).toContain("Waiting for the internet");
+    expect(r.c.state.card?.text).toBe("Back.");
+  });
+  it("rides out a dropped connection, but not forever", async () => {
+    const r = rig([look({ state: "run" }), new Error("net"), new Error("net"), look({ reply: "Back." })]);
+    await r.c.look("check");
+    expect(r.c.state.card?.text).toBe("Back.");
+    const s = rig([look({ state: "run" }), new Error("The server is off.")]);
+    await s.c.look("check");
+    expect(s.c.state.card?.text).toBe("The server is off.");
+  });
+});

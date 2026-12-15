@@ -78,6 +78,11 @@ pub fn base64(data: &[u8]) -> String {
     out
 }
 
+/// How long to wait for an answer. A study job thinks before it answers, sometimes for minutes (and the server may try twice).
+fn patience(method: &str, path: &str) -> Duration {
+    Duration::from_secs(if method != "GET" && path.starts_with("/study/") { 600 } else { 30 })
+}
+
 pub async fn request(
     server: &Server,
     method: &str,
@@ -86,8 +91,9 @@ pub async fn request(
     body: Option<Value>,
 ) -> Result<Value, ApiError> {
     let http = client(&server.fp).map_err(ApiError::net)?;
+    let wait = patience(method, path);
     let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(ApiError::net)?;
-    let mut req = http.request(method, format!("https://{}{}", server.host, path));
+    let mut req = http.request(method, format!("https://{}{}", server.host, path)).timeout(wait);
     if let Some(token) = token {
         req = req.bearer_auth(token);
     }
@@ -144,7 +150,15 @@ pub async fn stream(
 
 #[cfg(test)]
 mod tests {
-    use super::{base64, stream_path_ok};
+    use super::{base64, patience, stream_path_ok};
+
+    #[test]
+    fn study_jobs_get_time_to_think_and_nothing_else_does() {
+        assert!(patience("POST", "/study/boards/b1/ask").as_secs() >= 600);
+        assert_eq!(patience("GET", "/study/boards").as_secs(), 30);
+        assert_eq!(patience("POST", "/plan").as_secs(), 30);
+        assert_eq!(patience("POST", "/studyx").as_secs(), 30);
+    }
 
     #[test]
     fn only_the_speech_stream_may_stream() {

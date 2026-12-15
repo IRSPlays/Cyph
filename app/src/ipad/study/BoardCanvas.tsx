@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { boundsOf, gridStep, hitItem, lassoItems, MIN_ZOOM, onScreen, sameInk } from "../../lib/boardInk";
 import { alignTo, type Guide } from "../../lib/guides";
 import { Hold, straighten } from "../../lib/hold";
+import { leaders } from "../../lib/boardNotes";
 import { COLORS, simplify } from "../../lib/ink";
 import { edgeAt, onEdge, rulerNow, type Ruler } from "../../lib/ruler";
 import { isEraserEnd, logPen, markPencil, pinchBegan, sawPencil, pinchTransform, shouldIgnoreTouch, type Cam, type FingerPair } from "../../lib/pencil";
@@ -46,7 +47,7 @@ const NOTHING: BoardItem[] = [];
  *  - `assist` (the iPad) adds the ruler, hold to straighten and alignment guides; the lasso needs `picked` and its callbacks
  *  Changes carry a key per gesture (a drag, an eraser sweep, typing in a note), so one gesture is one undo step. */
 export function BoardCanvas({
-  items, tool, color, width, pencilOnly, cam, onCam, onUpsert, onDelete, onSelect, selectedId, onPlace, assist = false, picked = NONE, onPick, onMovePicked, pickedBar,
+  items, tool, color, width, pencilOnly, cam, onCam, onUpsert, onDelete, onSelect, selectedId, onPlace, assist = false, picked = NONE, onPick, onMovePicked, pickedBar, onInk,
 }: {
   items: BoardItem[];
   tool: BoardTool;
@@ -66,6 +67,8 @@ export function BoardCanvas({
   onPick?: (ids: string[]) => void;
   onMovePicked?: (dx: number, dy: number) => void;
   pickedBar?: React.ReactNode;
+  /** a pen, eraser or lasso has gone down (not a pan, a zoom or a palm) */
+  onInk?: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const cvRef = useRef<HTMLCanvasElement>(null);
@@ -83,6 +86,7 @@ export function BoardCanvas({
   const inkRef = useRef(NOTHING);
   const strokes = (inkRef.current = useMemo(() => sameInk(inkRef.current, items), [items]));
   const still = useMemo(() => items.filter((it) => it.kind !== "stroke"), [items]);
+  const lines = useMemo(() => leaders(items), [items]);              // from each of Cyph's notes to what it is about
   const held = useMemo(() => (picked.size ? items.filter((it) => picked.has(it.id)) : NOTHING), [items, picked]);
   const heldBox = useMemo(() => boundsOf(held), [held]);
   const dragItem = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number; size?: { w: number; h: number } } | null>(null);
@@ -255,6 +259,7 @@ export function BoardCanvas({
     penId.current = e.pointerId;
     activeType.current = e.pointerType;
     const [wx, wy] = toWorld(e.clientX, e.clientY);
+    if (tool !== "select") onInk?.();
 
     if ((tool === "sticky" || tool === "shape" || tool === "text") && !isEraserEnd(e)) {
       onPlace?.(tool, wx, wy);
@@ -423,10 +428,15 @@ export function BoardCanvas({
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="bdf-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>
+        {lines.length > 0 && (
+          <svg className="bdf-leads" aria-hidden="true">
+            {lines.map((l) => { const o = off && picked.has(l.id) ? off : { x: 0, y: 0 }; return <g key={l.id}><path d={`M${l.from[0] + o.x} ${l.from[1] + o.y}L${l.to[0]} ${l.to[1]}`} /><circle cx={l.to[0]} cy={l.to[1]} r={4} /></g>; })}
+          </svg>
+        )}
         {still.map((it) => (
           <div
             key={it.id}
-            className={"bdf-item bdf-k-" + it.kind + (it.data?.clear ? " clear" : "") + (selectedId === it.id ? " sel" : "")}
+            className={"bdf-item bdf-k-" + it.kind + (it.data?.clear ? " clear" : "") + (it.data?.from === "cyph" && it.data.of ? " cyph" : "") + (selectedId === it.id ? " sel" : "")}
             style={{
               left: it.x, top: it.y, width: it.w || undefined, height: it.h || undefined,
               ...(off && picked.has(it.id) ? { transform: `translate(${off.x}px, ${off.y}px)` } : {}),
@@ -444,6 +454,7 @@ export function BoardCanvas({
             }}
           >
             {(it.kind === "pdf_page" || it.kind === "image") && !!it.data?.file_id && <PdfItemImg fileId={String(it.data.file_id)} />}
+            {it.data?.from === "cyph" && !!it.data.of && <b>Cyph</b>}
             {it.kind === "sticky" && (
               <textarea
                 value={String(it.data?.text ?? "")}

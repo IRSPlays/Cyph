@@ -10,6 +10,7 @@ The key is OPENROUTER_API_KEY (environment or cyph/.env). It is never logged."""
 from __future__ import annotations
 
 import json
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -21,13 +22,27 @@ CHAT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"
 LIGHT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free"]
 STUDY_MODELS = ["nvidia/nemotron-3.5-super-vl:free"]     # study: Nemotron 3.5 only, no fallback (his choice, 2026-12-15)
 ASK_TIMEOUT_S = 90.0
+JOB_TIMEOUT_S = 270.0      # a whole answer at once, with the thinking before it (a full page took 224 s at about 105 tokens a second)
+CHAT_THINK_S = 40.0        # chat with no word yet after this long answers without more thinking: the app waits 75 s in all
 # Cyph's chat thinks before he answers (CYPH_OR_REASONING=off turns it off). The thinking is kept out of the reply and
-# spends its own tokens, so the answer gets room on top of it. Background jobs (memory, summary) never think.
-REASONING_EXTRA_TOKENS = 4000
+# spends its own tokens, so the answer gets room on top of it. Study and the background jobs think too (his choice,
+# 2026-12-15: medium effort for everything; CYPH_OR_REASONING_EFFORT changes it for all of them).
+REASONING_EXTRA_TOKENS = 16000
+# Room for the answer itself. With the thinking on top, chat and the background jobs stay under the 32,768 that Gemma (the
+# fallback) accepts; study asks Nemotron only, which allows 131,072.
+CHAT_TOKENS = JOB_TOKENS = 8000
+STUDY_TOKENS = 16000
 
 
 def reasoning_from_env() -> bool:
     return (env_get("CYPH_OR_REASONING") or "on").strip().lower() not in ("0", "off", "false", "no")
+
+
+def reasoning(on: bool = True) -> dict:
+    """The thinking part of a request, the same for chat, study and the background jobs."""
+    return {"effort": (env_get("CYPH_OR_REASONING_EFFORT") or "medium").strip().lower(), "exclude": True} if on else {"enabled": False}
+
+
 OUT_OF_REQUESTS = ("[sad] I have used up today's free thinking on OpenRouter, so I cannot answer until it resets "
                    "(8 am Singapore time). Nothing is lost: ask me again then.")
 BLOCKED = ("[confused] The model's filter refused that message, so I have no answer. It is usually a false alarm "
@@ -54,6 +69,23 @@ def models_from_env(name: str, default: list[str]) -> list[str]:
     """CYPH_OR_CHAT_MODELS / CYPH_OR_LIGHT_MODELS: a comma-separated list overrides the defaults."""
     raw = env_get(name)
     return [m.strip() for m in raw.split(",") if m.strip()] if raw else list(default)
+
+
+class GivenUp(Exception):
+    """Nobody wants this answer any more."""
+
+
+_WANTED = threading.local()
+
+
+def give_up_when(stopped=None):
+    """Background requests made from this thread end early once `stopped()` is true. None: never."""
+    _WANTED.stopped = stopped
+
+
+def given_up() -> bool:
+    f = getattr(_WANTED, "stopped", None)
+    return bool(f and f())
 
 
 class OutOfRequests(RuntimeError):
@@ -117,7 +149,7 @@ def _raise_for(r, body_text: str = ""):
 class OpenRouterClient:
     """Streams like router.GeminiClient: yields ("text", str) pieces and finally ("tools", [calls])."""
 
-    def __init__(self, models: list[str] | None = None, max_tokens: int = 2500, key: str | None = None,
+    def __init__(self, models: list[str] | None = None, max_tokens: int = CHAT_TOKENS, key: str | None = None,
                  reasoning: bool | None = None, transport=None):
         self.models = models or models_from_env("CYPH_OR_CHAT_MODELS", CHAT_MODELS)
         self.model = self.models[0]
@@ -141,11 +173,19 @@ class OpenRouterClient:
             b["models"] = self.models              # OpenRouter's own fallback: the next model if the first fails
         if tools:
             b["tools"] = tools
-        effort = (env_get("CYPH_OR_REASONING_EFFORT") or "medium").strip().lower()
-        b["reasoning"] = {"effort": effort, "exclude": True} if self.reasoning else {"enabled": False}
+        b["reasoning"] = reasoning(self.reasoning)
         return b
 
     async def stream(self, messages, tools):
+        """One answer. If the thinking used up the room or the time before a word came, ask again for just the answer."""
+        lost: list = []
+        async for piece in self._stream(messages, tools, self.reasoning, lost):
+            yield piece
+        if lost:
+            async for piece in self._stream(messages, tools, False, []):
+                yield piece
+
+    async def _stream(self, messages, tools, think: bool, lost: list):
         import httpx
         key = self.key()
         if not key:
@@ -155,10 +195,12 @@ class OpenRouterClient:
             yield "tools", []
             return
         calls: dict[int, dict] = {}
-        said, finish = False, ""
+        said, finish, end, late = False, "", time.monotonic() + CHAT_THINK_S, False
+        body = self.body(messages, tools)
+        body["reasoning"] = reasoning(think)
         kw = {"transport": self.transport} if self.transport else {}
         async with httpx.AsyncClient(timeout=httpx.Timeout(ASK_TIMEOUT_S, connect=8.0), **kw) as cl:
-            async with cl.stream("POST", URL + "/chat/completions", json=self.body(messages, tools),
+            async with cl.stream("POST", URL + "/chat/completions", json=body,
                                  headers=_headers(key)) as r:
                 if r.status_code != 200:
                     text = (await r.aread()).decode("utf-8", "replace")
@@ -171,6 +213,9 @@ class OpenRouterClient:
                         yield "tools", []
                         return
                 async for line in r.aiter_lines():
+                    if think and not said and not calls and time.monotonic() > end:
+                        late = True                # only keep-alive lines so far: he is thinking in circles
+                        break
                     if not line.startswith("data:"):
                         continue
                     data = line[5:].strip()
@@ -203,13 +248,16 @@ class OpenRouterClient:
             if c["name"]:
                 c["id"] = c["id"] or f"orcall_{time.time_ns()}_{i}"
                 out.append(c)
+        if think and not said and not out and (late or finish == "length"):
+            lost.append(True)
+            return
         if not said and not out and finish == "content_filter":
             self.last_blocked = finish
             yield "text", BLOCKED
         yield "tools", out
 
 
-def openrouter_generate(models: list[str] | None = None, json_mode: bool = True, max_tokens: int = 4096,
+def openrouter_generate(models: list[str] | None = None, json_mode: bool = True, max_tokens: int = JOB_TOKENS,
                         key: str | None = None, transport=None):
     """generate(prompt) -> text, like memory.gemini_generate, for the background jobs (memory, summary, planner)."""
     import httpx
@@ -223,8 +271,8 @@ def openrouter_generate(models: list[str] | None = None, json_mode: bool = True,
             raise OutOfRequests("openrouter: today's free requests are used up")
         content = [{"type": "text", "text": prompt}] + list(parts) if parts else prompt
         msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
-        body = {"model": models[0], "messages": to_openrouter(msgs), "max_tokens": max_tokens, "temperature": 0.2,
-                "reasoning": {"enabled": False}}
+        body = {"model": models[0], "messages": to_openrouter(msgs), "max_tokens": max_tokens + REASONING_EXTRA_TOKENS, "temperature": 0.2,
+                "reasoning": reasoning()}
         if len(models) > 1:
             body["models"] = models
         if json_mode:
@@ -233,18 +281,42 @@ def openrouter_generate(models: list[str] | None = None, json_mode: bool = True,
         last = None
         for attempt in range(3):                   # a busy provider or a per-minute limit is retried
             try:
-                with httpx.Client(timeout=ASK_TIMEOUT_S, **kw) as cl:
-                    r = cl.post(URL + "/chat/completions", json=body, headers=_headers(k))
+                # read as it comes: blank bytes keep the line alive while a model thinks, so only a clock ends it
+                end = time.monotonic() + JOB_TIMEOUT_S
+                with httpx.Client(timeout=JOB_TIMEOUT_S, **kw) as cl, cl.stream("POST", URL + "/chat/completions", json=body, headers=_headers(k)) as s:
+                    got = b""
+                    for piece in s.iter_bytes():
+                        got += piece
+                        if given_up():
+                            raise GivenUp()
+                        if time.monotonic() > end:
+                            raise httpx.ReadTimeout("openrouter: thought for too long", request=s.request)
+                r = httpx.Response(s.status_code, headers={h: v for h, v in s.headers.items() if h.lower() not in ("content-encoding", "content-length", "transfer-encoding")},
+                                   content=got, request=s.request)
                 if r.status_code == 400 and "response_format" in body:
                     body.pop("response_format")    # a model that cannot promise JSON: the prompt still asks for it
                     continue
                 _raise_for(r, r.text)
-                ch = (r.json().get("choices") or [{}])[0]
-                return ((ch.get("message") or {}).get("content") or "").strip()
+                j = r.json()
+                if j.get("error") or not j.get("choices"):     # it failed after the 200 had gone out
+                    code = (j.get("error") or {}).get("code")
+                    if code == 429:
+                        _raise_for(httpx.Response(429, request=r.request), r.text)
+                    raise RuntimeError(f"openrouter error {code or 'no answer'}")
+                ch = j["choices"][0]
+                text = ((ch.get("message") or {}).get("content") or "").strip()
+                if not text and ch.get("finish_reason") == "length":
+                    last = RuntimeError("openrouter: all of the room went on thinking")
+                    body["reasoning"] = reasoning(False)      # it thought in circles: this time, just the answer
+                    continue
+                return text
             except OutOfRequests as e:
                 last = e
                 if LIMIT.daily:
                     raise
+            except httpx.ReadTimeout as e:
+                last = e
+                body["reasoning"] = reasoning(False)
             except (httpx.HTTPError, RuntimeError, ValueError) as e:
                 last = e
             time.sleep(3 * (attempt + 1))

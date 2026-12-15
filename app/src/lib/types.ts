@@ -374,6 +374,11 @@ export interface StudyNotebook { id: string; subject_id: string | null; title: s
 export interface StudyPage { id: string; notebook_id: string; idx: number; background: string; strokes: InkStroke[]; kind: "notes" | "blurt"; topic_id: string; image_id?: string }
 export interface BoardItem { id: string; kind: "stroke" | "text" | "sticky" | "shape" | "connector" | "image" | "pdf_page" | "link"; x: number; y: number; w: number; h: number; data: Record<string, unknown> }
 export interface StudyBoard { id: string; subject_id: string | null; title: string; updated: string; topic_id?: string; topic?: string; items: BoardItem[] }
+/** Cyph looking at a board: at what was circled, or at all of it a part at a time. It runs on the server; the app asks how it is going. */
+export interface LookPart { x: number; y: number; w: number; h: number; state: "wait" | "now" | "done" | "lost" }
+export interface LookFind { note: string; of: string[]; x: number; y: number; w: number; h: number }
+export type LookAsk = "check" | "explain" | "own" | "next";
+export interface Look { id: string; board: string; ask: LookAsk; state: "run" | "done" | "error" | "stopped"; reply: string; note: string; error: string; finds: LookFind[]; parts: LookPart[] }
 /** A board as the shelf lists it: no items, only how many. */
 export interface StudyBoardRow { id: string; subject_id: string | null; title: string; updated: string; topic_id?: string; topic?: string; items?: number }
 /** Rename, move to a subject, or file under a topic (a topic id, or a name made if new). Only what is given changes. */

@@ -66,6 +66,7 @@ export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyL
   const live = useLive();
 
   useEffect(() => { if (ov.draft) { setText(ov.draft); setTimeout(() => box.current?.focus(), 350); } }, [ov.draft]);
+  useEffect(() => { if (ov.pics.length) setPics(ov.pics); }, [ov.pics]);
   useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" }); }, [msgs, open, chat.busy, study?.text]);
   useEffect(() => { if (study?.mood) engine?.setMood(study.mood, 8); }, [engine, study?.mood, study?.text]);
   useEffect(() => {

@@ -952,7 +952,7 @@ def run_service(a=None, server: bool = False):
     if server:
         from .keys import env_get
         from .claude_client import ClaudeClient, WithFallback
-        gem = OpenRouterClient(max_tokens=2500) if use_or else GeminiClient(model=SERVER_CHAT_MODEL, budget=budget, max_tokens=2500)
+        gem = OpenRouterClient() if use_or else GeminiClient(model=SERVER_CHAT_MODEL, budget=budget, max_tokens=2500)
         chat_model = env_get("CYPH_CHAT_MODEL")             # e.g. claude-haiku-5-5: Claude first, Gemini when Claude cannot answer
         llm = WithFallback(ClaudeClient(model=chat_model, max_tokens=2500, budget=budget), gem, log=lambda m: log("info", m)) if chat_model.startswith("claude") else gem
         big_label = "Nemotron 3.5 VL (free, OpenRouter)" if use_or else BIG_LABEL

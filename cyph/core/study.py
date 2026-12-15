@@ -1460,7 +1460,7 @@ class OpenRouterStudyAI(GeminiStudyAI):
         super().__init__(**kw)
         from .. import openrouter
         self._or = openrouter.openrouter_generate(models=openrouter.models_from_env("CYPH_OR_STUDY_MODELS", openrouter.STUDY_MODELS),
-                                                  json_mode=False, max_tokens=8192)
+                                                  json_mode=False, max_tokens=openrouter.STUDY_TOKENS)
         self.last_backend = "openrouter"
 
     def generate_light(self, system: str, prompt: str, parts=()) -> str:
@@ -1468,7 +1468,7 @@ class OpenRouterStudyAI(GeminiStudyAI):
 
     def generate(self, system: str, prompt: str, parts=(), model=None) -> str:
         import base64
-        from ..openrouter import OutOfRequests
+        from .. import openrouter
         conv = []
         for p in parts:
             b64 = base64.b64encode(p["data"]).decode()
@@ -1478,8 +1478,11 @@ class OpenRouterStudyAI(GeminiStudyAI):
                 conv.append({"type": "file", "mime": p["mime"], "data": b64, "name": p.get("name") or "file.pdf"})
         try:
             return self._or(prompt, system=system, parts=conv)
-        except OutOfRequests:
-            raise StudyError("Today's free AI requests are used up; they reset at 8 am.", 429)
+        except openrouter.OutOfRequests:
+            raise StudyError("Today's free AI requests are used up; they reset at 8 am." if openrouter.LIMIT.daily
+                             else "The AI is busy right now. Try again in a minute.", 429)
+        except openrouter.GivenUp:
+            raise
         except Exception as e:
             raise StudyError(f"The AI could not answer ({type(e).__name__}). Try again in a minute.", 502)
 

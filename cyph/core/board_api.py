@@ -7,6 +7,7 @@ from fastapi import Depends
 from pydantic import BaseModel
 
 from .board_agent import BoardAgent
+from .board_look import Looks, picture_of
 from .boards import BoardService
 from .live_ink import LiveInkHub
 from .presence import PresenceTracker
@@ -21,6 +22,12 @@ class BatchItemsIn(BaseModel):
 
 class InkIn(BaseModel):
     ids: list[str] = []
+
+
+class LookIn(BaseModel):
+    ask: str = "check"
+    question: str = ""
+    ids: list[str] = []                # what was circled; empty is the whole board
 
 
 class BoardAskIn(BaseModel):
@@ -49,6 +56,7 @@ class QuietIn(BaseModel):
 def mount_board_routes(app, svc, auth, guard, changed):
     hub = LiveInkHub()
     presence = PresenceTracker()
+    looks = Looks()
 
     @app.post("/study/boards/{bid}/items/batch")
     def board_batch(bid: str, body: BatchItemsIn, dev: dict = Depends(auth)):
@@ -61,6 +69,22 @@ def mount_board_routes(app, svc, auth, guard, changed):
     @app.post("/study/boards/{bid}/ask")
     def board_ask(bid: str, body: BoardAskIn, dev: dict = Depends(auth)):
         return guard(lambda: BoardAgent(svc()).ask(bid, body.question, body.add_sticky))
+
+    @app.post("/study/boards/{bid}/look")
+    def board_look(bid: str, body: LookIn, dev: dict = Depends(auth)):
+        return guard(lambda: looks.start(svc(), bid, body.ask, body.question, body.ids))
+
+    @app.get("/study/looks/{jid}")
+    def look_status(jid: str, dev: dict = Depends(auth)):
+        return guard(lambda: looks.get(jid))
+
+    @app.post("/study/looks/{jid}/stop")
+    def look_stop(jid: str, dev: dict = Depends(auth)):
+        return guard(lambda: looks.stop(jid))
+
+    @app.post("/study/boards/{bid}/picture")
+    def board_picture(bid: str, body: InkIn, dev: dict = Depends(auth)):
+        return guard(lambda: picture_of(svc(), bid, body.ids))
 
     @app.post("/study/presence")
     def presence_beat(body: PresenceIn, dev: dict = Depends(auth)):

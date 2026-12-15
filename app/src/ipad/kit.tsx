@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import "katex/dist/katex.min.css";
 import { renderRich } from "../lib/rich";
-import type { Strength } from "../lib/types";
+import type { Pic, Strength } from "../lib/types";
 
 export const errText = (e: unknown) => (e as { detail?: string })?.detail ?? (e as Error)?.message ?? "That did not work";
 
@@ -165,11 +165,12 @@ export function setStudyFocus(on: boolean) {
 }
 
 /* ---------- the Cyph slide-over, openable from anywhere (a "+plan" chip, a quick ask, ⌘K) */
-let over = { open: false, draft: "" };
+let over: { open: boolean; draft: string; pics: Pic[] } = { open: false, draft: "", pics: [] };
 const osubs = new Set<() => void>();
 export const useOver = () => useSyncExternalStore((l) => (osubs.add(l), () => void osubs.delete(l)), () => over);
-export const openCyph = (draft = "") => { over = { open: true, draft }; osubs.forEach((s) => s()); };
-export const closeCyph = () => { over = { open: false, draft: "" }; osubs.forEach((s) => s()); };
+/** `pics`: pictures to have ready in his message box (what was circled on a board). */
+export const openCyph = (draft = "", pics: Pic[] = []) => { over = { open: true, draft, pics }; osubs.forEach((s) => s()); };
+export const closeCyph = () => { over = { open: false, draft: "", pics: [] }; osubs.forEach((s) => s()); };
 
 /* ---------- a full-screen board is open (Boards, or a question written out): Cyph unpins so he never covers its panel */
 let boards = 0;

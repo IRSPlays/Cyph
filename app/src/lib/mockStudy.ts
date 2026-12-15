@@ -6,7 +6,7 @@ import { writeLine } from "./mockInk";
 import { inkBoxes } from "./notesCheck";
 import { mockCyph } from "./mockLesson";
 import { mockDissect, mockMistakeLesson, mockPatterns } from "./mockMistakes";
-import type { BoardItem, CheckLine, InkStroke, NotesPage, PageCheck, StudyCard } from "./types";
+import type { BoardItem, CheckLine, InkStroke, Look, LookAsk, NotesPage, PageCheck, StudyCard } from "./types";
 
 type Rec = Record<string, unknown>;
 const NOT_HANDLED = Symbol("not handled");
@@ -180,6 +180,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   const pointsOf: Record<string, Point[]> = {};       // a blurt page's sample points (notes pages use the ionic eight)
   let seeded = false;
   const boards: { id: string; subject_id: string | null; title: string; updated: string; items: BoardItem[] }[] = [];
+  const looks: Record<string, { now: Look; end: Partial<Look> }> = {};
 
   // a little seed so the pages are not empty
   const seed = addNote(chem, "The mole", "A **mole** is $6.02\\times10^{23}$ particles.\n\nMolar mass is the mass of one mole, in $\\text{g mol}^{-1}$.\n\nFor water: $\\ce{H2O}$, $M_r = 18$.", "Mole concept");
@@ -659,6 +660,27 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       }
       changed("study");
       return { reply: "Your board looks well structured. Double-check the ion charges.", sticky };
+    }
+    if ((m = route.match(/^\/study\/boards\/([^/]+)\/(look|picture)$/)) && method === "POST") {
+      const bd = boards.find((x) => x.id === m![1]), ids = (b.ids as string[]) ?? [];
+      if (!bd) return fail(404, "no such board");
+      const seen = bd.items.filter((x) => x.data?.from !== "cyph" && (!ids.length || ids.includes(x.id)));
+      if (!seen.length) return fail(422, "There's nothing there for me to read yet.");
+      if (m[2] === "picture") return { mime: "image/gif", data: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" };
+      const box = (i: BoardItem) => ({ x: i.x, y: i.y, w: i.w, h: i.h }), ask = b.ask as LookAsk, half = Math.ceil(seen.length / 2);
+      const part = (l: BoardItem[]) => { const x = Math.min(...l.map((i) => i.x)), y = Math.min(...l.map((i) => i.y)); return { x, y, w: Math.max(...l.map((i) => i.x + i.w)) - x, h: Math.max(...l.map((i) => i.y + i.h)) - y, state: "now" as const }; };
+      const l: Look = { id: id("k"), board: bd.id as string, ask, state: "run", error: "", note: "", finds: [], reply: "", parts: (ids.length || half === seen.length ? [seen] : [seen.slice(0, half), seen.slice(half)]).map(part) };
+      const end: Partial<Look> = ask === "check"
+        ? { reply: "One thing is off.", finds: [{ note: "Check the sign here: it should be \u2212.", of: [seen[0].id], ...box(seen[0]) }] }
+        : { reply: ask === "next" ? "Add one worked example next." : "It is the height of the curve, so it can go below zero.", note: ask === "explain" ? "sin 270\u00b0 = \u22121" : "" };
+      looks[l.id] = { now: l, end };
+      return l;
+    }
+    if ((m = route.match(/^\/study\/looks\/([^/]+?)(\/stop)?$/))) {
+      const k = looks[m[1]];
+      if (!k) return fail(404, "That look is gone. Ask me again.");
+      if (k.now.state === "run") k.now = m[2] ? { ...k.now, state: "stopped" } : { ...k.now, ...k.end, state: "done", parts: k.now.parts.map((p) => ({ ...p, state: "done" as const })) };
+      return k.now;
     }
     if ((m = route.match(/^\/study\/boards\/([^/]+)\/items\/batch$/)) && method === "POST") {
       const bd = boards.find((x) => x.id === m![1]);
