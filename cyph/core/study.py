@@ -1496,6 +1496,9 @@ class OpenRouterStudyAI(GeminiStudyAI):
                              else "The AI is busy right now. Try again in a minute.", 429)
         except openrouter.GivenUp:
             raise
+        except openrouter.Refused:
+            raise StudyError("The AI provider's safety filter refused this. On school work that is usually a false alarm, and trying "
+                             "again won't help. If it's a PowerPoint, save it as a PDF and add that instead.", 422)
         except Exception as e:
             raise StudyError(f"The AI could not answer ({type(e).__name__}). Try again in a minute.", 502)
 

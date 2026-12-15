@@ -97,6 +97,10 @@ class OutOfRequests(RuntimeError):
     """A 429 from OpenRouter: the free per-minute or per-day limit."""
 
 
+class Refused(RuntimeError):
+    """The provider's own safety filter turned the request down. The same request again gets the same answer."""
+
+
 class _Limit:
     """Remembers a daily-limit 429 until OpenRouter's reset (00:00 UTC), so Cyph does not hammer it all day."""
 
@@ -147,6 +151,8 @@ def _raise_for(r, body_text: str = ""):
         daily = "per-day" in body_text or "per day" in body_text or "free-models-per-day" in body_text
         LIMIT.hit(r.headers.get("X-RateLimit-Reset"), daily)
         raise OutOfRequests(f"openrouter 429 ({'daily' if daily else 'per-minute'} limit)")
+    if "content safety" in body_text and (r.status_code != 200 or '"choices"' not in body_text):
+        raise Refused("openrouter: refused by the provider's safety filter")
     if r.status_code != 200:
         raise RuntimeError(f"openrouter HTTP {r.status_code}")
 
@@ -315,6 +321,8 @@ def openrouter_generate(models: list[str] | None = None, json_mode: bool = True,
                     body["reasoning"] = reasoning(False)      # it thought in circles: this time, just the answer
                     continue
                 return text
+            except Refused:
+                raise
             except OutOfRequests as e:
                 last = e
                 if LIMIT.daily:
