@@ -32,7 +32,7 @@ import "katex/dist/katex.min.css";
 import "./notebook.css";
 import { CyphNotes } from "./CyphNotes";
 import { TutorCard } from "../../study3/Tutor";
-import { asView, GROUPS, ORDER, placeOf, questionFocus, type Place, type View } from "./places";
+import { asView, isTool, ORDER, PLACES, questionFocus, TOOLS, type View } from "./places";
 import { AddWorking, TutorPad } from "./TutorPad";
 
 const TITLE: Record<View, [string, string]> = {
@@ -84,9 +84,10 @@ export function Study() {
   if (first.current == null) first.current = firstView();
   const [view, setViewRaw] = useState<View>(first.current === "notebook" ? "notes" : first.current);
   const [chat, setChat] = useState<string | null>(null);      // the Tutor chat that is open; null: a new question
-  const lastIn = useRef<Partial<Record<Place, View>>>({});    // the page each place was left on
+  const [tools, setTools] = useState(false);            // the "More tools" row; it is always open while one of them is
   const [subj, setSubj] = useState<string | undefined>(undefined);
   const [sess, setSess] = useState<SessionView | null>(null);
+  const [starting, setStarting] = useState(false);
   const [topic, setTopic] = useState<string | undefined>(undefined);
   const [note, setNote] = useState<string | undefined>(undefined);
   const [adding, setAdding] = useState(false);
@@ -139,16 +140,17 @@ export function Study() {
   const nDrafts = drafts.data?.length ?? 0;
 
   const start = async (kind = "", t?: string, pattern?: string) => {
+    if (starting) return;
+    setStarting(true);
     try {
       setSess(d?.state === "open" && d.session && !kind && !t ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, t, kind ? undefined : minutes, pattern));
       setView("questions");
       invalidate("study");
-    } catch (e) { toast(errText(e)); }
+    } catch (e) { toast(errText(e)); } finally { setStarting(false); }
   };
   const go = (to: "debrief" | "inbox" | "library", t?: string) => { if (to === "library") setTopic(t); setView(to); };
   const openTutor = (id: string | null) => { setChat(id); setView("tutor"); };
-  const place = placeOf(view), group = GROUPS.find((g) => g.k === place)!;
-  lastIn.current[place] = group.views.some(([k]) => k === view) ? view : lastIn.current[place];
+  const toolRow = tools || isTool(view);
   const leave = () => { setSess(null); invalidate("study"); };
   const retry = () => { void now.refresh(); invalidate("study"); };
 
@@ -209,7 +211,7 @@ export function Study() {
         <div className="ip-today2"><div>
         <TutorCard device="ipad" recent={4} onOpen={openTutor} extra={<AddWorking chat={null} />} />
         <div className="ip-s3today">
-          <MissionPath now={d} device="desk" onStart={() => void start()} onResize={(m) => setMinutes(m)} onNotes={openTodaysNotes} />
+          <MissionPath now={d} device="desk" busy={starting} onStart={() => void start()} onResize={(m) => setMinutes(m)} onNotes={openTodaysNotes} />
           <p className="ip-small" style={{ marginTop: 12 }}>{budgetLine(d.budget)}</p>
           <button className="ip-chip" style={{ alignSelf: "flex-start" }} onClick={() => go("debrief")}>{d.debrief.done ? "Debrief done ✓" : "Tell Cyph about school"}</button>
           {(d.root_checks ?? []).slice(0, 3).length > 0 && (
@@ -261,11 +263,12 @@ export function Study() {
       </div>}
       <div className="ip-stabs" role="tablist" aria-label="Study places" ref={strip}>
         {ind && <span className={"ip-stab-ind" + (ind.on ? " go" : "")} aria-hidden="true" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} />}
-        {GROUPS.map((g) => <button key={g.k} role="tab" aria-selected={place === g.k} className={place === g.k ? "on" : ""} onClick={() => setView(place === g.k ? g.views[0][0] : lastIn.current[g.k] ?? g.views[0][0])}>{g.name}{g.k === "practice" && sess ? " ●" : ""}</button>)}
+        {PLACES.map(([k, n]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => { setTools(false); setView(k); }}>{n}{k === "questions" && sess ? " ●" : ""}</button>)}
+        <button role="tab" aria-selected={isTool(view)} aria-expanded={toolRow} className={isTool(view) ? "on" : ""} onClick={() => setTools(!tools)}>More tools{today.data?.stats.due ? ` ${today.data.stats.due}` : ""}</button>
       </div>
-      {group.views.length > 1 && (
-        <div className="ip-subs ip-views" role="tablist" aria-label={group.name}>
-          {group.views.map(([k, n]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{n}{k === "cards" && today.data?.stats.due ? ` ${today.data.stats.due}` : ""}{k === "questions" && sess ? " ●" : ""}</button>)}
+      {toolRow && (
+        <div className="ip-subs ip-views" role="tablist" aria-label="More tools">
+          {TOOLS.map(([k, n]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{n}{k === "cards" && today.data?.stats.due ? ` ${today.data.stats.due}` : ""}</button>)}
         </div>
       )}
       {SUBJECTED.includes(view) && (

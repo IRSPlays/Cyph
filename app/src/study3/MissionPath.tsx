@@ -9,8 +9,8 @@ const WHERE: Record<MissionStep["device"], string> = { any: "", desk: "iPad + PC
 
 /** Today's hero: tonight's mission as a path of up to three steps, one START, the goal ring and the streak. Today's notes
  *  come first when there are any (not a session step: START still starts the session); `onNotes` opens them. */
-export function MissionPath({ now, onStart, onResize, device, onNotes }: {
-  now: StudyNow; onStart: (minutes?: number) => void; onResize: (minutes: number) => void; device: "desk" | "phone"; onNotes?: () => void;
+export function MissionPath({ now, onStart, onResize, device, onNotes, busy = false }: {
+  now: StudyNow; onStart: (minutes?: number) => void; onResize: (minutes: number) => void; device: "desk" | "phone"; onNotes?: () => void; busy?: boolean;
 }) {
   const notes = notesStep(now.notes);
   const c = missionCopy(now);
@@ -34,7 +34,7 @@ export function MissionPath({ now, onStart, onResize, device, onNotes }: {
               {c.why && <p className="s3-why">{c.why}</p>}
               {c.cta && (
                 <div className="s3-row">
-                  <button className="s3-go" onClick={() => onStart()}>{c.cta}</button>
+                  <button className="s3-go" disabled={busy} onClick={() => onStart()}>{busy ? "Getting it ready…" : c.cta}</button>
                   {next && <span className="s3-dim">{next.min} min first</span>}
                 </div>
               )}

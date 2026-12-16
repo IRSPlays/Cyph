@@ -12,6 +12,8 @@ import json
 import logging
 import math
 import re
+import threading
+import time
 from datetime import date, datetime, timedelta
 
 from cyph.clock import TZ
@@ -193,6 +195,31 @@ class Engine:
         self.dissect = Dissector(self)
         self.mistakes = Mistakes(self)
         self.skills = SkillMap(self)
+        self._starting, self._teaching, self._asking = threading.Lock(), threading.Lock(), threading.Lock()
+        self._last_start: tuple | None = None           # (what was asked for, when it opened, session id)
+        self._readied: set = set()                      # (day, topic, device) already prepared
+
+    def _off_clock(self, job):
+        """Run a model job in the background. It never raises: whatever needs the result later tries again itself."""
+        def go():
+            try:
+                job()
+            except Exception as e:
+                logging.getLogger("cyph.study").info("getting ready: %s", type(e).__name__)
+        threading.Thread(target=go, name="study-ready", daemon=True).start()
+
+    def _get_ready(self, topic, device):
+        """Write the planned topic's lesson and questions while he is still looking at Today, so START has them. Once a day each."""
+        key = (today().isoformat(), topic["id"], device)
+        if not self.svc.background or key in self._readied:
+            return
+        self._readied.add(key)
+
+        def job():
+            if self._needs_lesson(topic):
+                self.lesson(topic)
+            self._questions_for(topic, DEVICES[device]["questions"], device)
+        self._off_clock(job)
 
     @property
     def ai(self):
@@ -611,6 +638,8 @@ class Engine:
         open_s = self.st.one("SELECT * FROM sessions WHERE state='open' AND day=? ORDER BY started DESC LIMIT 1", (day,))
         done = self.done_today()
         p = self.plan(device, minutes=minutes)
+        if p.get("topic") and not open_s and not done:
+            self._get_ready(p["topic"], "phone" if device == "phone" else "desk")
         tests = self._tests(14)
         test = None
         if tests:
@@ -720,6 +749,10 @@ class Engine:
         return True
 
     def _questions_for(self, topic, n, device, avoid=()) -> list[dict]:
+        with self._asking:                               # START waits for questions already being written instead of writing more
+            return self._pick_questions(topic, n, device, avoid)
+
+    def _pick_questions(self, topic, n, device, avoid=()) -> list[dict]:
         week = (today() - timedelta(days=7)).isoformat()
         rows = self.st.q("SELECT q.*, (SELECT MAX(at) FROM attempts a WHERE a.question_id=q.id) AS last, "
                          "(SELECT COUNT(*) FROM attempts a WHERE a.question_id=q.id AND a.score>=a.max AND a.at>=?) AS right "
@@ -759,7 +792,11 @@ class Engine:
         return topic["label"] in ("new", "weak") and n < 2 and bool(self._notes_for(topic)) and not self.writing(topic["subject_id"])
 
     def lesson(self, topic, fresh=False) -> dict | None:
-        """A three-minute lesson from his own notes: one worked example, then one for him. Cached per topic."""
+        """A three-minute lesson from his own notes: one worked example, then one for him. Cached per topic, written once at a time."""
+        with self._teaching:
+            return self._write_lesson(topic, fresh)
+
+    def _write_lesson(self, topic, fresh) -> dict | None:
         got = None if fresh else self.st.one("SELECT body FROM lessons WHERE topic_id=?", (topic["id"],))
         if got:
             return _j(got["body"], None)
@@ -787,7 +824,19 @@ class Engine:
 
     # ---- running a session ------------------------------------------------------------------------
     def start(self, device="desk", kind="", topic_id=None, minutes=None, pattern_id=None) -> dict:
+        """Opens a session. Tapping START again while it is still opening gives that same session, not another one."""
+        tapped = time.monotonic()
         device = "phone" if device == "phone" else "desk"
+        want = (device, kind, topic_id, minutes, pattern_id)
+        with self._starting:
+            last = self._last_start
+            if last and last[0] == want and last[1] >= tapped and self._session(last[2])["state"] == "open":
+                return self.view(last[2])
+            v = self._start(*want)
+            self._last_start = (want, time.monotonic(), v["id"])
+            return v
+
+    def _start(self, device, kind, topic_id, minutes, pattern_id) -> dict:
         day = today().isoformat()
         drill = None
         if kind == "drill":
@@ -832,7 +881,7 @@ class Engine:
         else:
             steps += [{"type": "card", "card": c} for c in p["cards"]]
             if p.get("topic"):
-                steps += self._topic_steps(p["topic"], DRILL if p["kind"] == "topic" else DEVICES[device]["questions"], device)
+                steps += self._topic_steps(p["topic"], DRILL if p["kind"] == "topic" else DEVICES[device]["questions"], device, later=bool(steps))
             if drill:
                 ds = self._drill_steps(drill, device)
                 steps += ds
@@ -866,9 +915,13 @@ class Engine:
             steps.append({"type": "question", "question": qid, "drill": drill["pattern_id"]})
         return steps
 
-    def _topic_steps(self, topic, n, device) -> list[dict]:
+    def _topic_steps(self, topic, n, device, later=False) -> list[dict]:
+        """`later`: something else comes first, so a lesson nobody has written yet is written while he does that."""
         steps = []
-        if self._needs_lesson(topic):
+        if self._needs_lesson(topic) and later and self.svc.background and not self.st.one("SELECT 1 FROM lessons WHERE topic_id=?", (topic["id"],)):
+            steps.append({"type": "lesson", "topic": topic["id"]})
+            self._off_clock(lambda: self.lesson(topic))
+        elif self._needs_lesson(topic):
             try:
                 if self.lesson(topic):
                     steps.append({"type": "lesson", "topic": topic["id"]})
@@ -935,6 +988,12 @@ class Engine:
         if t == "lesson":
             topic = self._topic(step["topic"])
             body = _j((self.st.one("SELECT body FROM lessons WHERE topic_id=?", (step["topic"],)) or {}).get("body"), None)
+            if topic and not body:                       # he got here before it was written: wait for it, or go on without it
+                try:
+                    body = self.lesson(topic)
+                except StudyError:
+                    body = None
+                topic = self._topic(step["topic"])       # its "why" comes with the lesson
             if not topic or not body:
                 return {**base, "gone": True}
             return {**base, "topic": topic["name"], "subject": self._subj(topic["subject_id"])["name"], "why": topic.get("why") or "",

@@ -42,14 +42,11 @@ describe("answering a question hides everything else", () => {
   });
 });
 
-describe("the Study places", () => {
-  it("are the same four as the phone, with every page inside one of them", async () => {
-    const { GROUPS, placeOf } = await import("./study/places");
-    expect(GROUPS.map((g) => g.name)).toEqual(["Today", "Tutor", "Notes", "Practice"]);
-    const names = (k: string) => GROUPS.find((g) => g.k === k)!.views.map(([, n]) => n);
-    expect(names("notes")).toEqual(["My notes", "Cyph's notes", "Notebooks", "Boards", "All notes", "Library", "Inbox"]);
-    expect(names("practice")).toEqual(["Questions", "Weak spots", "Cards", "Past papers"]);
-    expect([placeOf("boards"), placeOf("weak"), placeOf("debrief"), placeOf("ask")]).toEqual(["notes", "practice", "today", "tutor"]);
+describe("the Study tabs", () => {
+  it("are his own full row, not the phone's four, with the rest under More tools", async () => {
+    const { PLACES, TOOLS } = await import("./study/places");
+    expect(PLACES.map(([, n]) => n)).toEqual(["Today", "Tutor", "Questions", "Weak spots", "My notes", "Cyph's notes", "Notebooks", "Boards"]);
+    expect(TOOLS.map(([, n]) => n)).toEqual(["Cards", "Past papers", "All notes", "Library", "Inbox", "Debrief", "Ask Cyph"]);
   });
   it("still understand where the app was left before the change", async () => {
     const { asView } = await import("./study/places");

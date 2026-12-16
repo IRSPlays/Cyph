@@ -62,6 +62,7 @@ export function Study() {
   const today = useResource(studyToday());
   const drafts = useResource(studyDrafts());
   const [sess, setSess] = useState<SessionView | null>(openSession);
+  const [starting, setStarting] = useState(false);
   const [sorting, setSorting] = useState(false);
   useEffect(() => { openSession = sess; }, [sess]);
   const subjects = today.data?.subjects ?? [];
@@ -79,11 +80,13 @@ export function Study() {
   const date = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Singapore" });
 
   const start = async (kind = "", topic?: string, pattern?: string) => {
+    if (starting) return;
+    setStarting(true);
     try {
       setSess(d?.state === "open" && d.session && !kind && !topic ? await api.studySession(d.session) : await api.studyStart(DEVICE, kind, topic, kind ? undefined : minutes, pattern));
       setPlace("practice");
       invalidate("study");
-    } catch (e) { say(errText(e)); }
+    } catch (e) { say(errText(e)); } finally { setStarting(false); }
   };
   // START: cards that fit the phone open the card screen; anything else is a session in Questions
   const go = () => void start(phoneStartKind(d?.state ?? "ready"));
@@ -138,7 +141,7 @@ export function Study() {
 
         {place === "today" && d && (
           <div className="p3-today">
-            <MissionPath now={d} device="phone" onStart={go} onResize={(m) => setMinutes(m)} />
+            <MissionPath now={d} device="phone" busy={starting} onStart={go} onResize={(m) => setMinutes(m)} />
             {d.state !== "open" && d.session === null && d.debrief && (
               <button className="pbtn wide" style={{ marginTop: 12 }} onClick={() => goTool("debrief")}>{d.debrief.done ? "Debrief done ✓" : "Tell Cyph about school"}</button>
             )}

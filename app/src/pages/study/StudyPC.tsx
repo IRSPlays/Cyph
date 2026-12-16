@@ -46,6 +46,7 @@ export function StudyPC() {
   const [place, setPlace] = useState<Place>("today");
   const [minutes, setMinutes] = useState<number | undefined>();
   const [sid, setSid] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const [live, setLive] = useState<Live | null>(null);
   const [sorting, setSorting] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
@@ -80,11 +81,13 @@ export function StudyPC() {
 
   const go = (p: Place) => { setPlace(p); if (p !== "notes") setSorting(false); };
   const start = async (m?: number, kind?: string, topic?: string) => {
+    if (starting) return;
+    setStarting(true);
     try {
       if (!kind && now.data?.state === "open" && now.data.session) { setSid(now.data.session); go("questions"); return; }
       const v = await api.studyStart("desk", kind ?? (now.data?.state === "done" ? "more" : ""), topic, m ?? minutes);
       setSid(v.id); go("questions");
-    } catch (e) { toast(errText(e)); }
+    } catch (e) { toast(errText(e)); } finally { setStarting(false); }
   };
   const drill = async (pid: string) => {
     try { const v = await api.studyStart("desk", "drill", undefined, undefined, pid); setSid(v.id); go("questions"); }
@@ -227,7 +230,7 @@ export function StudyPC() {
           {down && !(place === "questions" && sid) && <Down onRetry={() => { void now.refresh(); invalidate("study"); }} />}
           {place === "today" && (down && !now.data ? null
             : !now.data ? <p className="s3-dim">Getting tonight ready…</p>
-            : <Today now={now.data} ipad={ipad} onStart={(m) => void start(m)} onResize={(m) => setMinutes(m)} onNotes={() => go("notes")} />)}
+            : <Today now={now.data} ipad={ipad} busy={starting} onStart={(m) => void start(m)} onResize={(m) => setMinutes(m)} onNotes={() => go("notes")} />)}
           {place === "notes" && <MyNotes sorting={sorting} onSort={setSorting} page={page} onPage={setPage} onOpenBoard={(id) => { setBoardId(id); go("boards"); }} />}
           {place === "boards" && <BoardPC initialBoardId={boardId} />}
           {place === "pen" && <PenPC />}
