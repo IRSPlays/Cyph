@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show me the method: Physics and English (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+<style>
+:root{--bg:#0b0f08;--pn:#141a10;--pn2:#192014;--ln:#2c3820;--ln2:#3a4a2b;--ne:#5dff7a;--tx:#e6efd8;--dim:#93a284;--am:#d9984a;--co:#f08a73;--sk:#86c7e3;--out:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+body{background:#050704;color:var(--tx);font:400 14px/1.55 "DM Mono",ui-monospace,monospace;padding:24px;display:flex;flex-direction:column;align-items:center;gap:18px}
+.note{max-width:1080px;width:100%;color:var(--dim);font-size:13px}
+.note h1{font:400 26px/1.2 "Instrument Serif",serif;color:var(--tx);margin-bottom:6px}
+.note ul{margin:8px 0 0 18px}.note li{margin:3px 0}.note b{color:var(--tx);font-weight:500}
+.pick{display:flex;gap:4px;border:1px solid var(--ln);border-radius:99px;padding:3px}
+.pick button{padding:6px 16px;border-radius:99px;color:var(--dim);font-size:13px}
+.pick button[aria-pressed="true"]{background:var(--ne);color:#0b1a0d;font-weight:500}
+
+.pad{width:1080px;height:810px;background:var(--bg);border-radius:22px;border:10px solid #1d1f1c;display:grid;grid-template-columns:64px 1fr;overflow:hidden;position:relative}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:22px;padding:18px 0;color:var(--dim)}
+.rail i{width:22px;height:22px;border:1.6px solid currentColor;border-radius:6px;display:block}
+.rail i.on{color:var(--ne);box-shadow:0 0 0 7px #5dff7a14}
+.main{display:flex;flex-direction:column;min-width:0;padding:12px 18px 14px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--ln2);background:var(--pn2);color:var(--tx);font:400 12.5px "DM Mono",monospace;white-space:nowrap;transition:transform .15s}
+.chip:active{transform:scale(.97)}
+.chip.go{background:var(--ne);border-color:var(--ne);color:#0b1a0d;font-weight:500}
+.chip.co{border-color:#5a3a30;color:var(--co)}
+.chip.on{border-color:var(--ne);color:var(--ne)}
+.sess{display:flex;align-items:center;gap:10px;flex:none;padding-bottom:12px}
+.prog{display:flex;gap:4px}.prog i{width:22px;height:4px;border-radius:2px;background:var(--ln2)}.prog i.d{background:#3e7d4a}.prog i.n{background:var(--ne)}
+.small{font-size:12px;color:var(--dim)}.sp{flex:1}
+.work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;position:relative}
+.qcard{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-height:0}
+.lbl{font-size:11.5px;color:var(--dim);display:flex;align-items:center;gap:8px}.lbl b{color:var(--am);font-weight:400}
+.qtext{font:400 24px/1.35 "Instrument Serif",serif}
+.passage{font:400 18px/1.6 "Newsreader",Georgia,serif;color:#d8e2cb;border-left:2px solid var(--ln2);padding-left:14px}
+.ans{flex:1;border-radius:14px;border:1px dashed var(--ln2);background:repeating-linear-gradient(#0000 0 39px,#2c382066 39px 40px);position:relative}
+.ans span{position:absolute;left:16px;top:10px;font-size:12px;color:var(--dim)}
+.qfoot{display:flex;gap:8px}
+.cy{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px;min-height:0}
+.cyhd{display:flex;align-items:center;gap:10px}.cyhd h4{flex:1;font:400 20px/1 "Instrument Serif",serif}
+.face{flex:none;width:44px;height:44px;border-radius:12px;background:#0d1a10;border:1px solid var(--ln2);display:grid;place-items:center}
+.face svg{width:30px;height:34px}
+.face .mouth{transform-origin:9px 14px;transform-box:view-box}
+.talk .mouth{animation:talk .26s steps(2) infinite}@keyframes talk{50%{transform:scaleY(.35)}}
+.bub{font-size:13px;line-height:1.6;background:var(--pn2);border:1px solid var(--ln);border-radius:4px 14px 14px 14px;padding:10px 12px}
+.chips{display:flex;flex-direction:column;gap:6px}.chips .chip{justify-content:flex-start;height:36px}
+.pulse{animation:pulse 2s var(--out) infinite}@keyframes pulse{0%{box-shadow:0 0 0 0 #5dff7a55}70%{box-shadow:0 0 0 9px #5dff7a00}100%{box-shadow:0 0 0 0 #5dff7a00}}
+.cybar{margin-top:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--ln2);border-radius:12px;padding:6px 6px 6px 12px;background:var(--bg);color:var(--dim);font-size:13px}
+
+/* the lesson */
+.stage{position:absolute;inset:0;z-index:5;background:var(--pn);border:1px solid var(--ln2);border-radius:18px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;
+  clip-path:inset(var(--t,0) var(--r,0) var(--b,0) var(--l,0) round 18px);transition:clip-path .55s var(--out);visibility:hidden}
+.stage.open{visibility:visible}
+.pin{display:flex;align-items:center;gap:14px;padding:12px 16px 12px 20px;border-bottom:1px solid var(--ln);background:var(--pn2)}
+.pin small{font-size:11px;color:var(--dim);white-space:nowrap}
+.pin .q{flex:1;min-width:0;font:400 19px/1.25 "Instrument Serif",serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.body{display:grid;grid-template-columns:420px minmax(0,1fr);min-height:0}
+.body.wide{grid-template-columns:minmax(0,1fr)}
+.board{position:relative;padding:22px 24px 18px;display:flex;flex-direction:column;gap:20px;overflow:hidden;background:radial-gradient(#ffffff0b 1px,#0000 1.3px) 0 0/18px 18px}
+.body:not(.wide) .board{border-right:1px solid var(--ln)}
+.row{position:relative;opacity:0;transform:translateY(4px);transition:opacity .4s,transform .4s var(--out)}
+.row.on{opacity:1;transform:none}
+.row.past .ex{opacity:.6}
+.row .tag{font:600 19px/1 "Caveat",cursive;color:var(--dim);margin-bottom:6px;display:block}
+.ex{display:inline-block;clip-path:inset(-24px 100% -40px -8px);transition:opacity .4s;max-width:100%}
+.ex.math{font-size:30px}
+.ex.math .katex{font-size:1em}
+.ex.text{font:400 22px/1.55 "Newsreader",Georgia,serif;white-space:normal}
+.ex.w{animation:write var(--dur,1.3s) linear forwards}
+.ex.now{clip-path:inset(-24px -12px -40px -8px)}
+@keyframes write{to{clip-path:inset(-24px -12px -40px -8px)}}
+.pt{border-radius:5px;transition:color .35s,background .35s,opacity .35s}
+.pt.c1{color:var(--am);background:#d9984a1c}.pt.c2{color:var(--co);background:#f08a731a}.pt.c3{color:var(--sk);background:#86c7e31a}
+.pt.dim{opacity:.4}
+.pen{font:700 21px/1.05 "Caveat",cursive;position:absolute;white-space:nowrap;opacity:0;transition:opacity .35s;pointer-events:none}
+.pen.on{opacity:1}.pen.c1{color:var(--am)}.pen.c2{color:var(--co)}.pen.c3{color:var(--sk)}.pen.c0{color:var(--dim)}
+.ink{position:absolute;inset:0;pointer-events:none;overflow:visible;width:100%;height:100%}
+.ink path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.draw{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:draw var(--dur,.8s) var(--out) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.done{margin-top:auto;display:flex;flex-direction:column;gap:10px;opacity:0;transform:translateY(6px);transition:opacity .5s,transform .5s var(--out);pointer-events:none}
+.done.on{opacity:1;transform:none;pointer-events:auto}
+.done .card{border:1px solid #5dff7a55;background:#5dff7a10;border-radius:14px;padding:12px 14px;display:flex;align-items:baseline;gap:12px}
+.done .card small{color:var(--dim);font-size:11.5px;flex:none}
+.done .card div{font-size:22px;color:var(--ne)}
+.done .card div.text{font:400 17px/1.5 "Newsreader",Georgia,serif;color:#d9f7d0}
+.done .more{display:flex;gap:6px;flex-wrap:wrap}
+.fig{position:relative;padding:16px 18px 10px;display:flex;flex-direction:column;min-width:0}
+.fig h5{font:500 12px "DM Mono",monospace;color:var(--dim)}
+.fig svg{flex:1;width:100%;min-height:0}
+.fig .wait{position:absolute;inset:40px 18px;display:grid;place-items:center;color:var(--dim);font-size:12.5px;transition:opacity .4s}
+.fp{opacity:0;transition:opacity .6s}
+.fp.on{opacity:1}
+.cap{border-top:1px solid var(--ln);background:var(--pn2);padding:12px 16px 12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+.say{font-size:15px;line-height:1.5;min-height:45px;display:flex;align-items:center}
+.say span{animation:in .35s var(--out)}@keyframes in{from{opacity:0;transform:translateY(3px)}}
+.ctl{display:flex;align-items:center;gap:6px}
+.ib{width:40px;height:40px;border-radius:11px;border:1px solid var(--ln2);display:grid;place-items:center;color:var(--tx);background:var(--pn)}
+.ib.big{width:46px;height:46px;background:var(--ne);border-color:var(--ne);color:#0b1a0d}
+.ib svg{width:18px;height:18px}
+.ib[aria-pressed="true"]{color:var(--co);border-color:#5a3a30}
+.steps{grid-column:1/-1;display:grid;gap:8px;margin-top:2px}
+.st{display:flex;flex-direction:column;gap:6px;text-align:left;font-size:11.5px;color:var(--dim);padding:4px 2px}
+.st i{height:3px;border-radius:2px;background:var(--ln2);overflow:hidden;display:block}
+.st i::after{content:"";display:block;height:100%;width:var(--p,0%);background:var(--ne)}
+.st.now{color:var(--tx)}.st.seen i::after{width:100%;background:#3e7d4a}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s !important;transition-duration:.01s !important}}
+</style>
+</head>
+<body>
+
+<div class="note">
+  <h1>The same lesson player, on every subject</h1>
+  Pick a subject, then tap <b>Show me the method</b>. Both lessons are written in the exact format Ember will write (the lesson data is at the bottom of this file), and one player plays every subject.
+  <ul>
+    <li><b>Physics</b>: a force diagram drawn by code (box, arrows to scale, resultant). The pen links the numbers in the working to <span style="font-family:Instrument Serif;font-style:italic;font-size:16px">F = ma</span> from your notes.</li>
+    <li><b>English</b>: no diagram, so the board takes the full width. The pen underlines the evidence in the passage, notes the effect, then builds your answer from it.</li>
+    <li><b>Chemistry</b>: a mole calculation. The "route" diagram (mass → moles → moles → mass) lights up one hop per step.</li>
+    <li><b>E-Math</b>: factorising with the cross method, drawn as the cross you learned, then solving.</li>
+    <li><b>A-Math</b>: the chain rule. Pen only, so the maths gets the whole width.</li>
+  </ul>
+</div>
+<div class="pick" role="group" aria-label="Subject">
+  <button aria-pressed="true" data-k="physics">Physics</button>
+  <button aria-pressed="false" data-k="english">English</button>
+  <button aria-pressed="false" data-k="chemistry">Chemistry</button>
+  <button aria-pressed="false" data-k="emath">E-Math</button>
+  <button aria-pressed="false" data-k="amath">A-Math</button>
+</div>
+
+<div class="pad">
+  <nav class="rail" aria-hidden="true"><i></i><i class="on"></i><i></i><i></i><i></i></nav>
+  <div class="main">
+    <header class="sess">
+      <div class="prog"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i><i></i><i></i></div>
+      <span class="small">step 5 of 9</span><span class="sp"></span>
+      <button class="chip on">Hide Cyph</button><button class="chip">Leave for now</button><button class="chip co">End</button>
+    </header>
+    <div class="work" id="work">
+      <section class="qcard" id="qcard"></section>
+      <aside class="cy" id="cy">
+        <div class="cyhd"><span class="face"><svg viewBox="0 0 18 20" shape-rendering="crispEdges"><rect x="2" y="0" width="3" height="5" fill="#5dff7a"/><rect x="13" y="0" width="3" height="5" fill="#5dff7a"/><rect x="2" y="4" width="14" height="13" fill="#5dff7a"/><rect x="4" y="13" width="10" height="5" fill="#cfe8c7"/><rect x="5" y="8" width="2" height="3" fill="#0b0f08"/><rect x="11" y="8" width="2" height="3" fill="#0b0f08"/><rect class="mouth" x="8" y="13" width="2" height="2" fill="#0b0f08"/></svg></span><h4>Ask Cyph</h4></div>
+        <div class="bub">Stuck on this one? I can walk you through it on your own question.</div>
+        <div class="chips">
+          <button class="chip go pulse" id="show">Show me the method</button>
+          <button class="chip">Explain it in simple words</button>
+          <button class="chip">What should my first step be?</button>
+        </div>
+        <div class="cybar"><span>Ask Cyph anything…</span></div>
+      </aside>
+      <section class="stage" id="stage" aria-label="Cyph's lesson" aria-hidden="true">
+        <div class="pin"><small>Your question</small><div class="q" id="pinq"></div><button class="chip" id="back">‹ Back to my question</button></div>
+        <div class="body" id="body">
+          <div class="board" id="board"></div>
+          <div class="fig" id="fig"><h5 id="figh"></h5><svg id="g"></svg><div class="wait" id="wait"></div></div>
+        </div>
+        <footer class="cap">
+          <span class="face" id="face2"><svg viewBox="0 0 18 20" shape-rendering="crispEdges"><rect x="2" y="0" width="3" height="5" fill="#5dff7a"/><rect x="13" y="0" width="3" height="5" fill="#5dff7a"/><rect x="2" y="4" width="14" height="13" fill="#5dff7a"/><rect x="4" y="13" width="10" height="5" fill="#cfe8c7"/><rect x="5" y="8" width="2" height="3" fill="#0b0f08"/><rect x="11" y="8" width="2" height="3" fill="#0b0f08"/><rect class="mouth" x="8" y="13" width="2" height="2" fill="#0b0f08"/></svg></span>
+          <div class="say" id="say" aria-live="polite"></div>
+          <div class="ctl">
+            <button class="ib" id="prev" aria-label="Previous step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <button class="ib big" id="play" aria-label="Pause"></button>
+            <button class="ib" id="next" aria-label="Next step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button class="ib" id="mute" aria-label="Mute Cyph" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+          </div>
+          <div class="steps" id="steps"></div>
+        </footer>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ======================================================================================
+   The lessons, exactly as Ember would write them (docs/superpowers/specs/2026-12-18-method-lesson-design.md).
+   ====================================================================================== */
+const QUESTIONS = {
+  physics: {
+    where: "Daily questions · Physics · Dynamics",
+    html: `<div class="qtext">A box of mass 2.0 kg is pulled along a rough floor by a horizontal force of 12 N. The friction on the box is 4.0 N.<br>Calculate the acceleration of the box.</div>`,
+    pin: "A 2.0 kg box is pulled by 12 N against 4.0 N of friction. Calculate its acceleration.",
+    lesson: {
+      steps: [
+        { name: "The forces", say: "Two horizontal forces act on the box: 12 newtons forward, and 4 newtons of friction backward.",
+          pen: [{ do: "show", fig: "pull" }, { do: "show", fig: "friction" }, { do: "show", fig: "vertical" }] },
+        { name: "Resultant force", say: "They point opposite ways, so subtract. The resultant force is 8 newtons, forward.",
+          pen: [{ do: "write", id: "l1", math: true, tag: "resultant force", text: "F = 12 - 4.0 = 8.0\\ \\text{N}" },
+                { do: "mark", on: "l1", part: "12", style: "circle", colour: 1, note: "pull" },
+                { do: "mark", on: "l1", part: "4.0", style: "circle", colour: 2, note: "friction" },
+                { do: "show", fig: "resultant" }] },
+        { name: "F = ma", say: "Now use F equals m a from your notes. F is the 8 newtons, and m is the 2.0 kilograms.",
+          pen: [{ do: "write", id: "l2", math: true, tag: "from your notes", text: "F = ma" },
+                { do: "write", id: "l3", math: true, text: "8.0 = 2.0 \\times a" },
+                { do: "link", from: { on: "l2", part: "F" }, to: { on: "l3", part: "8.0" }, colour: 3 },
+                { do: "link", from: { on: "l2", part: "m" }, to: { on: "l3", part: "2.0" }, colour: 1 }] },
+        { name: "Solve for a", say: "Divide both sides by 2.0. The acceleration is 4.0 metres per second squared. Don't forget the unit.",
+          pen: [{ do: "write", id: "l4", math: true, text: "a = \\frac{8.0}{2.0} = 4.0\\ \\text{m/s}^2" },
+                { do: "mark", on: "l4", part: "\\text{m/s}^2", style: "underline", colour: 2, note: "unit for the mark" }] },
+      ],
+      figure: { kind: "forces", title: "Forces on the box", body: { label: "2.0 kg" },
+        forces: [{ id: "pull", dir: 0, size: 12, label: "12 N pull", colour: 1 },
+                 { id: "friction", dir: 180, size: 4, label: "4.0 N friction", colour: 2 },
+                 { id: "vertical", dir: 90, size: 7, label: "normal force", colour: 0, pair: true }],
+        resultant: { id: "resultant", dir: 0, size: 8, label: "resultant 8.0 N" } },
+      answer: { text: "a = 4.0\\ \\text{m/s}^2", math: true },
+      chips: ["Why subtract the friction?", "What if there's no friction?", "Give me one like this"],
+    },
+  },
+  english: {
+    where: "Daily questions · English · Narrative comprehension",
+    html: `<div class="passage">“The old house groaned in the wind, its shutters slapping against the walls like impatient hands.”</div>
+           <div class="qtext" style="font-size:22px">What impression does the writer create of the house in this sentence? Support your answer with two details. <span class="small">[2]</span></div>`,
+    pin: "What impression does the writer create of the house? Support with two details. [2]",
+    lesson: {
+      steps: [
+        { name: "Find the evidence", say: "Start with the words that make the house feel like something. Groaned, and like impatient hands.",
+          pen: [{ do: "write", id: "s", math: false, tag: "the sentence", text: "The old house groaned in the wind, its shutters slapping against the walls like impatient hands." },
+                { do: "mark", on: "s", part: "groaned", style: "underline", colour: 1, note: "a sound a person makes" },
+                { do: "mark", on: "s", part: "like impatient hands", style: "underline", colour: 2, note: "simile: hands that won't wait" }] },
+        { name: "Name the effect", say: "Both details make the house seem alive. Groaned sounds old and in pain, and impatient hands sound restless, even unfriendly.",
+          pen: [{ do: "write", id: "e", math: false, tag: "what they suggest", text: "alive · old and suffering · restless, unwelcoming" },
+                { do: "link", from: { on: "s", part: "groaned" }, to: { on: "e", part: "old and suffering" }, colour: 1 },
+                { do: "link", from: { on: "s", part: "like impatient hands" }, to: { on: "e", part: "restless, unwelcoming" }, colour: 2 }] },
+        { name: "Build the answer", say: "For two marks: give the impression, then quote one detail for each mark.",
+          pen: [{ do: "write", id: "a", math: false, tag: "your answer", text: "The house seems alive and unwelcoming: it “groaned” like a person in pain, and its shutters slap “like impatient hands”, as if it wants people gone." },
+                { do: "mark", on: "a", part: "alive and unwelcoming", style: "box", colour: 3, note: "impression" },
+                { do: "mark", on: "a", part: "“groaned”", style: "underline", colour: 1 },
+                { do: "mark", on: "a", part: "“like impatient hands”", style: "underline", colour: 2 }] },
+      ],
+      figure: null,
+      answer: { text: "Impression + one quoted detail for each mark.", math: false },
+      chips: ["What's a simile again?", "How do I get full marks?", "Give me one like this"],
+    },
+  },
+  chemistry: {
+    where: "Daily questions · Chemistry · Chemical calculations (mole concept)",
+    html: `<div class="qtext">25 g of calcium carbonate is heated until it fully decomposes.<br><span class="m" style="font-family:Instrument Serif">CaCO<sub>3</sub> → CaO + CO<sub>2</sub></span><br>Calculate the mass of carbon dioxide produced. <span class="small">[A<sub>r</sub>: Ca = 40, C = 12, O = 16]</span></div>`,
+    pin: "25 g of CaCO₃ is heated: CaCO₃ → CaO + CO₂. Calculate the mass of CO₂ produced.",
+    lesson: {
+      steps: [
+        { name: "Mass to moles", say: "First turn the 25 grams of calcium carbonate into moles. Its Mr is 100, so that's 0.25 moles.",
+          pen: [{ do: "show", fig: "a" },
+                { do: "write", id: "m1", math: true, tag: "moles of CaCO₃", text: "M_r(\\mathrm{CaCO_3}) = 40 + 12 + 3(16) = 100" },
+                { do: "write", id: "m2", math: true, text: "n = \\frac{25}{100} = 0.25\\ \\text{mol}" },
+                { do: "mark", on: "m2", part: "0.25", style: "circle", colour: 1 },
+                { do: "show", fig: "b" }] },
+        { name: "Mole ratio", say: "The equation says one calcium carbonate makes one carbon dioxide. One to one, so carbon dioxide is also 0.25 moles.",
+          pen: [{ do: "write", id: "eq", math: true, tag: "the equation", text: "\\mathrm{CaCO_3} \\rightarrow \\mathrm{CaO} + \\mathrm{CO_2}" },
+                { do: "mark", on: "eq", part: "\\mathrm{CaCO_3}", style: "box", colour: 1, note: "1" },
+                { do: "mark", on: "eq", part: "\\mathrm{CO_2}", style: "box", colour: 2, note: "1" },
+                { do: "show", fig: "c" }] },
+        { name: "Moles to mass", say: "Last hop: multiply by the Mr of carbon dioxide, which is 44. That gives 11 grams.",
+          pen: [{ do: "write", id: "m3", math: true, tag: "mass of CO₂", text: "m = 0.25 \\times 44 = 11\\ \\text{g}" },
+                { do: "mark", on: "m3", part: "44", style: "circle", colour: 2, note: "12 + 2(16)" },
+                { do: "show", fig: "d" }] },
+      ],
+      figure: { kind: "flow", title: "The route from your notes",
+        nodes: [{ id: "a", text: "25 g CaCO₃" }, { id: "b", text: "0.25 mol CaCO₃", via: "÷ Mr (100)" },
+                { id: "c", text: "0.25 mol CO₂", via: "ratio 1 : 1" }, { id: "d", text: "11 g CO₂", via: "× Mr (44)", end: true }] },
+      answer: { text: "11\\ \\text{g}", math: true },
+      chips: ["Why turn it into moles?", "What if the ratio was 1 : 2?", "Give me one like this"],
+    },
+  },
+  emath: {
+    where: "Daily questions · E-Math · Quadratic equations and functions",
+    html: `<div class="qtext">Solve <span style="font-style:italic">2x² − 5x − 3 = 0</span>.</div>`,
+    pin: "Solve 2x² − 5x − 3 = 0.",
+    lesson: {
+      steps: [
+        { name: "Split the ends", say: "Use the cross method. Split 2x squared into 2x and x, and minus 3 into 1 and minus 3.",
+          pen: [{ do: "write", id: "q", math: true, tag: "your equation", text: "2x^2 - 5x - 3 = 0" },
+                { do: "mark", on: "q", part: "2x^2", style: "circle", colour: 1, note: "2x · x" },
+                { do: "mark", on: "q", part: "- 3", style: "circle", colour: 2, note: "1 · (−3)" },
+                { do: "show", fig: "split" }] },
+        { name: "Check the middle", say: "Multiply across. 2x times minus 3 is minus 6x, x times 1 is x. Together that's minus 5x, which matches.",
+          pen: [{ do: "show", fig: "cross" }, { do: "mark", on: "q", part: "- 5x", style: "underline", colour: 3, note: "−6x + x ✓" }] },
+        { name: "Factorise and solve", say: "Read the brackets off the cross, then set each bracket to zero. x is minus a half, or 3.",
+          pen: [{ do: "write", id: "f", math: true, tag: "read across the rows", text: "(2x + 1)(x - 3) = 0" },
+                { do: "write", id: "z", math: true, text: "2x + 1 = 0 \\quad\\text{or}\\quad x - 3 = 0" },
+                { do: "write", id: "x", math: true, text: "x = -\\tfrac{1}{2} \\quad\\text{or}\\quad x = 3" }] },
+      ],
+      figure: { kind: "cross", title: "The cross method", left: ["2x", "x"], right: ["+1", "−3"],
+        products: ["2x × (−3) = −6x", "x × (+1) = +x"], sum: "−6x + x = −5x ✓" },
+      answer: { text: "x = -\\tfrac{1}{2}\\ \\text{or}\\ x = 3", math: true },
+      chips: ["What if it won't factorise?", "How do I pick the split?", "Give me one like this"],
+    },
+  },
+  amath: {
+    where: "Daily questions · A-Math · Differentiation and its applications",
+    html: `<div class="qtext">Differentiate <span style="font-style:italic">y = (3x² + 1)⁵</span> with respect to <span style="font-style:italic">x</span>.</div>`,
+    pin: "Differentiate y = (3x² + 1)⁵ with respect to x.",
+    lesson: {
+      steps: [
+        { name: "Spot the inside", say: "This is a bracket to a power, so it's the chain rule. The inside is 3x squared plus 1, and the power is 5.",
+          pen: [{ do: "write", id: "y", math: true, tag: "your function", text: "y = (3x^2 + 1)^5" },
+                { do: "mark", on: "y", part: "3x^2 + 1", style: "box", colour: 1, note: "inside" },
+                { do: "mark", on: "y", part: "5", style: "circle", colour: 2, note: "power" }] },
+        { name: "The rule", say: "From your notes: bring the power down, lower it by one, then multiply by the derivative of the inside.",
+          pen: [{ do: "write", id: "r", math: true, tag: "from your notes", text: "\\frac{dy}{dx} = n(\\text{inside})^{n-1} \\times \\frac{d}{dx}(\\text{inside})" }] },
+        { name: "Put it together", say: "5 comes down, the power drops to 4, and the inside differentiates to 6x.",
+          pen: [{ do: "write", id: "d", math: true, text: "\\frac{dy}{dx} = 5(3x^2 + 1)^4 \\times 6x" },
+                { do: "link", from: { on: "y", part: "3x^2 + 1" }, to: { on: "d", part: "6x" }, colour: 1 },
+                { do: "mark", on: "d", part: "6x", style: "underline", colour: 1, note: "derivative of the inside" }] },
+        { name: "Tidy up", say: "Multiply the 5 by the 6x. The answer is 30x times 3x squared plus 1, to the power 4.",
+          pen: [{ do: "write", id: "t", math: true, text: "\\frac{dy}{dx} = 30x(3x^2 + 1)^4" },
+                { do: "mark", on: "t", part: "30x", style: "circle", colour: 3, note: "5 × 6x" }] },
+      ],
+      figure: null,
+      answer: { text: "\\frac{dy}{dx} = 30x(3x^2 + 1)^4", math: true },
+      chips: ["Why multiply by 6x?", "What about (3x² + 1)⁵ times x?", "Give me one like this"],
+    },
+  },
+};
+
+/* ======================================================================================
+   The player: one for every subject
+   ====================================================================================== */
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const COL = ["#93a284", "#d9984a", "#f08a73", "#86c7e3"];
+const work = $("work"), stage = $("stage"), board = $("board"), g = $("g");
+let Q = null, L = null, ink = null, at = -1, playing = true, muted = false, timers = [], tick = null, started = 0, length = 0, ids = 0;
+let later = (fn, ms) => timers.push(setTimeout(fn, ms));
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function el(tag, at, parent, text) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; parent.appendChild(e); return e; }
+
+/* Every part the pen will touch is wrapped once, before anything is drawn: \htmlId in maths, a span in text. */
+function partsOf(id) {
+  const out = [];
+  for (const s of L.steps) for (const p of s.pen) {
+    if (p.do === "mark" || p.do === "dim") { if (p.on === id) out.push(p.part); }
+    if (p.do === "link") { if (p.from.on === id) out.push(p.from.part); if (p.to.on === id) out.push(p.to.part); }
+  }
+  return [...new Set(out)];
+}
+const pid = (on, part) => "p-" + on + "-" + [...part].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+function lineHTML(w) {
+  /* Each part is swapped for a placeholder first (longest first, never overlapping), so one wrap can't be found inside another. */
+  let src = w.text; const slots = [];
+  for (const part of partsOf(w.id).sort((a, b) => b.length - a.length)) {
+    const i = src.indexOf(part); if (i < 0) continue;                       // not on this line: the mark is dropped
+    src = src.slice(0, i) + "\u0001" + slots.length + "\u0002" + src.slice(i + part.length); slots.push(part);
+  }
+  const fill = (str, wrap) => str.replace(/\u0001(\d+)\u0002/g, (_, k) => wrap(slots[+k]));
+  if (w.math) {
+    try { return katex.renderToString(fill(src, (part) => `\\htmlId{${pid(w.id, part)}}{${part}}`), { trust: true, strict: false, throwOnError: true }); }
+    catch { return katex.renderToString(w.text, { throwOnError: false }); }    // a mark that breaks the maths is dropped, never the line
+  }
+  return fill(esc(src), (part) => `<span class="pt" id="${pid(w.id, part)}">${esc(part)}</span>`);
+}
+
+function box(id) { const n = document.getElementById(id); if (!n) return null; const a = n.getBoundingClientRect(), b = board.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; }
+function stroke(d, color, dur = .8, width = 2.4, now = false) {
+  const p = el("path", { d, stroke: color, "stroke-width": width }, ink);
+  if (!now) { p.style.setProperty("--len", p.getTotalLength()); p.style.setProperty("--dur", dur + "s"); p.classList.add("draw"); }
+  return p;
+}
+function pen(text, x, y, c) { const s = document.createElement("span"); s.className = "pen c" + c; s.textContent = text; s.style.left = x + "px"; s.style.top = y + "px"; board.appendChild(s); requestAnimationFrame(() => s.classList.add("on")); }
+
+const ACT = {                                  // how long each pen action takes when he watches it
+  write: 1300, mark: 900, link: 800, dim: 400, show: 900,
+};
+function act(p, now) {
+  if (p.do === "write") {
+    const row = document.createElement("div"); row.className = "row"; row.id = "row-" + p.id;
+    row.innerHTML = (p.tag ? `<span class="tag">${esc(p.tag)}</span>` : "") + `<div class="ex ${p.math ? "math" : "text"}" id="ex-${p.id}">${lineHTML(p)}</div>`;
+    board.insertBefore(row, $("done"));
+    [...board.querySelectorAll(".row")].forEach((r) => r !== row && r.classList.add("past"));
+    requestAnimationFrame(() => { row.classList.add("on"); const e = $("ex-" + p.id); if (now) e.classList.add("now"); else { e.style.setProperty("--dur", Math.min(2.6, .5 + p.text.length * .03) + "s"); e.classList.add("w"); } });
+    return;
+  }
+  if (p.do === "mark") {
+    const id = pid(p.on, p.part), n = $(id), r = box(id); if (!n || !r) return;
+    n.classList.add("pt", "c" + p.colour); n.parentElement.closest(".row")?.classList.remove("past");
+    const c = COL[p.colour] || COL[1];
+    if (p.style === "circle") {
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, rx = r.w / 2 + 10, ry = r.h / 2 + 6; let d = "";
+      for (let t = 0; t <= 1.12; t += .02) { const a = -2.2 + t * Math.PI * 2, wob = 1 + .05 * Math.sin(t * 9); d += (t ? "L" : "M") + (cx + Math.cos(a) * rx * wob).toFixed(1) + " " + (cy + Math.sin(a) * ry * wob).toFixed(1); }
+      stroke(d, c, .9, 2.4, now);
+    } else if (p.style === "box") {
+      const x0 = r.x - 5, y0 = r.y - 3, x1 = r.x + r.w + 5, y1 = r.y + r.h + 3;
+      stroke(`M${x0} ${y0 + 2} L${x1} ${y0} L${x1 + 1} ${y1} L${x0 - 1} ${y1 + 1} Z`, c, .9, 2, now);
+    } else {
+      stroke(`M${r.x - 2} ${r.y + r.h + 2} Q${r.x + r.w / 2} ${r.y + r.h + 6} ${r.x + r.w + 3} ${r.y + r.h + 1}`, c, .6, 2.6, now);
+    }
+    if (p.note) later(() => pen(p.note, r.x, r.y + r.h + 4, p.colour), now ? 0 : 500);
+    return;
+  }
+  if (p.do === "dim") { const id = pid(p.on, p.part), r = box(id); $(id)?.classList.add("pt", "dim"); if (p.note && r) pen(p.note, r.x - 4, r.y - 22, 0); return; }
+  if (p.do === "link") {
+    const a = box(pid(p.from.on, p.from.part)), b = box(pid(p.to.on, p.to.part)); if (!a || !b) return;
+    $(pid(p.from.on, p.from.part)).classList.add("pt", "c" + p.colour); $(pid(p.to.on, p.to.part)).classList.add("pt", "c" + p.colour);
+    const c = COL[p.colour] || COL[1], x0 = a.x + a.w / 2, y0 = a.y + a.h + 4, x1 = b.x + b.w / 2, y1 = b.y - 4, my = (y0 + y1) / 2;
+    stroke(`M${x0} ${y0} C${x0} ${my} ${x1} ${my} ${x1} ${y1}`, c, .6, 2, now);
+    later(() => stroke(`M${x1 - 6} ${y1 - 8} L${x1} ${y1} L${x1 + 6} ${y1 - 8}`, c, .25, 2, now), now ? 0 : 550);
+    return;
+  }
+  if (p.do === "show") { const n = g.querySelector(`[data-part="${p.fig}"]`); if (n) n.classList.add("on"); $("wait").style.opacity = 0; }
+}
+
+/* ---------- ready-made figures, drawn by code ---------- */
+const FIG = {
+  forces(f) {
+    g.setAttribute("viewBox", "0 0 560 440");
+    const cx = 280, cy = 220, bw = 120, bh = 90, unit = 14;
+    el("line", { x1: 30, x2: 530, y1: cy + bh / 2, y2: cy + bh / 2, stroke: "#3a4a2b", "stroke-width": 2 }, g);
+    for (let x = 40; x < 530; x += 18) el("line", { x1: x, x2: x - 10, y1: cy + bh / 2, y2: cy + bh / 2 + 10, stroke: "#2c3820", "stroke-width": 1.5 }, g);
+    el("rect", { x: cx - bw / 2, y: cy - bh / 2, width: bw, height: bh, rx: 6, fill: "#192014", stroke: "#93a284", "stroke-width": 2 }, g);
+    el("text", { x: cx, y: cy + 7, "text-anchor": "middle", fill: "#e6efd8", "font-family": "DM Mono", "font-size": 17 }, g, f.body.label);
+    const arrow = (fc, colour, thick, dy = 0) => {
+      const grp = el("g", { class: "fp", "data-part": fc.id }, g), c = fc.colour === 0 ? "#93a284" : colour;
+      const rad = fc.dir * Math.PI / 180, dx = Math.cos(rad), dyv = -Math.sin(rad);
+      const sx = cx + dx * (bw / 2), sy = cy + dy + dyv * (bh / 2), len = fc.size * unit;
+      const ex = sx + dx * len, ey = sy + dyv * len;
+      el("line", { x1: sx, y1: sy, x2: ex, y2: ey, stroke: c, "stroke-width": thick, "stroke-linecap": "round" }, grp);
+      const hx = -dx * 14, hy = -dyv * 14, px = -dyv * 8, py = dx * 8;
+      el("path", { d: `M${ex} ${ey} L${ex + hx + px} ${ey + hy + py} L${ex + hx - px} ${ey + hy - py} Z`, fill: c }, grp);
+      const lx = ex + dx * 10, ly = ey + dyv * 10 + (Math.abs(dx) > .5 ? -12 : 0);
+      el("text", { x: lx, y: ly, "text-anchor": dx > .5 ? "end" : dx < -.5 ? "start" : "middle", fill: c, "font-family": "Caveat", "font-weight": 700, "font-size": 24 }, grp, fc.label);
+      return grp;
+    };
+    for (const fc of f.forces) {
+      if (fc.pair) {                         // normal force and weight: equal and opposite, shown faint since they cancel
+        const grp = el("g", { class: "fp", "data-part": fc.id, opacity: .55 }, g);
+        const up = arrow({ ...fc, id: fc.id + "-up", dir: 90, label: "normal force" }, "#93a284", 2.5); const dn = arrow({ ...fc, id: fc.id + "-dn", dir: 270, label: "weight" }, "#93a284", 2.5);
+        grp.appendChild(up); grp.appendChild(dn); up.classList.add("on"); dn.classList.add("on");
+        el("text", { x: cx + 74, y: cy - bh / 2 - 46, fill: "#93a284", "font-family": "Caveat", "font-size": 20 }, grp, "these cancel out");
+      } else arrow(fc, COL[fc.colour], 4);
+    }
+    const r = arrow({ ...f.resultant, colour: 9 }, "#5dff7a", 6, 96);
+    r.querySelector("line").setAttribute("stroke-dasharray", "2 0"); r.style.filter = "drop-shadow(0 0 6px #5dff7a66)";
+  },
+};
+
+FIG.flow = (f) => {                         // a route: boxes top to bottom, each hop labelled with what you do
+  g.setAttribute("viewBox", "0 0 560 460");
+  const n = f.nodes.length, top = 30, gap = (460 - top - 40) / (n - 1), w = 240, h = 54, x = 150;
+  f.nodes.forEach((nd, i) => {
+    const grp = el("g", { class: "fp", "data-part": nd.id }, g), y = top + i * gap;
+    if (i) {
+      const y0 = top + (i - 1) * gap + h + 4, y1 = y - 6;
+      el("line", { x1: x + w / 2, x2: x + w / 2, y1: y0, y2: y1, stroke: "#93a284", "stroke-width": 2 }, grp);
+      el("path", { d: `M${x + w / 2 - 7} ${y1 - 10} L${x + w / 2} ${y1} L${x + w / 2 + 7} ${y1 - 10}`, fill: "none", stroke: "#93a284", "stroke-width": 2 }, grp);
+      el("text", { x: x + w / 2 + 18, y: (y0 + y1) / 2 + 7, fill: "#d9984a", "font-family": "Caveat", "font-weight": 700, "font-size": 24 }, grp, nd.via);
+    }
+    el("rect", { x, y, width: w, height: h, rx: 12, fill: nd.end ? "#5dff7a14" : "#192014", stroke: nd.end ? "#5dff7a" : "#3a4a2b", "stroke-width": 2 }, grp);
+    el("text", { x: x + w / 2, y: y + h / 2 + 7, "text-anchor": "middle", fill: nd.end ? "#5dff7a" : "#e6efd8", "font-family": "DM Mono", "font-size": 18 }, grp, nd.text);
+  });
+};
+FIG.cross = (f) => {                        // the cross method as he draws it: two columns, two diagonals, products beside
+  g.setAttribute("viewBox", "0 0 560 440");
+  const L = 120, R = 270, Y = [120, 270], T = { fill: "#e6efd8", "font-family": "Instrument Serif", "font-style": "italic", "font-size": 40, "text-anchor": "middle" };
+  const split = el("g", { class: "fp", "data-part": "split" }, g);
+  f.left.forEach((t, i) => el("text", { ...T, x: L, y: Y[i] + 14, fill: "#d9984a" }, split, t));
+  f.right.forEach((t, i) => el("text", { ...T, x: R, y: Y[i] + 14, fill: "#f08a73" }, split, t));
+  const cross = el("g", { class: "fp", "data-part": "cross" }, g);
+  el("line", { x1: L + 36, y1: Y[0] + 4, x2: R - 36, y2: Y[1] - 8, stroke: "#86c7e3", "stroke-width": 2.5 }, cross);
+  el("line", { x1: L + 36, y1: Y[1] - 8, x2: R - 36, y2: Y[0] + 4, stroke: "#86c7e3", "stroke-width": 2.5 }, cross);
+  f.products.forEach((t, i) => el("text", { x: 330, y: Y[i] + 8, fill: "#86c7e3", "font-family": "Caveat", "font-weight": 700, "font-size": 25 }, cross, t));
+  el("line", { x1: 330, x2: 530, y1: 350, y2: 350, stroke: "#3a4a2b", "stroke-width": 1.5 }, cross);
+  el("text", { x: 330, y: 390, fill: "#5dff7a", "font-family": "Caveat", "font-weight": 700, "font-size": 28 }, cross, f.sum);
+};
+
+/* ---------- loading a lesson ---------- */
+function load(k) {
+  Q = QUESTIONS[k]; L = Q.lesson;
+  $("qcard").innerHTML = `<div class="lbl"><b>●</b> ${Q.where}</div>${Q.html}<div class="ans"><span>Your working</span></div><div class="qfoot"><span class="sp"></span><button class="chip">I don't know</button><button class="chip go">Check</button></div>`;
+  $("pinq").textContent = Q.pin;
+  $("body").classList.toggle("wide", !L.figure);
+  $("fig").style.display = L.figure ? "" : "none";
+  $("steps").style.gridTemplateColumns = `repeat(${L.steps.length},1fr)`;
+  $("steps").innerHTML = L.steps.map((s, i) => `<button class="st"><i></i>${i + 1} · ${esc(s.name)}</button>`).join("");
+  [...$("steps").children].forEach((b, i) => (b.onclick = () => { setPlay(true); go(i); }));
+  if (stage.classList.contains("open")) close(true);
+}
+function reset() {
+  timers.forEach(clearTimeout); timers = []; clearInterval(tick); speechSynthesis.cancel(); talk(false);
+  board.innerHTML = `<svg class="ink"></svg><div class="done" id="done"></div>`; ink = board.querySelector(".ink");
+  g.innerHTML = ""; $("wait").style.opacity = 1;
+  if (L.figure) { $("figh").textContent = L.figure.title; $("wait").textContent = "The diagram builds up as Cyph talks."; FIG[L.figure.kind](L.figure); }
+}
+function finish() {
+  const a = L.answer, d = $("done");
+  d.innerHTML = (a ? `<div class="card"><small>Answer</small><div class="${a.math ? "" : "text"}">${a.math ? katex.renderToString(a.text, { throwOnError: false }) : esc(a.text)}</div></div>` : "")
+    + `<div class="more">${L.chips.map((c) => `<button class="chip">${esc(c)}</button>`).join("")}</div>`;
+  requestAnimationFrame(() => d.classList.add("on"));
+}
+
+/* ---------- playing ---------- */
+const stepBtns = () => [...$("steps").children];
+const voice = () => (speechSynthesis.getVoices().find((v) => /en-GB/.test(v.lang)) || speechSynthesis.getVoices().find((v) => /^en/.test(v.lang)));
+function talk(on) { $("face2").classList.toggle("talk", on); }
+function go(i) {
+  if (i < 0 || i >= L.steps.length) return;
+  reset();
+  for (let k = 0; k < i; k++) { const save = later; later = (fn) => fn(); for (const p of L.steps[k].pen) act(p, true); later = save; }
+  at = i; const s = L.steps[i];
+  $("say").innerHTML = `<span>${esc(s.say)}</span>`;
+  stepBtns().forEach((b, k) => { b.classList.toggle("now", k === i); b.classList.toggle("seen", k < i); b.querySelector("i").style.setProperty("--p", "0%"); });
+  let t = 250; for (const p of s.pen) { later(() => act(p, false), t); t += ACT[p.do] || 600; }
+  length = Math.max(t + 900, 1000 + s.say.length * 60); started = Date.now();
+  if (!muted && "speechSynthesis" in window) {
+    const u = new SpeechSynthesisUtterance(s.say); const v = voice(); if (v) u.voice = v; u.rate = 1.02;
+    u.onstart = () => talk(true); u.onend = () => talk(false); speechSynthesis.speak(u);
+  }
+  if (i === L.steps.length - 1) later(finish, t + 600);
+  tick = setInterval(() => {
+    if (!playing) { started += 100; return; }
+    const p = Math.min(1, (Date.now() - started) / length);
+    stepBtns()[i].querySelector("i").style.setProperty("--p", p * 100 + "%");
+    if (p >= 1 && !speechSynthesis.speaking) { clearInterval(tick); if (i < L.steps.length - 1) go(i + 1); else { stepBtns()[i].classList.add("seen"); setPlay(false); } }
+  }, 100);
+}
+function setPlay(on) {
+  playing = on; $("play").setAttribute("aria-label", on ? "Pause" : "Play");
+  $("play").innerHTML = on ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+                           : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>';
+  if (on) speechSynthesis.resume(); else { speechSynthesis.pause(); talk(false); }
+}
+$("play").onclick = () => { if (!playing && at === L.steps.length - 1 && $("done").classList.contains("on")) { setPlay(true); go(0); return; } setPlay(!playing); };
+$("next").onclick = () => { setPlay(true); go(Math.min(at + 1, L.steps.length - 1)); };
+$("prev").onclick = () => { setPlay(true); go(Math.max(at - 1, 0)); };
+$("mute").onclick = () => { muted = !muted; $("mute").setAttribute("aria-pressed", muted); $("waves").style.display = muted ? "none" : ""; if (muted) { speechSynthesis.cancel(); talk(false); } };
+
+function fromTab() { const w = work.getBoundingClientRect(), c = $("cy").getBoundingClientRect(); return { t: c.top - w.top, r: w.right - c.right, b: w.bottom - c.bottom, l: c.left - w.left }; }
+function setInset(v) { for (const k in v) stage.style.setProperty("--" + k, v[k] + "px"); }
+function open() {
+  stage.style.transition = "none"; setInset(fromTab()); stage.classList.add("open"); stage.setAttribute("aria-hidden", "false");
+  reset(); void stage.offsetWidth; stage.style.transition = ""; setInset({ t: 0, r: 0, b: 0, l: 0 });
+  setPlay(true); later(() => go(0), 560);
+}
+function close(instant) {
+  timers.forEach(clearTimeout); timers = []; clearInterval(tick); speechSynthesis.cancel(); talk(false);
+  setInset(fromTab()); stage.setAttribute("aria-hidden", "true");
+  if (instant) stage.classList.remove("open"); else setTimeout(() => stage.classList.remove("open"), 560);
+}
+$("show").onclick = open;
+$("back").onclick = () => close(false);
+document.querySelectorAll(".pick button").forEach((b) => (b.onclick = () => { document.querySelectorAll(".pick button").forEach((x) => x.setAttribute("aria-pressed", x === b)); load(b.dataset.k); }));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && stage.classList.contains("open")) close(false); });
+setPlay(true); load("physics"); speechSynthesis?.getVoices();
+</script>
+</body>
+</html>

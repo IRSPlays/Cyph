@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show me the method, iPad (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0f08;--pn:#141a10;--pn2:#192014;--ln:#2c3820;--ln2:#3a4a2b;--ne:#5dff7a;--tx:#e6efd8;--dim:#93a284;--am:#d9984a;--co:#f08a73;--sk:#86c7e3
+  ;--out:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+body{background:#050704;color:var(--tx);font:400 14px/1.55 "DM Mono",ui-monospace,monospace;padding:24px;display:flex;flex-direction:column;align-items:center;gap:20px}
+.note{max-width:1080px;width:100%;color:var(--dim);font-size:13px}
+.note h1{font:400 26px/1.2 "Instrument Serif",serif;color:var(--tx);margin-bottom:6px}
+.note ul{margin:8px 0 0 18px}.note li{margin:3px 0}.note b{color:var(--tx);font-weight:500}
+.m{font-family:"Instrument Serif",serif;font-style:italic;letter-spacing:.01em}
+.m .r{font-style:normal}
+
+/* the iPad, landscape, at its real size in points */
+.pad{width:1080px;height:810px;background:var(--bg);border-radius:22px;border:10px solid #1d1f1c;display:grid;grid-template-columns:64px 1fr;overflow:hidden;position:relative}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:22px;padding:18px 0;color:var(--dim)}
+.rail i{width:22px;height:22px;border:1.6px solid currentColor;border-radius:6px;display:block}
+.rail i.on{color:var(--ne);box-shadow:0 0 0 7px #5dff7a14}
+.main{display:flex;flex-direction:column;min-width:0;padding:12px 18px 14px}
+
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--ln2);background:var(--pn2);color:var(--tx);font:400 12.5px "DM Mono",monospace;white-space:nowrap;transition:background .2s,border-color .2s,transform .15s}
+.chip:active{transform:scale(.97)}
+.chip.go{background:var(--ne);border-color:var(--ne);color:#0b1a0d;font-weight:500}
+.chip.co{border-color:#5a3a30;color:var(--co)}
+.chip.on{border-color:var(--ne);color:var(--ne)}
+
+/* session top bar, as in daily questions */
+.sess{display:flex;align-items:center;gap:10px;flex:none;padding-bottom:12px}
+.prog{display:flex;gap:4px}
+.prog i{width:22px;height:4px;border-radius:2px;background:var(--ln2)}
+.prog i.d{background:#3e7d4a}.prog i.n{background:var(--ne)}
+.small{font-size:12px;color:var(--dim)}
+.sp{flex:1}
+
+.work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;position:relative}
+
+/* the question card */
+.qcard{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-height:0}
+.lbl{font-size:11.5px;color:var(--dim);display:flex;align-items:center;gap:8px}
+.lbl b{color:var(--am);font-weight:400}
+.qtext{font:400 30px/1.3 "Instrument Serif",serif}
+.qtext .m{font-size:32px}
+.ans{flex:1;border-radius:14px;border:1px dashed var(--ln2);background:repeating-linear-gradient(#0000 0 39px,#2c382066 39px 40px);position:relative}
+.ans span{position:absolute;left:16px;top:10px;font-size:12px;color:var(--dim)}
+.qfoot{display:flex;gap:8px}
+
+/* Ask Cyph, the small tab */
+.cy{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px;min-height:0}
+.cyhd{display:flex;align-items:center;gap:10px}
+.cyhd h4{flex:1;font:400 20px/1 "Instrument Serif",serif}
+.face{flex:none;width:44px;height:44px;border-radius:12px;background:#0d1a10;border:1px solid var(--ln2);display:grid;place-items:center}
+.face svg{width:30px;height:34px}
+.face .mouth{transform-origin:9px 14px;transform-box:view-box}
+.talk .mouth{animation:talk .26s steps(2) infinite}
+@keyframes talk{50%{transform:scaleY(.35)}}
+.bub{font-size:13px;line-height:1.6;background:var(--pn2);border:1px solid var(--ln);border-radius:4px 14px 14px 14px;padding:10px 12px}
+.chips{display:flex;flex-direction:column;gap:6px}
+.chips .chip{justify-content:flex-start;height:36px}
+.pulse{animation:pulse 2s var(--out) infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #5dff7a55}70%{box-shadow:0 0 0 9px #5dff7a00}100%{box-shadow:0 0 0 0 #5dff7a00}}
+.cybar{margin-top:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--ln2);border-radius:12px;padding:6px 6px 6px 12px;background:var(--bg);color:var(--dim);font-size:13px}
+.cybar span{flex:1}
+
+/* ===== the lesson: takes the whole work area ===== */
+.stage{position:absolute;inset:0;z-index:5;background:var(--pn);border:1px solid var(--ln2);border-radius:18px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;
+  clip-path:inset(var(--t,0) var(--r,0) var(--b,0) var(--l,0) round 18px);transition:clip-path .55s var(--out);visibility:hidden}
+.stage.open{visibility:visible}
+
+.pin{display:flex;align-items:center;gap:14px;padding:12px 16px 12px 20px;border-bottom:1px solid var(--ln);background:var(--pn2)}
+.pin small{font-size:11px;color:var(--dim);white-space:nowrap}
+.pin .q{flex:1;min-width:0;font:400 21px/1.2 "Instrument Serif",serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin .q .m{font-size:22px}
+
+.body{display:grid;grid-template-columns:380px minmax(0,1fr);min-height:0}
+
+/* the board: where Cyph writes */
+.board{position:relative;padding:22px 22px 18px 24px;border-right:1px solid var(--ln);display:flex;flex-direction:column;gap:26px;
+  background:radial-gradient(#ffffff0b 1px,#0000 1.3px) 0 0/18px 18px}
+.row{position:relative;opacity:.0;transform:translateY(4px);transition:opacity .4s,transform .4s var(--out)}
+.row.on{opacity:1;transform:none}
+.row.past .ex{opacity:.55}
+.row .tag{font:600 19px/1 "Caveat",cursive;color:var(--dim);margin-bottom:6px;display:block}
+.ex{font:italic 400 40px/1.15 "Instrument Serif",serif;white-space:nowrap;display:inline-block;clip-path:inset(-20px 100% -20px -6px);transition:opacity .4s}
+.ex.w{animation:write var(--dur,1.3s) steps(18) forwards}
+@keyframes write{to{clip-path:inset(-20px -12px -20px -6px)}}
+.ex .r{font-style:normal}
+.ex b{font-weight:400;border-radius:6px;padding:0 3px;margin:0 -3px;transition:color .35s,background .35s}
+.ex b.hl-a{color:var(--am);background:#d9984a1f}
+.ex b.hl-c{color:var(--co);background:#f08a731c}
+.ex b.dimmed{color:#93a28488}
+.ex.form{font-size:34px;color:#cfdcc0}
+.res{font-size:44px}
+.res .eq{color:var(--ne)}
+.pen{font:700 22px/1 "Caveat",cursive;position:absolute;white-space:nowrap;opacity:0;transition:opacity .35s}
+.pen.on{opacity:1}
+.pen.a{color:var(--am)}.pen.c{color:var(--co)}.pen.b{color:var(--dim)}
+.ink{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.ink path,.ink ellipse{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.draw{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:draw var(--dur,.8s) var(--out) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+.done{margin-top:auto;display:flex;flex-direction:column;gap:10px;opacity:0;transform:translateY(6px);transition:opacity .5s,transform .5s var(--out);pointer-events:none}
+.done.on{opacity:1;transform:none;pointer-events:auto}
+.done .card{border:1px solid #5dff7a55;background:#5dff7a10;border-radius:14px;padding:12px 14px;display:flex;align-items:baseline;gap:10px}
+.done .card small{color:var(--dim);font-size:11.5px}
+.done .card .m{font-size:28px;color:var(--ne);font-style:normal}
+.done .more{display:flex;gap:6px;flex-wrap:wrap}
+
+/* the graph */
+.plot{position:relative;padding:16px 18px 10px;display:flex;flex-direction:column;min-width:0}
+.plot h5{font:500 12px "DM Mono",monospace;color:var(--dim);display:flex;gap:8px;align-items:center}
+.plot h5 .m{font-size:17px;color:var(--tx)}
+.plot svg{flex:1;width:100%;min-height:0}
+.ax line,.ax path{stroke:#3a4a2b;stroke-width:1}
+.ax .grid{stroke:#2c382055}
+.ax text{fill:#93a284;font:11px "DM Mono",monospace}
+.curve{fill:none;stroke:var(--ne);stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 6px #5dff7a55)}
+.mid{stroke:var(--co);stroke-width:1.6;stroke-dasharray:6 6;opacity:0;transition:opacity .5s}
+.midl{fill:var(--co);font:700 19px "Caveat",cursive;opacity:0;transition:opacity .5s}
+.br{stroke:var(--am);stroke-width:2.4;fill:none;stroke-linecap:round}
+.brl{fill:var(--am);font:700 26px "Caveat",cursive}
+.pt{fill:var(--bg);stroke:var(--ne);stroke-width:2.2}
+.ptl{fill:var(--tx);font:12px "DM Mono",monospace}
+.fade{opacity:0;transition:opacity .5s}
+.fade.on{opacity:1}
+.plot .wait{position:absolute;inset:40px 18px 40px;display:grid;place-items:center;color:var(--dim);font-size:12.5px;transition:opacity .4s}
+
+/* Cyph's voice: subtitles and the player */
+.cap{border-top:1px solid var(--ln);background:var(--pn2);padding:12px 16px 12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+.say{font-size:15px;line-height:1.5;min-height:45px;display:flex;align-items:center}
+.say .m{font-size:18px}
+.say span{animation:in .35s var(--out)}
+@keyframes in{from{opacity:0;transform:translateY(3px)}}
+.ctl{display:flex;align-items:center;gap:6px}
+.ib{width:40px;height:40px;border-radius:11px;border:1px solid var(--ln2);display:grid;place-items:center;color:var(--tx);background:var(--pn)}
+.ib.big{width:46px;height:46px;background:var(--ne);border-color:var(--ne);color:#0b1a0d}
+.ib svg{width:18px;height:18px}
+.ib[aria-pressed="true"]{color:var(--co);border-color:#5a3a30}
+.steps{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:2px}
+.st{display:flex;flex-direction:column;gap:6px;text-align:left;font-size:11.5px;color:var(--dim);padding:4px 2px}
+.st i{height:3px;border-radius:2px;background:var(--ln2);overflow:hidden;display:block}
+.st i::after{content:"";display:block;height:100%;width:var(--p,0%);background:var(--ne)}
+.st.now{color:var(--tx)}
+.st.seen i::after{width:100%;background:#3e7d4a}
+
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s !important;transition-duration:.01s !important}}
+</style>
+</head>
+<body>
+
+<div class="note">
+  <h1>"Show me the method", on your amplitude question</h1>
+  Tap <b>Show me the method</b> in Cyph's panel. This is a working mockup: it plays, speaks (your browser's voice stands in for Cyph's), pauses and jumps between steps.
+  <ul>
+    <li><b>Whole work area.</b> The lesson covers your work, with your question pinned at the top. <b>Back to my question</b> shrinks it back into the tab.</li>
+    <li><b>Your question, not another one.</b> It goes through <span class="m">y = 3 sin 2x + 1</span> and gives the answer.</li>
+    <li><b>Only what you need.</b> Four short steps, in the form from your notes (<span class="m">y = a sin bx + c</span>): match it, read off <span class="m">|a|</span>, see it on the graph. No mnemonic or quiz. The 2 is shown greyed out as "not needed here".</li>
+    <li><b>Teacher's pen.</b> Cyph writes each line, circles the 3 and links it to <span class="m">a</span>. The graph is drawn by code from your exact function, in degrees like an O-Level paper.</li>
+    <li><b>Read out loud</b>, with subtitles, a mute button and a step bar you can tap.</li>
+  </ul>
+</div>
+
+<div class="pad">
+  <nav class="rail" aria-hidden="true"><i></i><i class="on"></i><i></i><i></i><i></i></nav>
+  <div class="main">
+    <header class="sess">
+      <div class="prog" aria-label="step 4 of 9"><i class="d"></i><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i><i></i><i></i><i></i></div>
+      <span class="small">step 4 of 9</span>
+      <span class="sp"></span>
+      <button class="chip on" id="cyBtn">Hide Cyph</button>
+      <button class="chip">Leave for now</button>
+      <button class="chip co">End</button>
+    </header>
+
+    <div class="work" id="work">
+      <section class="qcard">
+        <div class="lbl"><b>●</b> Daily questions · A-Math · Trigonometric functions</div>
+        <div class="qtext">What is the amplitude of <span class="m">y = 3 sin 2x + 1</span>?</div>
+        <div class="ans"><span>Your working</span></div>
+        <div class="qfoot"><span class="sp"></span><button class="chip">I don't know</button><button class="chip go">Check</button></div>
+      </section>
+
+      <aside class="cy" id="cy">
+        <div class="cyhd">
+          <span class="face" id="face1"><svg viewBox="0 0 18 20" shape-rendering="crispEdges"><rect x="2" y="0" width="3" height="5" fill="#5dff7a"/><rect x="13" y="0" width="3" height="5" fill="#5dff7a"/><rect x="2" y="4" width="14" height="13" fill="#5dff7a"/><rect x="4" y="13" width="10" height="5" fill="#cfe8c7"/><rect x="5" y="8" width="2" height="3" fill="#0b0f08"/><rect x="11" y="8" width="2" height="3" fill="#0b0f08"/><rect class="mouth" x="8" y="13" width="2" height="2" fill="#0b0f08"/></svg></span>
+          <h4>Ask Cyph</h4>
+        </div>
+        <div class="bub">Stuck on this one? I can walk you through it on your own function.</div>
+        <div class="chips">
+          <button class="chip go pulse" id="show">Show me the method</button>
+          <button class="chip">Explain it in simple words</button>
+          <button class="chip">What should my first step be?</button>
+        </div>
+        <div class="cybar"><span>Ask Cyph anything…</span></div>
+      </aside>
+
+      <!-- the lesson -->
+      <section class="stage" id="stage" aria-label="Cyph's lesson" aria-hidden="true">
+        <div class="pin">
+          <small>Your question</small>
+          <div class="q">What is the amplitude of <span class="m">y = 3 sin 2x + 1</span>?</div>
+          <button class="chip" id="back">‹ Back to my question</button>
+        </div>
+
+        <div class="body">
+          <div class="board" id="board">
+            <div class="row" id="r1">
+              <span class="tag">your function</span>
+              <div class="ex" id="ex1">y = <b id="a1">3</b> <span class="r">sin</span> <b id="b1">2</b>x + <b id="c1">1</b></div>
+            </div>
+            <div class="row" id="r2">
+              <span class="tag">the form from your notes</span>
+              <div class="ex form" id="ex2">y = <b id="a2">a</b> <span class="r">sin</span> <b id="b2">b</b>x + <b id="c2">c</b></div>
+            </div>
+            <div class="row" id="r3">
+              <span class="tag">amplitude is the size of a</span>
+              <div class="ex res" id="ex3">amplitude = |<b id="a3">a</b>| <span class="eq">= 3</span></div>
+            </div>
+            <span class="pen a" id="pa">a = 3</span>
+            <span class="pen c" id="pc">c = 1</span>
+            <span class="pen b" id="pb">not needed here</span>
+            <svg class="ink" id="ink"></svg>
+
+            <div class="done" id="done">
+              <div class="card"><small>Answer</small><span class="m">amplitude = 3</span></div>
+              <div class="more">
+                <button class="chip">Why isn't it 4?</button>
+                <button class="chip">What does the 2 do?</button>
+                <button class="chip">Give me one like this</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="plot">
+            <h5>Graph of <span class="m">y = 3 sin 2x + 1</span>, 0° ≤ x ≤ 360°</h5>
+            <svg id="g" viewBox="0 0 560 440" aria-label="graph of y = 3 sin 2x + 1"></svg>
+            <div class="wait" id="wait">The graph comes in step 4.</div>
+          </div>
+        </div>
+
+        <footer class="cap">
+          <span class="face" id="face2"><svg viewBox="0 0 18 20" shape-rendering="crispEdges"><rect x="2" y="0" width="3" height="5" fill="#5dff7a"/><rect x="13" y="0" width="3" height="5" fill="#5dff7a"/><rect x="2" y="4" width="14" height="13" fill="#5dff7a"/><rect x="4" y="13" width="10" height="5" fill="#cfe8c7"/><rect x="5" y="8" width="2" height="3" fill="#0b0f08"/><rect x="11" y="8" width="2" height="3" fill="#0b0f08"/><rect class="mouth" x="8" y="13" width="2" height="2" fill="#0b0f08"/></svg></span>
+          <div class="say" id="say" aria-live="polite"></div>
+          <div class="ctl">
+            <button class="ib" id="prev" aria-label="Previous step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <button class="ib big" id="play" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+            <button class="ib" id="next" aria-label="Next step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></button>
+            <button class="ib" id="mute" aria-label="Mute Cyph" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+          </div>
+          <div class="steps" id="steps">
+            <button class="st"><i></i>1 · Your function</button>
+            <button class="st"><i></i>2 · Match the form</button>
+            <button class="st"><i></i>3 · Read off |a|</button>
+            <button class="st"><i></i>4 · On the graph</button>
+          </div>
+        </footer>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const work = $("work"), stage = $("stage"), board = $("board"), ink = $("ink"), g = $("g");
+
+/* ---------- the graph, drawn from the function itself ---------- */
+const X0 = 52, X1 = 540, Y = (y) => 392 - (y + 3) * 44, X = (d) => X0 + d * (X1 - X0) / 360;
+const f = (d) => 3 * Math.sin(2 * d * Math.PI / 180) + 1;
+function el(tag, at, parent = g, text) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; parent.appendChild(e); return e; }
+function axes() {
+  const ax = el("g", { class: "ax" });
+  for (let y = -2; y <= 4; y++) if (y) { el("line", { class: "grid", x1: X0, x2: X1, y1: Y(y), y2: Y(y) }, ax); el("text", { x: X0 - 10, y: Y(y) + 4, "text-anchor": "end" }, ax, y); }
+  for (let d = 45; d <= 360; d += 45) { el("line", { class: "grid", x1: X(d), x2: X(d), y1: Y(-3), y2: Y(5) }, ax); el("text", { x: X(d), y: Y(0) + 18, "text-anchor": "middle" }, ax, d + "°"); }
+  el("line", { x1: X0, x2: X1 + 6, y1: Y(0), y2: Y(0) }, ax); el("line", { x1: X0, x2: X0, y1: Y(-3), y2: Y(5) - 4 }, ax);
+  el("text", { x: X1 + 4, y: Y(0) - 8, "text-anchor": "end" }, ax, "x");
+  el("text", { x: X0 + 8, y: Y(5) + 6 }, ax, "y");
+  el("text", { x: X0 - 10, y: Y(0) + 16, "text-anchor": "end" }, ax, "0");
+}
+axes();
+let dpath = ""; for (let d = 0; d <= 360; d += 2) dpath += (d ? "L" : "M") + X(d).toFixed(1) + " " + Y(f(d)).toFixed(1);
+const curve = el("path", { class: "curve", d: dpath, style: "opacity:0" });
+const mid = el("line", { class: "mid", x1: X0, x2: X1, y1: Y(1), y2: Y(1) });
+const midl = el("text", { class: "midl", x: X(270) + 50, y: Y(1) - 8, "text-anchor": "middle" }, g, "middle line y = 1");
+function bracket(d, from, to, side) {           // a hand-drawn bracket beside the wave, from the middle line to a peak or a trough
+  const x = X(d) + side * 16, y0 = Y(from), y1 = Y(to), k = side * 7, ym = (y0 + y1) / 2;
+  const grp = el("g", { class: "fade" });
+  el("path", { class: "br", d: `M${x - k} ${y0} Q${x} ${y0} ${x} ${y0 + (y1 - y0) * .12} L${x} ${ym - (y1 - y0) * .06} Q${x} ${ym} ${x + k} ${ym} Q${x} ${ym} ${x} ${ym + (y1 - y0) * .06} L${x} ${y1 - (y1 - y0) * .12} Q${x} ${y1} ${x - k} ${y1}` }, grp);
+  el("text", { class: "brl", x: x + side * 22, y: ym + 8, "text-anchor": "middle" }, grp, "3");
+  return grp;
+}
+const br1 = bracket(45, 1, 4, -1), br2 = bracket(135, 1, -2, 1);
+const pts = el("g", { class: "fade" });
+el("circle", { class: "pt", cx: X(45), cy: Y(4), r: 5 }, pts); el("text", { class: "ptl", x: X(45) + 10, y: Y(4) - 8 }, pts, "(45°, 4)");
+el("circle", { class: "pt", cx: X(135), cy: Y(-2), r: 5 }, pts); el("text", { class: "ptl", x: X(135) - 12, y: Y(-2) + 22, "text-anchor": "end" }, pts, "(135°, −2)");
+el("circle", { class: "pt", cx: X(225), cy: Y(4), r: 5 }, pts); el("circle", { class: "pt", cx: X(315), cy: Y(-2), r: 5 }, pts);
+
+/* ---------- Cyph's pen on the board ---------- */
+function box(id) { const a = $(id).getBoundingClientRect(), b = board.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; }
+function stroke(d, color, dur = .8, width = 2.6) {
+  const p = el("path", { d, stroke: color, "stroke-width": width }, ink);
+  const len = p.getTotalLength(); p.style.setProperty("--len", len); p.style.setProperty("--dur", dur + "s"); p.classList.add("draw"); return p;
+}
+function circle(id, color) {                 // a loose hand-drawn ring, a little more than once around
+  const r = box(id), cx = r.x + r.w / 2, cy = r.y + r.h / 2 + 2, rx = r.w / 2 + 12, ry = r.h / 2 + 4;
+  let d = ""; for (let t = 0; t <= 1.12; t += .02) { const a = -2.2 + t * Math.PI * 2, wob = 1 + .05 * Math.sin(t * 9); d += (t ? "L" : "M") + (cx + Math.cos(a) * rx * wob).toFixed(1) + " " + (cy + Math.sin(a) * ry * wob).toFixed(1); }
+  return stroke(d, color, .9, 2.4);
+}
+function link(from, to, color) {             // a curved arrow from a number down to its letter
+  const a = box(from), b = box(to), x0 = a.x + a.w / 2, y0 = a.y + a.h + 6, x1 = b.x + b.w / 2, y1 = b.y - 4;
+  stroke(`M${x0} ${y0} C${x0 + 4} ${(y0 + y1) / 2} ${x1 - 4} ${(y0 + y1) / 2} ${x1} ${y1}`, color, .6, 2);
+  setTimeout(() => stroke(`M${x1 - 6} ${y1 - 8} L${x1} ${y1} L${x1 + 6} ${y1 - 8}`, color, .25, 2), 550);
+}
+function penAt(id, nextTo, dx, dy) { const r = box(nextTo), p = $(id); p.style.left = (r.x + r.w + dx) + "px"; p.style.top = (r.y + dy) + "px"; p.classList.add("on"); }
+function write(row, ex, dur = 1.3) { $(row).classList.add("on"); const e = $(ex); e.style.setProperty("--dur", dur + "s"); e.classList.remove("w"); void e.offsetWidth; e.classList.add("w"); }
+
+/* ---------- the four steps ---------- */
+const STEPS = [
+  { say: 'Here’s your function: <span class="m">y = 3 sin 2x + 1</span>.',
+    voice: "Here's your function. y equals 3 sin 2x, plus 1.",
+    run() { write("r1", "ex1", 1.4); } },
+  { say: 'It’s in the form from your notes, <span class="m">y = a sin bx + c</span>. So <span class="m">a = 3</span> and <span class="m">c = 1</span>. You don’t need the 2 for this.',
+    voice: "It's in the form from your notes: y equals a sin b x, plus c. So a is 3, and c is 1. You don't need the 2 for this one.",
+    run() {
+      $("r1").classList.add("past"); write("r2", "ex2", 1.1);
+      later(() => { $("a1").classList.add("hl-a"); $("a2").classList.add("hl-a"); link("a1", "a2", "#d9984a"); penAt("pa", "ex2", 16, -2); }, 1300);
+      later(() => { $("c1").classList.add("hl-c"); $("c2").classList.add("hl-c"); link("c1", "c2", "#f08a73"); $("pc").style.left = ($("pa").offsetLeft) + "px"; $("pc").style.top = ($("pa").offsetTop + 26) + "px"; $("pc").classList.add("on"); }, 2900);
+      later(() => { $("b1").classList.add("dimmed"); $("b2").classList.add("dimmed"); const r = box("b1"); $("pb").style.left = (r.x - 6) + "px"; $("pb").style.top = (r.y - 22) + "px"; $("pb").classList.add("on"); }, 4300);
+    } },
+  { say: 'The amplitude is the size of <span class="m">a</span>, the number in front of <span class="m"><span class="r">sin</span></span>. So the amplitude is <b style="color:var(--ne)">3</b>.',
+    voice: "The amplitude is the size of a, the number in front of sin. So the amplitude is 3.",
+    run() {
+      $("r2").classList.add("past"); write("r3", "ex3", 1.3);
+      later(() => { circle("a1", "#d9984a"); $("a3").classList.add("hl-a"); }, 1500);
+    } },
+  { say: 'On the graph, it’s the height from the middle line <span class="m">y = 1</span> up to a peak (4), or down to a trough (−2). The <span class="m">+ 1</span> only moves the wave up. It doesn’t change the amplitude.',
+    voice: "On the graph, it's the height from the middle line, y equals 1, up to a peak at 4, or down to a trough at minus 2. The plus 1 only moves the wave up. It doesn't change the amplitude.",
+    run() {
+      $("r3").classList.add("past"); $("wait").style.opacity = 0;
+      curve.style.opacity = 1; const len = curve.getTotalLength(); curve.style.setProperty("--len", len); curve.style.setProperty("--dur", "2.2s"); curve.classList.remove("draw"); void curve.getBBox(); curve.classList.add("draw");
+      later(() => { mid.style.opacity = 1; midl.style.opacity = 1; }, 2300);
+      later(() => pts.classList.add("on"), 3200);
+      later(() => br1.classList.add("on"), 4200);
+      later(() => br2.classList.add("on"), 5600);
+      later(() => $("done").classList.add("on"), 7600);
+    } },
+];
+
+/* ---------- the player: voice, subtitles, steps ---------- */
+let at = -1, playing = true, muted = false, timers = [], tick = null, started = 0, length = 0;
+let later = (fn, ms) => timers.push(setTimeout(fn, ms));
+const stepBtns = [...$("steps").children];
+const voice = () => (speechSynthesis.getVoices().find((v) => /en-GB/.test(v.lang)) || speechSynthesis.getVoices().find((v) => /^en/.test(v.lang)));
+function talk(on) { $("face2").classList.toggle("talk", on); }
+function reset() {                            // back to a clean board, so any step can be replayed from a known state
+  timers.forEach(clearTimeout); timers = []; clearInterval(tick); speechSynthesis.cancel(); talk(false);
+  ink.innerHTML = "";
+  for (const r of ["r1", "r2", "r3"]) $(r).classList.remove("on", "past");
+  for (const e of ["ex1", "ex2", "ex3"]) { $(e).classList.remove("w"); $(e).style.animation = ""; $(e).style.clipPath = ""; }
+  document.querySelectorAll(".ex b").forEach((b) => b.className = "");
+  document.querySelectorAll(".pen").forEach((p) => p.classList.remove("on"));
+  curve.style.opacity = 0; curve.classList.remove("draw"); curve.style.animation = ""; curve.style.strokeDashoffset = ""; mid.style.opacity = 0; midl.style.opacity = 0;
+  [pts, br1, br2].forEach((x) => x.classList.remove("on")); $("wait").style.opacity = 1; $("done").classList.remove("on");
+}
+function quick(i) {                           // a step that is already behind him: drawn at once, no voice
+  const save = later; later = (fn) => fn(); STEPS[i].run(); later = save;
+  document.querySelectorAll(".draw").forEach((e) => { e.style.animation = "none"; e.style.strokeDashoffset = 0; });
+  document.querySelectorAll(".ex.w").forEach((e) => { e.style.animation = "none"; e.style.clipPath = "inset(-20px -12px -20px -6px)"; });
+}
+function go(i) {
+  if (i < 0 || i >= STEPS.length) return;
+  reset(); for (let k = 0; k < i; k++) quick(k);
+  at = i; const s = STEPS[i];
+  $("say").innerHTML = `<span>${s.say}</span>`;
+  stepBtns.forEach((b, k) => { b.classList.toggle("now", k === i); b.classList.toggle("seen", k < i); b.querySelector("i").style.setProperty("--p", "0%"); });
+  s.run();
+  const minimum = [2600, 6200, 3600, 8600][i];
+  length = Math.max(minimum, 900 + s.voice.length * 62); started = Date.now();
+  if (!muted && "speechSynthesis" in window) {
+    const u = new SpeechSynthesisUtterance(s.voice); const v = voice(); if (v) u.voice = v; u.rate = 1.02;
+    u.onstart = () => talk(true); u.onend = () => talk(false); speechSynthesis.speak(u);
+  }
+  clearInterval(tick);
+  tick = setInterval(() => {
+    if (!playing) { started += 100; return; }
+    const p = Math.min(1, (Date.now() - started) / length);
+    stepBtns[i].querySelector("i").style.setProperty("--p", (p * 100) + "%");
+    if (p >= 1 && !speechSynthesis.speaking) { clearInterval(tick); if (i < STEPS.length - 1) go(i + 1); else { stepBtns[i].classList.add("seen"); setPlay(false); } }
+  }, 100);
+}
+function setPlay(on) {
+  playing = on; $("play").setAttribute("aria-label", on ? "Pause" : "Play");
+  $("play").innerHTML = on ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+                           : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>';
+  if (on) speechSynthesis.resume(); else { speechSynthesis.pause(); talk(false); }
+}
+$("play").onclick = () => { if (!playing && at === STEPS.length - 1 && $("done").classList.contains("on")) { setPlay(true); go(0); return; } setPlay(!playing); };
+$("next").onclick = () => { setPlay(true); go(Math.min(at + 1, STEPS.length - 1)); };
+$("prev").onclick = () => { setPlay(true); go(Math.max(at - 1, 0)); };
+stepBtns.forEach((b, k) => (b.onclick = () => { setPlay(true); go(k); }));
+$("mute").onclick = () => { muted = !muted; $("mute").setAttribute("aria-pressed", muted); $("waves").style.display = muted ? "none" : ""; if (muted) { speechSynthesis.cancel(); talk(false); } };
+
+/* ---------- opening and closing: the panel grows out of Cyph's tab ---------- */
+function fromTab() {
+  const w = work.getBoundingClientRect(), c = $("cy").getBoundingClientRect();
+  return { t: c.top - w.top, r: w.right - c.right, b: w.bottom - c.bottom, l: c.left - w.left };
+}
+function setInset(v) { for (const k in v) stage.style.setProperty("--" + k, v[k] + "px"); }
+function open() {
+  stage.style.transition = "none"; setInset(fromTab()); stage.classList.add("open"); stage.setAttribute("aria-hidden", "false");
+  void stage.offsetWidth; stage.style.transition = ""; setInset({ t: 0, r: 0, b: 0, l: 0 });
+  setPlay(true); setTimeout(() => go(0), 520);
+}
+function close() {
+  reset(); setInset(fromTab()); stage.setAttribute("aria-hidden", "true");
+  setTimeout(() => stage.classList.remove("open"), 560);
+}
+$("show").onclick = open;
+$("back").onclick = close;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && stage.classList.contains("open")) close(); if (e.key === " " && stage.classList.contains("open")) { e.preventDefault(); $("play").click(); } });
+speechSynthesis?.getVoices();
+</script>
+</body>
+</html>
