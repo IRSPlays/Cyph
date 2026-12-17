@@ -17,6 +17,7 @@ import { toast } from "../lib/toast";
 import type { Pic } from "../lib/types";
 import { useTalk } from "../lib/voiceStore";
 import { CyphCanvas } from "../ui/CyphCanvas";
+import { useBriefly } from "./brief";
 import { closeCyph, errText, Icon, Rich, useOver } from "./kit";
 
 const QUICK = ["Plan tomorrow with me", "How's my week looking?", "What do you notice about me lately?", "Quiz me on physics"];
@@ -65,6 +66,7 @@ export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyL
   const file = useRef<HTMLInputElement>(null);
   const talk = useTalk();
   const live = useLive();
+  const said = useBriefly(study?.text ? `${study.mood}|${study.lines?.join("\n") ?? study.text}|${study.replies.map((r) => r.label).join(",")}` : "");
 
   useEffect(() => { if (ov.draft) { setText(ov.draft); setTimeout(() => box.current?.focus(), 350); } }, [ov.draft]);
   useEffect(() => { if (ov.pics.length) setPics(ov.pics); }, [ov.pics]);
@@ -183,7 +185,7 @@ export function Over({ pinned, study, onPin }: { pinned: boolean; study?: StudyL
           return <div key={m.id} style={{ display: "contents" }}>{sep}{row}</div>;
         })}
         {thinking && <div className="ip-msg c ip-think"><i /><i /><i /></div>}
-        {study?.text && (
+        {study?.text && said && (
           <div className="ip-ostudy" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, maxWidth: "100%" }}>
             {study.lines?.length
               ? study.lines.map((t, i) => <div key={i} className="ip-msg c">{stressed(t, study.hot, study.bold)}</div>)

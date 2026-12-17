@@ -185,3 +185,74 @@ def test_cyphs_note_is_written_as_soon_as_an_import_finishes(tmp_path):
     row = st.one("SELECT body FROM chapter_notes WHERE topic_id=?", (tid,))
     assert row and row["body"].startswith("# Rate of reactions")              # written before he opened anything
     assert "Catalysts lower activation energy" in ai.prompts[-1]
+
+
+class SlowAI(FakeAI):
+    """Holds each note until the test lets it go, and counts how many are written at once."""
+    def __init__(self):
+        import threading
+        super().__init__()
+        self.go, self.started, self.now, self.most = threading.Semaphore(0), threading.Semaphore(0), 0, 0
+
+    def generate(self, system, prompt, parts=()):
+        self.now += 1
+        self.most = max(self.most, self.now)
+        self.started.release()
+        self.go.acquire(timeout=10)
+        self.now -= 1
+        return super().generate(system, prompt, parts)
+
+
+def _wait(cond, secs=10):
+    import time
+    end = time.time() + secs
+    while time.time() < end and not cond():
+        time.sleep(0.02)
+    assert cond()
+
+
+def test_imports_queue_their_chapter_notes_and_the_list_shows_it(tmp_path):
+    """His ask, 18 Dec 2026: each import waits its turn for Cyph's note, and he can see it is queued."""
+    st = StudyStore(tmp_path / "study.db")
+    chem = st.subject("Chemistry")
+    ai = SlowAI()
+    svc = StudyService(st, ai, background=True)
+    st.add_note(chem["id"], "Lecture 1", "Rates.", "import", "s1", "Rate of reactions")
+    st.add_note(chem["id"], "Lecture 2", "Salts.", "import", "s2", "Acids, bases and salts")
+    rates, salts = topic_id(st), st.one("SELECT id FROM topics WHERE name='Acids, bases and salts'")["id"]
+    told = []
+    svc.changed = lambda *a: told.append(a)
+    svc.chapters.queue(rates)
+    assert ai.started.acquire(timeout=10)
+    assert told                                                  # his list hears that it started writing
+    svc.chapters.queue(salts)
+    states = {r["topic"]: r["state"] for r in svc.chapters.list(chem["id"])}
+    assert states == {"Rate of reactions": "writing", "Acids, bases and salts": "queued"}
+    assert svc.chapters.get(salts)["state"] == "queued"
+    ai.go.release(); ai.go.release()
+    _wait(lambda: all(r["state"] == "ready" for r in svc.chapters.list(chem["id"])))
+    assert ai.most == 1                                          # one at a time
+
+
+def test_an_import_that_lands_while_its_chapter_is_written_is_in_the_note_after(tmp_path):
+    st = StudyStore(tmp_path / "study.db")
+    chem = st.subject("Chemistry")
+    ai = SlowAI()
+    svc = StudyService(st, ai, background=True)
+    st.add_note(chem["id"], "Lecture 1", "Rates.", "import", "s1", "Rate of reactions")
+    tid = topic_id(st)
+    svc.chapters.queue(tid)
+    assert ai.started.acquire(timeout=10)
+    st.add_note(chem["id"], "Lecture 2", "Catalysts.", "import", "s2", "Rate of reactions")
+    svc.chapters.queue(tid)
+    ai.go.release(); ai.go.release()
+    _wait(lambda: len(ai.prompts) == 2 and svc.chapters.get(tid)["state"] == "ready")
+    assert "Catalysts." in ai.prompts[-1]
+
+
+def test_a_new_import_tries_a_failed_chapter_again(tmp_path):
+    st, chem, svc, ai = setup(tmp_path)
+    tid = topic_id(st)
+    svc.chapters._failed[tid] = "Cyph could not write this chapter just now."
+    svc.chapters.queue(tid)
+    assert svc.chapters.get(tid)["state"] == "ready"

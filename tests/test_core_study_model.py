@@ -311,3 +311,42 @@ def test_only_what_he_waits_on_uses_the_fast_model():
         assert "generate_fast(" in src and ".generate(" not in src.replace("ai.generate_fast", "") and "generate_light(" not in src, f
     for f in slow:
         assert "generate_fast(" not in inspect.getsource(f), f
+
+
+def test_cyphs_notes_are_written_by_nemotron(monkeypatch):
+    """His choice, 18 Dec 2026: Nemotron's notes are easier to read than Ember's."""
+    from cyph.core.study import generate_note
+    sent = []
+
+    def handler(req):
+        sent.append(json.loads(req.content)["model"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "# Rates"}}]})
+
+    ai = _fast_ai(monkeypatch, handler)
+    assert generate_note(ai, "sys", "write the note") == "# Rates"
+    assert sent == ["nvidia/nemotron-3.5-super-vl:free"]
+
+
+def test_when_nemotron_cannot_write_the_note_ember_does(monkeypatch):
+    from cyph.core.study import generate_note
+    sent = []
+
+    def handler(req):
+        m = json.loads(req.content)["model"]
+        sent.append(m)
+        if m.startswith("nvidia/"):
+            return httpx.Response(429, json={"error": {"code": 429, "message": "free-models-per-day"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "# From Ember"}}]})
+
+    ai = _fast_ai(monkeypatch, handler)
+    assert generate_note(ai, "sys", "write the note") == "# From Ember"
+    assert sent[-1] == "meta/muse-ember-1.1"
+
+
+def test_an_ai_without_nemotron_just_writes_the_note():
+    from cyph.core.study import generate_note
+
+    class Plain:
+        def generate(self, system, prompt, parts=()):
+            return "plain"
+    assert generate_note(Plain(), "s", "p") == "plain"

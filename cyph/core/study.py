@@ -100,6 +100,12 @@ def generate_fast(ai, effort, system, prompt, parts=()):
     return f(effort, system, prompt, parts) if f else generate_at(ai, effort, system, prompt, parts)
 
 
+def generate_note(ai, system, prompt):
+    """Cyph's chapter notes: Nemotron writes them (his choice, 18 Dec 2026: easier to read), Ember when Nemotron can't."""
+    f = getattr(ai, "generate_note", None)
+    return f(system, prompt) if f else ai.generate(system, prompt)
+
+
 def generate_at(ai, effort, system, prompt, parts=()):
     """One answer with its own amount of thinking ("off", "low", "medium"), when the AI can be told (others just answer)."""
     f = getattr(ai, "generate_at", None)
@@ -1527,6 +1533,22 @@ class OpenRouterStudyAI(GeminiStudyAI):
     def generate_at(self, effort: str, system: str, prompt: str, parts=()) -> str:
         return self.generate_fast(effort, system, prompt, parts)
 
+    def generate_note(self, system: str, prompt: str) -> str:
+        """Free Nemotron first; if it is used up or down, paid Ember writes the note instead, so it still gets written."""
+        from .. import openrouter
+        try:
+            text = self._nemotron("", system, prompt)
+            if text:
+                self.last_backend = "openrouter"
+                return text
+        except openrouter.GivenUp:
+            raise
+        except Exception as e:
+            log.warning("study: Nemotron could not write the note (%s), asking Muse Ember", type(e).__name__)
+        text = self._fast(prompt, system=system, parts=[])
+        self.last_backend = "ember"
+        return text
+
     def _nemotron(self, effort: str, system: str, prompt: str, parts=()) -> str:
         from .. import openrouter
         conv = self._parts(parts)
@@ -1960,9 +1982,9 @@ class StudyService:
             tid = (st.one("SELECT topic_id FROM notes WHERE id=?", (note["id"],)) or {"topic_id": None})["topic_id"]
             if tid:                                      # Cyph's note for the chapter starts now, not when he opens it
                 try:
-                    self.chapters.get(tid)
+                    self.chapters.queue(tid)               # waits its turn; the chapter shows "Queued" till then
                 except Exception as e:
-                    log.info("chapter note not started: %s", type(e).__name__)
+                    log.info("chapter note not queued: %s", type(e).__name__)
             return note
         except Exception as e:                           # a failed import is shown on the source, not raised
             msg = str(e) if isinstance(e, StudyError) else f"import failed ({type(e).__name__})"

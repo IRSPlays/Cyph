@@ -23,13 +23,17 @@ export function ChapterCards({ chapters, onOpen }: { chapters: Chapter[]; onOpen
         <section key={s.name} aria-label={s.name} style={tint(s.color)}>
           <h3 className="chn-sub"><i aria-hidden="true" />{s.name}</h3>
           <div className="chn-grid">
-            {s.rows.map((c) => (
+            {s.rows.map((c) => {
+              const busy = c.state === "queued" || c.state === "writing";
+              return (
               <button key={c.topic_id} className={"chn-card" + (c.ready ? "" : " wait")} onClick={() => onOpen(c.topic_id)}>
                 <b>{c.topic}</b>
-                <p>{c.ready ? c.first : "This one is not written yet. Open it and Cyph writes it from your imports."}</p>
+                {busy && <span className={"chn-state " + c.state}>{c.state === "queued" ? "Queued" : "Writing…"}</span>}
+                <p>{c.ready ? c.first : busy ? "Cyph is writing this from your imports." : "This one is not written yet. Open it and Cyph writes it from your imports."}</p>
                 <small>{count(c.sources)}{c.edited && <em>edited by you</em>}</small>
               </button>
-            ))}
+              );
+            })}
           </div>
         </section>
       ))}
@@ -52,7 +56,7 @@ export function ChapterIndex({ chapters, open, onOpen }: { chapters: Chapter[]; 
 }
 
 /** Ask the server again only while Cyph is writing; a failed or empty chapter waits for him. */
-export const keepPolling = (state: ChapterNote["state"]) => state === "writing";
+export const keepPolling = (state: ChapterNote["state"]) => state === "writing" || state === "queued";
 
 /** One chapter, set like a printed revision guide. Only the page scrolls; its buttons stay put. `index` sits on its left. */
 export function ChapterView({ note, onSave, onAsk, onBack, onRetry, index, color }: { note: ChapterNote; onSave: (body: string) => Promise<void>; onAsk: () => void; onBack: () => void; onRetry?: () => void; index?: React.ReactNode; color?: string }) {
@@ -74,7 +78,9 @@ export function ChapterView({ note, onSave, onAsk, onBack, onRetry, index, color
         <article className="chn-page" key={note.topic_id}>
           <h2>{note.topic}</h2>
           {note.sources.length > 0 && <p className="chn-src">Written from {note.sources.join(", ")}{note.edited ? ". Edited by you; new imports are added at the end." : ""}</p>}
-          {note.state === "writing"
+          {note.state === "queued"
+            ? <p className="chn-src"><span className="ip-spin" /> Queued. Cyph writes this after the chapters before it.</p>
+            : note.state === "writing"
             ? <p className="chn-src"><span className="ip-spin" /> Loading notes…</p>
             : note.state === "failed"
               ? <div className="chn-err">{note.error || "Cyph could not write this chapter just now."} {onRetry && <button onClick={onRetry}>Try again</button>}</div>

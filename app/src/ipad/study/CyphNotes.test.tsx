@@ -50,4 +50,16 @@ describe("Cyph's notes", () => {
     expect(keepPolling("writing")).toBe(true);
     expect((["ready", "failed", "empty"] as const).map((s) => keepPolling(s))).toEqual([false, false, false]);
   });
+  it("shows a chapter waiting its turn as queued, and one being written as writing (his ask, 18 Dec 2026)", () => {
+    const html = renderToStaticMarkup(<ChapterCards chapters={[{ ...ch("Redox"), state: "writing" }, { ...ch("Salts", "Chemistry", false), state: "queued" }, ch("Forces", "Physics")]} onOpen={() => {}} />);
+    expect(html).toContain('class="chn-state queued">Queued<');
+    expect(html).toContain('class="chn-state writing">Writing…<');
+    expect(html.match(/chn-state/g)?.length).toBe(2);
+    expect(html).not.toContain("not written yet");
+  });
+  it("says a queued chapter is coming and keeps checking on it", () => {
+    const html = renderToStaticMarkup(<ChapterView note={{ topic_id: "t", topic: "Salts", state: "queued", body: "", edited: false, sources: ["L1"], updated: null }} onSave={async () => {}} onAsk={() => {}} onBack={() => {}} />);
+    expect(html).toContain("Queued. Cyph writes this after the chapters before it.");
+    expect(keepPolling("queued")).toBe(true);
+  });
 });

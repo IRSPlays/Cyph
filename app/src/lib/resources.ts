@@ -48,6 +48,11 @@ export const studyChecks = (days = 7) => resource(`study:checks:${days}`, ["stud
 export const studyMistakes = (subject?: string) => resource(`study:mistakes:${subject ?? ""}`, ["study"], () => api.studyMistakes(subject));
 export const studyCheck = (pid: string) => resource(`study:check:${pid}`, ["study"], () => api.studyCheck(pid));
 export const studyPageRes = (pid: string) => resource(`study:page:${pid}`, ["study"], () => api.studyPage(pid));
+/** A board's picture for its gallery card; `stamp` (when it changed, how many items) asks again only after a change. */
+export const boardPreview = (bid: string, stamp: string) => resource(`study:boardpv:${bid}:${stamp}`, [], async () => {
+  const f = await api.studyBoardPreview(bid);
+  return f.data ? `data:${f.mime};base64,${f.data}` : "";
+});
 export const pageImage = (fid: string) => resource(`study:file:${fid}`, [], async () => {
   const f = await api.studyFile(fid);
   return `data:${f.mime};base64,${f.data}`;

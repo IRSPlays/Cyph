@@ -3,7 +3,7 @@
    Tapping one opens it; "…" renames it, moves it to another subject or topic, or deletes it. */
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
-import { studyBoards, studyNotebooks, studyTopics } from "../../lib/resources";
+import { boardPreview, studyBoards, studyNotebooks, studyTopics } from "../../lib/resources";
 import { ago, shelfGroups, type ShelfGroup, type ShelfItem, type ShelfSubject } from "../../lib/shelf";
 import { invalidate, useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
@@ -17,9 +17,10 @@ const count = (v?: number | unknown[]) => (Array.isArray(v) ? v.length : v ?? 0)
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** What the shelf shows, from groups made by shelfGroups. Pure, so it renders in tests without a server. */
-export function ShelfView<T extends Row>({ kind, groups, now, onOpen, onEdit, onNew }: {
+export function ShelfView<T extends Row>({ kind, groups, now, onOpen, onEdit, onNew, cover }: {
   kind: ShelfKind; groups: ShelfGroup<T>[]; now?: Date;
   onOpen: (id: string) => void; onEdit: (it: T) => void; onNew: (subject?: string, topic?: string) => void;
+  /** each item's cover; the drawn one when not given */ cover?: (it: T) => React.ReactNode;
 }) {
   const [one, many] = WORD[kind];
   if (!groups.length) return (
@@ -44,7 +45,7 @@ export function ShelfView<T extends Row>({ kind, groups, now, onOpen, onEdit, on
                   return (
                     <div key={it.id} className="shf-item">
                       <button className="shf-open" aria-label={`Open ${it.title}`} onClick={() => onOpen(it.id)}>
-                        <span className={"shf-cover " + kind} aria-hidden="true"><b /><em>{it.title}</em></span>
+                        {cover ? cover(it) : <span className={"shf-cover " + kind} aria-hidden="true"><b /><em>{it.title}</em></span>}
                         <span className="shf-name">{it.title}</span>
                         <small>{plural(n, kind === "notebook" ? "page" : "item")}{it.updated ? ` · ${ago(it.updated, now)}` : ""}</small>
                       </button>
@@ -66,6 +67,17 @@ export function ShelfView<T extends Row>({ kind, groups, now, onOpen, onEdit, on
   );
 }
 
+/** A board's card: a picture of what is really on it (his ask, 18 Dec 2026); the drawn canvas while it loads or when empty. */
+export function BoardCover({ title, src }: { title: string; src: string }) {
+  if (!src) return <span className="shf-cover board" aria-hidden="true"><b /><em>{title}</em></span>;
+  return <span className="shf-cover board pic" aria-hidden="true"><img src={src} alt="" loading="lazy" decoding="async" draggable={false} /></span>;
+}
+
+function LiveBoardCover({ it }: { it: Row }) {
+  const pic = useResource(boardPreview(it.id, `${it.updated ?? ""}:${count(it.items)}`));
+  return <BoardCover title={it.title} src={pic.data ?? ""} />;
+}
+
 /** The shelf with its data: lists from the server, filtered to one subject when the pills pick one. */
 export function Shelf({ kind, subject, subjects, onOpen }: {
   kind: ShelfKind; subject?: string; subjects: ShelfSubject[]; onOpen: (id: string) => void;
@@ -85,7 +97,8 @@ export function Shelf({ kind, subject, subjects, onOpen }: {
       </div>
       {res.error && !res.data && <div className="ip-err">Could not load your {many}. <button className="ip-chip sm" onClick={() => void res.refresh()}>Try again</button></div>}
       {!res.data && !res.error && <div className="shf-skel" aria-label="Loading"><i /><i /><i /></div>}
-      {res.data && <ShelfView kind={kind} groups={groups} onOpen={onOpen} onEdit={(it) => setSheet({ edit: it })} onNew={(s, t) => setSheet({ subject: s ?? subject, topic: t })} />}
+      {res.data && <ShelfView kind={kind} groups={groups} onOpen={onOpen} onEdit={(it) => setSheet({ edit: it })} onNew={(s, t) => setSheet({ subject: s ?? subject, topic: t })}
+        cover={kind === "board" ? (it) => <LiveBoardCover it={it} /> : undefined} />}
       {sheet && <ShelfSheet kind={kind} subjects={subjects} {...sheet} onClose={() => setSheet(null)} onMade={(id) => { setSheet(null); onOpen(id); }} />}
     </>
   );

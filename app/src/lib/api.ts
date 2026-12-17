@@ -163,6 +163,7 @@ export const api = {
   studyLook: (bid: string, ids: string[], ask: LookAsk, question = "") => ipc.api<Look>("POST", `/study/boards/${bid}/look`, { ids, ask, question }),
   studyLookAt: (id: string) => ipc.api<Look>("GET", `/study/looks/${id}`),
   studyLookStop: (id: string) => ipc.api<Look>("POST", `/study/looks/${id}/stop`),
+  studyBoardPreview: (bid: string) => ipc.api<{ mime: string; data: string }>("GET", `/study/boards/${bid}/preview`),
   studyBoardPicture: (bid: string, ids: string[]) => ipc.api<{ mime: string; data: string }>("POST", `/study/boards/${bid}/picture`, { ids }),
   voiceReady: () => ipc.api<{ stt: boolean; tts: boolean }>("GET", "/voice"),
   hear: (pcm: string) => ipc.api<{ text: string }>("POST", "/voice/stt", { pcm }),

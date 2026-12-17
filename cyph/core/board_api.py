@@ -82,6 +82,11 @@ def mount_board_routes(app, svc, auth, guard, changed):
     def look_stop(jid: str, dev: dict = Depends(auth)):
         return guard(lambda: looks.stop(jid))
 
+    @app.get("/study/boards/{bid}/preview")
+    def board_preview(bid: str, dev: dict = Depends(auth)):
+        from .board_preview import preview_of          # the gallery card's picture of the board
+        return guard(lambda: preview_of(svc().store, bid))
+
     @app.post("/study/boards/{bid}/picture")
     def board_picture(bid: str, body: InkIn, dev: dict = Depends(auth)):
         return guard(lambda: picture_of(svc(), bid, body.ids))

@@ -45,3 +45,22 @@ describe("the notebook shelf", () => {
     expect(view("board", [])).toContain("No boards yet");
   });
 });
+
+describe("a board's card in the gallery", () => {
+  it("shows a picture of what is on the board when there is one (his ask, 18 Dec 2026)", async () => {
+    const { BoardCover } = await import("./Shelf");
+    const html = renderToStaticMarkup(<BoardCover title="Rates" src="data:image/jpeg;base64,AAA" />);
+    expect(html).toContain('class="shf-cover board pic"');
+    expect(html).toContain('src="data:image/jpeg;base64,AAA"');
+    expect(html).toContain('alt=""');
+  });
+  it("keeps the drawn cover while the picture loads, or for an empty board", async () => {
+    const { BoardCover } = await import("./Shelf");
+    expect(renderToStaticMarkup(<BoardCover title="Rates" src="" />)).toBe('<span class="shf-cover board" aria-hidden="true"><b></b><em>Rates</em></span>');
+  });
+  it("uses the cover it is given for each board", () => {
+    const html = renderToStaticMarkup(<ShelfView kind="board" groups={shelfGroups(nbs.map((b) => ({ ...b, items: 3 })), S)} now={now} onOpen={noop} onEdit={noop} onNew={noop}
+      cover={(it) => <i className="probe">{it.id}</i>} />);
+    expect(html.match(/class="probe"/g)?.length).toBe(3);
+  });
+});

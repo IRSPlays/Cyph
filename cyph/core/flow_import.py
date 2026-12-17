@@ -348,7 +348,7 @@ def import_freeform_board(svc, src: dict, data: bytes) -> dict:
         png = it.pop("png", None)
         if png is not None:
             it["data"] = {**it["data"], "file_id": st.put_file(f"{src['title']}-p{it['data']['page']}-{n}.png", "image/png", png)}
-    bd = st.add_board(src["subject_id"], src["title"])
+    bd = st.add_board(src["subject_id"], src["title"], src.get("topic_id") or "")      # the topic he chose when importing
     try:
         st.put_items(bd["id"], got["items"])
     except Exception:

@@ -8,7 +8,7 @@ import logging
 import re
 import threading
 
-from .study import CARD_RULES, StudyError, now_iso, sysfor
+from .study import CARD_RULES, StudyError, generate_note, now_iso, sysfor
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,9 @@ class ChapterNotes:
                     "edited INTEGER DEFAULT 0, sources TEXT DEFAULT '[]', updated TEXT)")
         self._busy: set[str] = set()
         self._failed: dict[str, str] = {}      # chapters whose last write failed: not retried until he asks
+        self._queue: list[str] = []            # chapters waiting their turn, oldest first (his ask, 18 Dec 2026)
+        self._again: set[str] = set()          # chapters given a new import while being written: written again after
+        self._working = False
         self._lock = threading.Lock()
 
     def _imports(self, tid: str) -> list[dict]:
@@ -60,8 +63,75 @@ class ChapterNotes:
         for r in rows:
             d = dict(r)
             first = _first_lines(d.pop("body") or "")
-            out.append({**d, "edited": bool(r["edited"]), "ready": r["updated"] is not None, "first": first})
+            out.append({**d, "edited": bool(r["edited"]), "ready": r["updated"] is not None, "first": first,
+                        "state": self._state(d["topic_id"], r["updated"] is not None)})
         return out
+
+    def _state(self, tid: str, written: bool) -> str:
+        if tid in self._busy:
+            return "writing"
+        if tid in self._queue:
+            return "queued"
+        return "ready" if written else ("failed" if tid in self._failed else "waiting")
+
+    def queue(self, tid: str) -> None:
+        """A new import for this chapter: its note joins the queue, one written at a time. A failed one is tried again."""
+        with self._lock:
+            self._failed.pop(tid, None)
+            if tid in self._busy:
+                self._again.add(tid)
+                return
+            if tid not in self._queue:
+                self._queue.append(tid)
+            if self._working:
+                return
+            self._working = True
+        if self.svc.background:
+            threading.Thread(target=self._drain, daemon=True, name="chapter-notes").start()
+        else:
+            self._drain()
+
+    def _drain(self):
+        while True:
+            with self._lock:
+                if not self._queue:
+                    self._working = False
+                    return
+                tid = self._queue.pop(0)
+                self._busy.add(tid)
+            self.svc.changed("study")                   # "Queued" turns to "Writing…" on his list
+            try:
+                self._settle(tid)
+            except Exception:
+                pass                                    # recorded in _failed; shown as "failed"
+            finally:
+                with self._lock:
+                    self._busy.discard(tid)
+                    if tid in self._again:
+                        self._again.discard(tid)
+                        self._queue.append(tid)
+
+    def _settle(self, tid: str) -> None:
+        """Bring one chapter's note up to date: his edited text gets the new imports at the end; otherwise Cyph writes it."""
+        topic = self.st.one("SELECT id, name, subject_id, code FROM topics WHERE id=?", (tid,))
+        if not topic or (topic["code"] or "") == "unfiled":
+            return
+        imports = self._imports(tid)
+        if not imports:
+            return
+        with self._lock:
+            row = self.st.one("SELECT * FROM chapter_notes WHERE topic_id=?", (tid,))
+            have = json.loads(row["sources"]) if row else []
+            new = [n for n in imports if n["source_id"] not in have]
+            if row and row["edited"]:
+                if new:
+                    body = row["body"] + "".join(f"\n\n## New from {n['title']}\n\n{n['body']}" for n in new)
+                    self._save(tid, topic["subject_id"], body, True, have + [n["source_id"] for n in new])
+                    self.svc.changed("study")
+                return
+        if row and not new:
+            return
+        self._write(tid, topic["name"], imports)
 
     def get(self, tid: str, retry: bool = False) -> dict:
         topic = self.st.one("SELECT id, name, subject_id, code FROM topics WHERE id=?", (tid,))
@@ -77,18 +147,13 @@ class ChapterNotes:
                 self._save(tid, topic["subject_id"], body, True, have + [n["source_id"] for n in new])
                 new = []
         failed = self._failed.get(tid)
-        if imports and (not row or new) and (retry or not failed):
-            self._failed.pop(tid, None)
-            if self.svc.background:
-                self._start(tid, topic["name"], imports)
-            else:
-                try:
-                    self._write(tid, topic["name"], imports)
-                except Exception:
-                    pass                                # recorded in _failed; shown as "failed"
+        if imports and (not row or new) and (retry or not failed) and tid not in self._busy and tid not in self._queue:
+            self.queue(tid)
         row = self.st.one("SELECT * FROM chapter_notes WHERE topic_id=?", (tid,))
         if tid in self._busy:
             state = "writing"
+        elif tid in self._queue:
+            state = "queued"
         elif tid in self._failed and not row:
             state = "failed"
         elif not imports and not row:
@@ -99,15 +164,7 @@ class ChapterNotes:
                 "body": row["body"] if row else "", "edited": bool(row and row["edited"]),
                 "sources": [n["title"] for n in imports], "updated": row["updated"] if row else None}
 
-    def _start(self, tid, name, imports):
-        with self._lock:
-            if tid in self._busy:
-                return
-            self._busy.add(tid)
-        threading.Thread(target=self._write, args=(tid, name, imports), daemon=True, name="chapter-note").start()
-
     def _write(self, tid, name, imports):
-        self._busy.add(tid)
         try:
             text, used, left = "", [], []
             for n in imports:
@@ -118,7 +175,7 @@ class ChapterNotes:
                 text += part[:MAX_MATERIAL]
                 used.append(n)
             subj = self.st.one("SELECT name FROM subjects WHERE id=?", (imports[0]["subject_id"],))
-            body = str(self.svc.ai.generate(sysfor(subj["name"] if subj else ""), PROMPT.replace("{topic}", name) + text) or "").strip()
+            body = str(generate_note(self.svc.ai, sysfor(subj["name"] if subj else ""), PROMPT.replace("{topic}", name) + text) or "").strip()
             if not body:
                 raise StudyError("the model wrote nothing")
             if left:                                    # never silently: he can open those imports himself
@@ -134,8 +191,6 @@ class ChapterNotes:
                                  else "Cyph could not write this chapter just now.")
             log.warning("chapter note failed: %s", type(e).__name__)
             raise
-        finally:
-            self._busy.discard(tid)
 
     def _save(self, tid, subject_id, body, edited, sources):
         self.st.run("INSERT OR REPLACE INTO chapter_notes(topic_id, subject_id, body, edited, sources, updated) VALUES(?,?,?,?,?,?)",

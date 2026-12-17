@@ -289,6 +289,12 @@ class TestFlow(Base):
             pass
         self.assertEqual(self.store.boards(self.chem), [])
 
+    def test_a_board_import_is_filed_under_the_topic_he_chose(self):
+        tid = self.store.topic(self.chem, "Rate of reactions", create=True)
+        src = self.svc.import_source(None, "freeform-chem.pdf", "application/pdf", pdf_of(2))
+        self.svc.file_source(src["id"], self.chem, topic_id=tid, mode="board")
+        self.assertEqual(self.store.boards(self.chem)[0]["topic_id"], tid)          # sorted in the gallery, not "No topic yet"
+
     def test_freeform_board_import_never_touches_notes_or_chunks(self):
         src = self.svc.import_source(None, "freeform-chem.pdf", "application/pdf", pdf_of(3))
         filed = self.svc.file_source(src["id"], self.chem, mode="board")
