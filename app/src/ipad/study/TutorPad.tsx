@@ -1,7 +1,7 @@
 /* The Tutor on the iPad (docs/mockups/study3/tutor.html): his questions on the left, the chat in the middle, his working
    with each line marked on the right. Working can also be written here with the Pencil, or taken from a notebook page. */
 import "./shelf.css";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { PAGE_H, PAGE_W } from "../../lib/ink";
 import { MAX_PICS } from "../../lib/pics";
@@ -90,14 +90,14 @@ export function TutorPad({ id, subjects, onOpen, onOpenNote, onAsk }: {
   const teach = <button className="tt-btn" style={{ marginTop: 16 }} onClick={onAsk}>Teach me a topic</button>;
   return (
     <div className={"tt-pad" + (port ? " port" : "")}>
-      <nav className="tt-side" aria-label="Your questions"><button className="tt-btn go" onClick={() => onOpen(null)}>New question</button><Threads subjects={subjects} cur={id} onOpen={onOpen} />{teach}</nav>
+      <TutorSide onNew={() => onOpen(null)} onAsk={onAsk}><Threads subjects={subjects} cur={id} onOpen={onOpen} /></TutorSide>
       <div className="tt-mid">
         {(id || port) && (
           <div className="tt-hd">
             <h3>{id ? chat.data?.title ?? "" : "New question"}</h3>
-            {port && <button className="tt-btn" onClick={() => setList(true)}>Your questions</button>}
-            {port && id && <button className="tt-btn" onClick={() => onOpen(null)}>New</button>}
-            {id && <ChatMenu key={id} id={id} subjects={subjects} onGone={() => onOpen(null)} />}
+            {port && <button className="tt-chip" onClick={() => setList(true)}>Your questions</button>}
+            {port && id && <button className="tt-chip go" onClick={() => onOpen(null)}>+ New</button>}
+            {id && <ChatMenu key={id} id={id} subjects={subjects} onGone={() => onOpen(null)} compact />}
           </div>
         )}
         <Conversation key={id ?? "new"} id={id} device="ipad" beside={!port} extra={<AddWorking chat={id} small />} onOpenNote={onOpenNote} onNew={() => onOpen(null)} onSent={onOpen} />
@@ -105,5 +105,16 @@ export function TutorPad({ id, subjects, onOpen, onOpenNote, onAsk }: {
       {!port && <Working id={id} />}
       {list && <Sheet onClose={() => setList(false)} center><h3 style={{ marginBottom: 12 }}>Your questions</h3><Threads subjects={subjects} cur={id} onOpen={(t) => { setList(false); onOpen(t); }} />{teach}</Sheet>}
     </div>
+  );
+}
+
+/** The left column: his questions, a small New beside the heading, and "Teach me a topic" at the foot. */
+export function TutorSide({ onNew, onAsk, children }: { onNew: () => void; onAsk: () => void; children: ReactNode }) {
+  return (
+    <nav className="tt-side" aria-label="Your questions">
+      <div className="tt-sidehd"><h4>Your questions</h4><button className="tt-chip go" aria-label="New question" onClick={onNew}>+ New</button></div>
+      <div className="tt-sidelist">{children}</div>
+      <button className="tt-link" onClick={onAsk}>Teach me a topic</button>
+    </nav>
   );
 }

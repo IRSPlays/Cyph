@@ -134,8 +134,9 @@ export function usePicker(key: string, then?: () => void) {
 }
 
 /** His message: photos, words (typed or said) and Send. What he has not sent stays here if he leaves or sending fails. */
-export function Composer({ id, device, disabled, placeholder, extra, onSent, focus }: {
+export function Composer({ id, device, disabled, placeholder, extra, onSent, focus, inline }: {
   id: string | null; device: Device; disabled?: boolean; placeholder: string; extra?: ReactNode; onSent?: (id: string) => void;
+  /** the iPad's Tutor page: the buttons sit inside the box (his ask, 18 Dec 2026) */ inline?: boolean;
   /** bumped to put the cursor in the box */ focus?: number;
 }) {
   const key = id ?? "new", d = useDraft(key), pick = usePicker(key), box = useRef<HTMLTextAreaElement>(null);
@@ -157,8 +158,20 @@ export function Composer({ id, device, disabled, placeholder, extra, onSent, foc
       if (!id && here.current) onSent?.(c.id);             // he may have gone somewhere else while it was sending
     } catch (e) { toast(errText(e)); } finally { setBusy(false); }
   };
+  const area = <textarea ref={box} rows={1} value={d.text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setDraft(key, { text: e.target.value })}
+    onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />;
+  const tools = (
+    <div className="tt-tools">
+      {device === "phone" && <button type="button" className="tt-ib" aria-label="Take a photo" onClick={pick.camera}><Ico k="camera" /></button>}
+      <button type="button" className="tt-ib" aria-label={device === "phone" ? "Choose a photo" : "Add a photo"} onClick={pick.gallery}><Ico k={device === "phone" ? "photo" : "camera"} /></button>
+      {mic && <button type="button" className={"tt-ib" + (mic.on ? " rec" : "")} aria-pressed={mic.on} aria-label={mic.on ? "Stop, and put in what I said" : "Say it"} disabled={mic.busy} onClick={mic.tap}>{mic.busy && !mic.on ? <i className="tt-spin" /> : <Ico k={mic.on ? "stop" : "mic"} />}</button>}
+      {extra}
+      {!inline && <span className="tt-sp" />}
+      <button className="tt-ib go" aria-label="Send" disabled={!ready} onClick={() => void send()}>{busy ? <i className="tt-spin" /> : <Ico k="send" />}</button>
+    </div>
+  );
   return (
-    <div className="tt-cmp">
+    <div className={"tt-cmp" + (inline ? " inline" : "")}>
       {d.pics.length > 0 && (
         <div className="tt-pics">
           {d.pics.map((p, i) => (
@@ -166,16 +179,7 @@ export function Composer({ id, device, disabled, placeholder, extra, onSent, foc
           ))}
         </div>
       )}
-      <textarea ref={box} rows={1} value={d.text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setDraft(key, { text: e.target.value })}
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
-      <div className="tt-tools">
-        {device === "phone" && <button type="button" className="tt-ib" aria-label="Take a photo" onClick={pick.camera}><Ico k="camera" /></button>}
-        <button type="button" className="tt-ib" aria-label={device === "phone" ? "Choose a photo" : "Add a photo"} onClick={pick.gallery}><Ico k={device === "phone" ? "photo" : "camera"} /></button>
-        {mic && <button type="button" className={"tt-ib" + (mic.on ? " rec" : "")} aria-pressed={mic.on} aria-label={mic.on ? "Stop, and put in what I said" : "Say it"} disabled={mic.busy} onClick={mic.tap}>{mic.busy && !mic.on ? <i className="tt-spin" /> : <Ico k={mic.on ? "stop" : "mic"} />}</button>}
-        {extra}
-        <span className="tt-sp" />
-        <button className="tt-ib go" aria-label="Send" disabled={!ready} onClick={() => void send()}>{busy ? <i className="tt-spin" /> : <Ico k="send" />}</button>
-      </div>
+      {inline ? <div className="tt-box">{area}{tools}</div> : <>{area}{tools}</>}
       {pick.inputs}
     </div>
   );
@@ -256,7 +260,7 @@ export function Conversation({ id, device, beside, extra, onOpenNote, onNew, onS
         </div>
       )}
       {pick.inputs}
-      <Composer key={id ?? "new"} id={id} device={device} disabled={t.run} focus={focus} extra={extra} onSent={onSent}
+      <Composer key={id ?? "new"} id={id} device={device} inline={device === "ipad"} disabled={t.run} focus={focus} extra={extra} onSent={onSent}
         placeholder={id ? (t.run ? "I'm on it. You can add more after." : "Ask about any of this") : "Where are you stuck?"} />
     </div>
   );
@@ -303,7 +307,7 @@ export function Threads({ subjects, cur, onOpen }: { subjects: Subj[]; cur?: str
 }
 
 /** What else can be done with a chat: put it under another subject, or delete it (two taps). */
-export function ChatMenu({ id, subjects, onGone }: { id: string; subjects: Subj[]; onGone: () => void }) {
+export function ChatMenu({ id, subjects, onGone, compact }: { id: string; subjects: Subj[]; onGone: () => void; /** the iPad: Delete waits in the ⋯ menu */ compact?: boolean }) {
   const t = useResource(tutorThread(id)), [sure, setSure] = useState(false);
   useEffect(() => { if (!sure) return; const k = setTimeout(() => setSure(false), 3000); return () => clearTimeout(k); }, [sure]);
   const move = async (subject: string) => { try { tutorThread(id).put(await api.tutorEdit(id, { subject })); void tutorThreads().refresh(); } catch (e) { toast(errText(e)); } };
@@ -311,13 +315,31 @@ export function ChatMenu({ id, subjects, onGone }: { id: string; subjects: Subj[
     if (!sure) return setSure(true);
     try { await api.tutorDelete(id); onGone(); void tutorThreads().refresh(); } catch (e) { toast(errText(e)); }
   };
+  return <ChatMenuView subjectId={t.data?.subject_id ?? ""} subjects={subjects} onMove={(v) => void move(v)} onDrop={() => void drop()} sure={sure} compact={compact} />;
+}
+
+export function ChatMenuView({ subjectId, subjects, onMove, onDrop, sure, compact }: {
+  subjectId: string; subjects: Subj[]; onMove: (subject: string) => void; onDrop: () => void; sure: boolean; compact?: boolean;
+}) {
+  const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    addEventListener("pointerdown", off); addEventListener("keydown", esc);
+    return () => { removeEventListener("pointerdown", off); removeEventListener("keydown", esc); };
+  }, [open]);
+  const del = <button className={(compact ? "tt-mi" : "tt-btn") + (sure ? " bad" : "")} role={compact ? "menuitem" : undefined} onClick={onDrop}>{sure ? "Tap again to delete" : compact ? "Delete this question" : "Delete"}</button>;
   return (
-    <div className="tt-menu">
-      <select aria-label="Subject" value={t.data?.subject_id ?? ""} onChange={(e) => void move(e.target.value)}>
-        {!t.data?.subject_id && <option value="">No subject</option>}
+    <div className={"tt-menu" + (compact ? " compact" : "")} ref={box}>
+      <select aria-label="Subject" value={subjectId} onChange={(e) => onMove(e.target.value)}>
+        {!subjectId && <option value="">No subject</option>}
         {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
-      <button className={"tt-btn" + (sure ? " bad" : "")} onClick={() => void drop()}>{sure ? "Tap again to delete" : "Delete"}</button>
+      {compact
+        ? <><button className="tt-dots" aria-label="More for this question" aria-expanded={open} onClick={() => setOpen(!open)}><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></button>
+            {open && <div className="tt-pop" role="menu">{del}</div>}</>
+        : del}
     </div>
   );
 }

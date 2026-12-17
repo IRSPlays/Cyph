@@ -84,8 +84,7 @@
 .tt-page .tt-acts .go{flex:1 0 100%}.tt-page .tt-acts .tt-btn:not(.go){flex:1}
 
 /* the iPad's page: chats, the chat, his working */
-.tt-pad{flex:1;min-height:0;display:grid;grid-template-columns:220px minmax(0,1fr) 300px;gap:24px}
-.tt-pad>.tt-side{min-height:0;overflow:auto}.tt-side .tt-btn{width:100%;margin-bottom:16px}
+.tt-pad{flex:1;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:16px}
 .tt-pad .tt-conv{max-width:760px;width:100%;margin:0 auto}
 .tt-work{min-height:0;overflow:auto}.tt-work h4{margin-top:8px}
 .tt-hd{display:flex;gap:12px;align-items:center;flex:none;padding-bottom:8px;border-bottom:1px solid var(--ln)}.tt-hd h3{flex:1;min-width:0;font:400 23px/1.2 "Instrument Serif",serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -100,3 +99,52 @@
 .tt-nb{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;max-height:56vh;overflow:auto;padding:4px}
 .tt-nb button{display:block;text-align:left;font:12px/1.4 "DM Mono",monospace;color:var(--dim)}.tt-nb button>div{border-radius:8px;overflow:hidden;margin-bottom:6px}
 @media (prefers-reduced-motion:reduce){.tt-spin{animation-duration:3s}}
+
+/* the iPad's Tutor page, less bulky (docs/mockups/study3/tutor-ipad-compact.html, his ask 18 Dec 2026).
+   Buttons look 32px tall but each one answers a 44px tap; text he types stays 16px so Safari never zooms in. */
+.tt-chip{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;background:var(--pn2);border:1px solid var(--ln2);color:var(--tx);font:400 12.5px "DM Mono",monospace;white-space:nowrap}
+.tt-chip.go{background:var(--ne);border-color:var(--ne);color:#0b1a0d;font-weight:500}
+.tt-chip::after,.tt-pad .tt-acts .tt-btn::after,.tt-dots::after,.tt-pad .tt-cmp.inline .tt-ib::after{content:"";position:absolute;inset:-6px -2px}
+:is(.tt-chip,.tt-link,.tt-dots,.tt-mi,.tt-it):focus-visible{outline:2px solid var(--ne);outline-offset:2px}
+.tt-chip:not(:disabled):active,.tt-dots:active{transform:scale(.96)}
+
+.tt-pad>.tt-side{display:flex;flex-direction:column;min-height:0}
+.tt-sidehd{display:flex;align-items:center;gap:8px;flex:none;padding:2px 0 8px}
+.tt-sidehd h4{flex:1;margin:0;font:500 12px/1.3 "DM Mono",monospace;color:var(--dim)}
+.tt-sidelist{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px}
+.tt-link{flex:none;align-self:flex-start;min-height:40px;padding:0 8px;margin:6px -8px 0;border-radius:8px;color:var(--ne);font:400 12.5px "DM Mono",monospace}
+.tt-pad .tt-list section+section{margin-top:12px}
+.tt-pad .tt-list h4{font-size:11.5px;margin:0 0 2px;color:#c3cfb5}
+.tt-pad .tt-it{min-height:44px;padding:6px 8px;border-radius:8px;font-size:12.5px;line-height:1.35}
+.tt-pad .tt-it small{font-size:11px}
+.tt-pad .tt-it[aria-current]{background:var(--pn2);box-shadow:inset 2px 0 0 var(--ne)}
+
+.tt-pad .tt-hd{gap:8px}.tt-pad .tt-hd h3{font-size:21px}
+.tt-menu.compact{position:relative;gap:6px}
+.tt-menu.compact select{flex:none;max-width:170px;min-height:32px;height:32px;border-radius:9px;padding:0 10px}
+.tt-dots{position:relative;flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;border:1px solid var(--ln2);background:var(--pn2);color:var(--dim);fill:currentColor}
+.tt-dots[aria-expanded="true"]{color:var(--tx);border-color:var(--ne)}
+.tt-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:210px;padding:4px;border-radius:12px;background:var(--pn);border:1px solid var(--ln2);box-shadow:0 12px 32px #0009}
+.tt-mi{display:block;width:100%;min-height:44px;padding:0 12px;border-radius:8px;text-align:left;color:#ff9b8a;font:400 13px "DM Mono",monospace}
+.tt-mi:active{background:#2a1510}.tt-mi.bad{background:#3a1712;color:#ffc2b5}
+
+.tt-pad .tt-feed{gap:14px;padding-bottom:12px}
+.tt-pad .tt-acts{gap:6px;padding-top:8px}
+.tt-pad .tt-acts .tt-btn{position:relative;min-height:32px;height:32px;padding:0 12px;border-radius:9px;font-size:12.5px;gap:6px}
+
+.tt-cmp.inline{padding:8px 0 2px}
+.tt-cmp.inline .tt-box{display:flex;align-items:flex-end;gap:2px;border:1px solid var(--ln2);border-radius:14px;background:var(--ol2);padding:3px 4px 3px 0}
+.tt-cmp.inline .tt-box:focus-within{border-color:var(--ne)}
+.tt-cmp.inline textarea{flex:1;min-width:0;min-height:38px;border:0;border-radius:14px;background:none;padding:8px 12px}
+.tt-cmp.inline .tt-tools{margin:0;gap:2px;flex:none}
+.tt-cmp.inline .tt-ib{position:relative;width:34px;height:34px;border-radius:9px;background:none;border-color:transparent;color:var(--dim)}
+.tt-cmp.inline .tt-ib svg{width:19px;height:19px}
+.tt-cmp.inline .tt-ib:not(:disabled):active{background:var(--pn2)}
+.tt-cmp.inline .tt-ib.rec{background:#3a1712;color:var(--co)}
+.tt-cmp.inline .tt-ib.go{background:var(--ne);color:#0b1a0d;margin-left:2px}
+.tt-cmp.inline .tt-ib.go:disabled{background:var(--pn2);color:var(--dim)}
+
+.tt-pad>.tt-work{display:flex;flex-direction:column}
+.tt-pad>.tt-work>h4{flex:none;margin:2px 0 8px;font-size:12px}
+.tt-pad>.tt-work>.tt-paper{flex:1 0 auto;margin:0}
+
