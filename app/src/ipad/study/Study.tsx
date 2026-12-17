@@ -32,7 +32,7 @@ import "katex/dist/katex.min.css";
 import "./notebook.css";
 import { CyphNotes } from "./CyphNotes";
 import { TutorCard } from "../../study3/Tutor";
-import { asView, isTool, ORDER, PLACES, questionFocus, TOOLS, type View } from "./places";
+import { asView, eyebrow, isTool, ORDER, PLACES, questionFocus, TOOLS, type View } from "./places";
 import { AddWorking, TutorPad } from "./TutorPad";
 
 const TITLE: Record<View, [string, string]> = {
@@ -202,7 +202,7 @@ export function Study() {
     }
     if (view === "tutor") return null;                    // the chat needs the height, and says itself what it is
     const [a, b] = TITLE[view];
-    return { p: SUBJECTED.includes(view) ? (cur ? cur.name : "All subjects") : "Study", h: <>{a} <i>{b}</i></> };
+    return { p: eyebrow(SUBJECTED.includes(view), cur?.name), h: <>{a} <i>{b}</i></> };
   })();
 
   const body = (() => {
@@ -257,7 +257,7 @@ export function Study() {
     <div className="ip-page fill ip-study">
       {!focus && <>
       {(head || (sess && view !== "questions")) && <div className="ip-hd" style={{ marginBottom: 16 }}>
-        {head && <div key={view} className="ip-shead"><p>{head.p}</p><h2>{head.h}</h2></div>}
+        {head && <div key={view} className="ip-shead">{head.p && <p>{head.p}</p>}<h2>{head.h}</h2></div>}
         <span className="ip-sp" />
         {sess && view !== "questions" && <button className="ip-chip go" onClick={() => setView("questions")}>Back to the session</button>}
       </div>}

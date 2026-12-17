@@ -5,6 +5,7 @@
 .tt-row{display:flex;gap:12px;align-items:center}.tt-row.top{align-items:flex-start}.tt-row.g{margin-top:14px;gap:8px;flex-wrap:wrap}
 .tt-row>div{min-width:0;flex:1}
 .tt-face{flex:none;border-radius:16px;background:#0d1a10;border:1px solid var(--ln2);display:block;overflow:hidden}
+.tt-face canvas{width:100% !important;height:100% !important;object-fit:contain;display:block}  /* the whole of him, never cropped: he is 36x40 and never drawn under 2x */
 .tt-spin{flex:none;display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--ln2);border-top-color:var(--ne);animation:tt-turn .9s linear infinite;vertical-align:-2px}
 @keyframes tt-turn{to{transform:rotate(1turn)}}
 .tt-sp{flex:1}

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPad tutor, less bulky (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0f08;--pn:#141a10;--pn2:#192014;--ln:#2c3820;--ln2:#3a4a2b;--ne:#5dff7a;--tx:#e6efd8;--dim:#93a284;--am:#d9984a;--co:#f08a73}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#050704;color:var(--tx);font:400 14px/1.55 "DM Mono",ui-monospace,monospace;padding:24px;display:flex;flex-direction:column;align-items:center;gap:20px}
+.note{max-width:1080px;width:100%;color:var(--dim);font-size:13px}
+.note h1{font:400 26px/1.2 "Instrument Serif",serif;color:var(--tx);margin-bottom:6px}
+.note ul{margin:8px 0 0 18px}.note li{margin:3px 0}.note b{color:var(--tx);font-weight:500}
+
+/* the iPad, landscape, at its real size in points */
+.pad{width:1080px;height:810px;background:var(--bg);border-radius:22px;border:10px solid #1d1f1c;display:grid;grid-template-columns:64px 1fr;overflow:hidden}
+.rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:22px;padding:18px 0;color:var(--dim)}
+.rail i{width:22px;height:22px;border:1.6px solid currentColor;border-radius:6px;display:block}
+.rail i.on{color:var(--ne);box-shadow:0 0 0 7px #5dff7a14}
+.main{display:flex;flex-direction:column;min-width:0;padding:12px 18px 14px}
+
+.tabs{display:flex;gap:2px;align-items:center;border:1px solid var(--ln);border-radius:99px;padding:3px;flex:none;font-size:12.5px;color:var(--dim)}
+.tabs span{padding:5px 12px;border-radius:99px;white-space:nowrap}
+.tabs span.on{background:var(--ne);color:#0b1a0d;font-weight:500}
+.tabs .more{margin-left:auto}
+
+.tt{flex:1;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:16px;margin-top:12px}
+
+/* left: his questions, one line each */
+.side{display:flex;flex-direction:column;min-height:0}
+.side .top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.side h5{flex:1;font:500 12px "DM Mono",monospace;color:var(--dim)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:9px;border:1px solid var(--ln2);background:var(--pn2);color:var(--tx);font:400 12.5px "DM Mono",monospace;white-space:nowrap}
+.chip.go{background:var(--ne);border-color:var(--ne);color:#0b1a0d;font-weight:500}
+.chip.ghost{background:none}
+.subj{font-size:11.5px;color:var(--am);margin:8px 0 2px;display:flex;align-items:center;gap:6px}.subj::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--am)}
+.th{display:block;padding:6px 8px;border-radius:8px;font-size:12.5px;line-height:1.35;color:var(--tx)}
+.th small{display:block;color:var(--dim);font-size:11px}
+.th.on{background:var(--pn2);box-shadow:inset 2px 0 var(--ne)}
+.side .teach{margin-top:auto;font-size:12.5px;color:var(--ne);padding:6px 8px}
+
+/* middle: the conversation */
+.mid{display:flex;flex-direction:column;min-height:0;min-width:0}
+.hd{display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--ln);flex:none}
+.hd h3{flex:1;min-width:0;font:400 21px/1.2 "Instrument Serif",serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--ln2);font-size:12px;color:var(--tx);display:flex;align-items:center;gap:6px}
+.dots{width:28px;height:28px;border-radius:8px;border:1px solid var(--ln2);display:grid;place-items:center;color:var(--dim)}
+.conv{flex:1;min-height:0;overflow:hidden;padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.msg{display:flex;gap:10px;align-items:flex-start}
+.face{flex:none;width:44px;height:44px;border-radius:12px;background:#0d1a10;border:1px solid var(--ln2);display:grid;place-items:center}
+.face svg{width:36px;height:40px;image-rendering:pixelated}
+.bub{min-width:0;font-size:13.5px;line-height:1.6}
+.bub h4{font:500 12.5px "DM Mono",monospace;color:var(--ne);margin:8px 0 2px}
+.m{font-family:"Instrument Serif",serif;font-size:16px;font-style:italic}
+.acts{display:flex;gap:6px;flex-wrap:wrap;flex:none;padding:10px 0 8px}
+.bar{flex:none;display:flex;align-items:center;gap:4px;border:1px solid var(--ln2);border-radius:12px;padding:4px 4px 4px 12px;background:var(--pn)}
+.bar span{flex:1;color:var(--dim);font-size:13px}
+.ic{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--dim)}
+.ic svg{width:18px;height:18px}
+.ic.send{background:var(--ne);color:#0b1a0d}
+
+/* right: his working, full height */
+.work{display:flex;flex-direction:column;min-height:0}
+.work h5{font:500 12px "DM Mono",monospace;color:var(--ne);margin-bottom:6px}
+.paper{flex:1;min-height:0;background:#f6f6f0;color:#222;border-radius:10px;padding:10px 12px;overflow:hidden;font-size:13px}
+.paper .q{color:#666;padding-bottom:6px;border-bottom:1px solid #ddd;margin-bottom:4px}
+.paper li{list-style:none;display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed #e3e3dc;font-family:"Instrument Serif",serif;font-size:16px}
+.paper li em{flex:1}
+.paper li b{font:500 13px "DM Mono",monospace;color:#2e9e4a}
+.paper li.bad{background:#fdeceb;margin:0 -6px;padding:5px 6px;border-radius:6px}.paper li.bad b{color:#d23b2a}
+.paper .f{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.85em;line-height:1.1}
+.paper .f>span:first-child{border-bottom:1px solid currentColor}
+</style>
+</head>
+<body>
+
+<div class="note">
+  <h1>iPad tutor, less bulky</h1>
+  Your 17 Dec question, at the iPad's landscape size. Only the tutor changes. The board, phone and PC stay as they are.
+  <ul>
+    <li><b>Buttons:</b> 30px tall instead of 44px, and side by side in one row. Before, they were four stacked pills.</li>
+    <li><b>New question:</b> a small button next to "Your questions". Before, it was a full-width bar. "Teach me a topic" is a text link at the bottom of the list.</li>
+    <li><b>Your questions:</b> one line each, plus time and status. The left column goes from 220px to 200px.</li>
+    <li><b>The ask box:</b> camera, mic, pen and board sit inside the box. Before, they were a separate row of circles.</li>
+    <li><b>Header:</b> the subject picker is smaller, and Delete moves into the ⋯ menu.</li>
+    <li><b>Spacing:</b> gaps between columns go from 24px to 16px, so the answer gets the width that was wasted.</li>
+    <li><b>Your working</b> fills the full height and shows the maths as maths.</li>
+    <li><b>Cyph:</b> his whole face shows. (Fixed separately on the iPad and phone. In this mockup he is a stand-in drawing.)</li>
+  </ul>
+</div>
+
+<div class="pad">
+  <nav class="rail"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></nav>
+  <div class="main">
+    <div class="tabs"><span>Today</span><span class="on">Tutor</span><span>Questions</span><span>Weak spots</span><span>My notes</span><span>Cyph's notes</span><span>Notebooks</span><span>Boards</span><span class="more">More tools 27</span></div>
+
+    <div class="tt">
+      <nav class="side">
+        <div class="top"><h5>Your questions</h5><span class="chip go">+ New</span></div>
+        <div class="subj">Math</div>
+        <span class="th on">Simplify algebraic fractions<small>6 h ago · carry on</small></span>
+        <span class="th">Indices with negative powers<small>yesterday · done</small></span>
+        <div class="subj" style="--am:#5dc8ff">Physics</div>
+        <span class="th">Pressure in liquids<small>2 days ago · done</small></span>
+        <span class="teach">Teach me a topic</span>
+      </nav>
+
+      <section class="mid">
+        <div class="hd"><h3>Simplify algebraic fractions</h3><span class="sel">Math ▾</span><span class="dots">⋯</span></div>
+        <div class="conv">
+          <div class="msg">
+            <span class="face"><svg viewBox="0 0 18 20" shape-rendering="crispEdges"><rect x="2" y="0" width="3" height="5" fill="#5dff7a"/><rect x="13" y="0" width="3" height="5" fill="#5dff7a"/><rect x="2" y="4" width="14" height="13" fill="#5dff7a"/><rect x="4" y="13" width="10" height="5" fill="#cfe8c7"/><rect x="5" y="8" width="2" height="3" fill="#0b0f08"/><rect x="11" y="8" width="2" height="3" fill="#0b0f08"/><rect x="8" y="13" width="2" height="2" fill="#0b0f08"/></svg></span>
+            <div class="bub">
+              Lines 1 to 4 are right. In line 5 you changed the denominator from <span class="m">(1 − 2<sup>m−n</sup>)(2<sup>n−m</sup> − 1)</span> to <span class="m">(1 − 2<sup>m−n</sup> − 1) − 2<sup>m−n</sup></span>, which is not the same expression. You also dropped the <span class="m">+2<sup>m−n</sup></span> term in the numerator. Line 5 does not follow from line 4, so it cannot be right.
+              <h4>Your next step</h4>
+              Expand the denominator in your line 4 by multiplying out the two brackets.
+              <div style="margin:6px 0" class="m">(1 − 2<sup>m−n</sup>)(2<sup>n−m</sup> − 1) = 2<sup>n−m</sup> − 1 − 2<sup>m−n</sup>·2<sup>n−m</sup> + 2<sup>m−n</sup></div>
+              What is <span class="m">2<sup>m−n</sup>·2<sup>n−m</sup></span>?
+            </div>
+          </div>
+        </div>
+        <div class="acts"><span class="chip go">📷 Send my next line</span><span class="chip">Explain differently</span><span class="chip">Show full solution</span></div>
+        <div class="bar"><span>Ask about any of this</span>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/></svg></span>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18H6zM10 3v18"/></svg></span>
+          <span class="ic send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </div>
+      </section>
+
+      <aside class="work">
+        <h5>Your working</h5>
+        <div class="paper">
+          <div class="q">Simplify <span class="m"><span class="f"><span>1</span><span>1 − 2<sup>m−n</sup></span></span> − <span class="f"><span>1</span><span>2<sup>n−m</sup> − 1</span></span></span></div>
+          <ol>
+            <li><em><span class="f"><span>1</span><span>1 − 2<sup>m−n</sup></span></span> − <span class="f"><span>1</span><span>2<sup>n−m</sup> − 1</span></span></em><b>✓</b></li>
+            <li><em><span class="f"><span>(2<sup>n−m</sup> − 1)</span><span>(1 − 2<sup>m−n</sup>)(2<sup>n−m</sup> − 1)</span></span> − …</em><b>✓</b></li>
+            <li><em>= <span class="f"><span>(2<sup>n−m</sup> − 1) − (1 − 2<sup>m−n</sup>)</span><span>(1 − 2<sup>m−n</sup>)(2<sup>n−m</sup> − 1)</span></span></em><b>✓</b></li>
+            <li><em>= <span class="f"><span>2<sup>n−m</sup> − 1 − 1 + 2<sup>m−n</sup></span><span>(1 − 2<sup>m−n</sup>)(2<sup>n−m</sup> − 1)</span></span></em><b>✓</b></li>
+            <li class="bad"><em>= <span class="f"><span>(2<sup>n−m</sup> − 1) − 2<sup>m−n</sup></span><span>(1 − 2<sup>m−n</sup> − 1) − 2<sup>m−n</sup></span></span></em><b>✗</b></li>
+          </ol>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

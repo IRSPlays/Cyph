@@ -54,3 +54,10 @@ describe("the Study tabs", () => {
       .toEqual(["today", "boards", "papers", "pages", "notes", "tutor", null, null]);
   });
 });
+
+describe("the line above a Study heading", () => {
+  it("names his subject, says Study, or is left out when no subject is picked", async () => {
+    const { eyebrow } = await import("./study/places");
+    expect([eyebrow(true, "Chemistry"), eyebrow(false, "Chemistry"), eyebrow(true, undefined)]).toEqual(["Chemistry", "Study", ""]);
+  });
+});

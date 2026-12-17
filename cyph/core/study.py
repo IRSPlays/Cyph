@@ -1479,8 +1479,8 @@ class ClaudeStudyAI(GeminiStudyAI):
 
 
 class OpenRouterStudyAI(GeminiStudyAI):
-    """Nemotron 3.5 on OpenRouter, and only Nemotron, for the writing, marking, cards and lessons (pictures and PDFs
-    too). Gemini is kept for note search embeddings only: it turns text into numbers and never writes anything."""
+    """Every study job asks paid Muse Ember from Meta first (his choice, 18 Dec 2026: it is much faster), and free
+    Nemotron 3.5 only when Meta cannot answer. Gemini is kept for note search embeddings only."""
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -1504,7 +1504,7 @@ class OpenRouterStudyAI(GeminiStudyAI):
         except Exception as e:
             log.warning("study: Muse Ember could not answer (%s), asking Nemotron", type(e).__name__)
         self.last_backend = "openrouter"
-        return self.generate_at(effort, system, prompt, parts)
+        return self._nemotron(effort, system, prompt, parts)
 
     @staticmethod
     def _parts(parts) -> list:
@@ -1525,6 +1525,9 @@ class OpenRouterStudyAI(GeminiStudyAI):
         return self.generate_at("", system, prompt, parts)
 
     def generate_at(self, effort: str, system: str, prompt: str, parts=()) -> str:
+        return self.generate_fast(effort, system, prompt, parts)
+
+    def _nemotron(self, effort: str, system: str, prompt: str, parts=()) -> str:
         from .. import openrouter
         conv = self._parts(parts)
         try:
@@ -1954,6 +1957,12 @@ class StudyService:
                     st.db.commit()
             st.run("UPDATE sources SET status='ready', error='', title=? WHERE id=?", (title, sid))
             self.changed("study")
+            tid = (st.one("SELECT topic_id FROM notes WHERE id=?", (note["id"],)) or {"topic_id": None})["topic_id"]
+            if tid:                                      # Cyph's note for the chapter starts now, not when he opens it
+                try:
+                    self.chapters.get(tid)
+                except Exception as e:
+                    log.info("chapter note not started: %s", type(e).__name__)
             return note
         except Exception as e:                           # a failed import is shown on the source, not raised
             msg = str(e) if isinstance(e, StudyError) else f"import failed ({type(e).__name__})"

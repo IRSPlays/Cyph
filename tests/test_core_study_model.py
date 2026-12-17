@@ -7,11 +7,13 @@ from cyph import openrouter
 from cyph.core.study import OpenRouterStudyAI
 
 
-def test_study_asks_nemotron_only(monkeypatch):
+def test_the_fallback_is_nemotron_only(monkeypatch):
     sent = []
 
     def handler(req):
         import json
+        if json.loads(req.content)["model"].startswith("meta/"):
+            return httpx.Response(503, json={"error": {"code": 503, "message": "no endpoints"}})
         sent.append(json.loads(req.content))
         return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}], "model": "nvidia/nemotron-3.5-super-vl:free"})
 
@@ -226,7 +228,24 @@ def test_what_he_waits_on_goes_to_paid_muse_ember_from_meta_only(monkeypatch):
     assert b["model"] == "meta/muse-ember-1.1" and "models" not in b          # the paid one: no :free, no other model
     assert b["provider"] == {"order": ["meta"], "allow_fallbacks": False}      # Meta, never Google Vertex
     assert b["reasoning"] == {"effort": "low", "exclude": True}
-    assert ai.generate("sys", "write a lesson") == "fast" and sent[1]["model"] == "nvidia/nemotron-3.5-super-vl:free" and "provider" not in sent[1]
+    assert ai.generate("sys", "write a lesson") == "fast"                       # all study now (his choice, 18 Dec 2026)
+    assert ai.generate_at("medium", "sys", "write Cyph's notes") == "fast"
+    assert [b["model"] for b in sent] == ["meta/muse-ember-1.1"] * 3 and all(b["provider"]["order"] == ["meta"] for b in sent)
+
+
+def test_background_study_jobs_fall_back_to_nemotron_too(monkeypatch):
+    sent = []
+
+    def handler(req):
+        b = json.loads(req.content)
+        sent.append(b["model"])
+        if b["model"].startswith("meta/"):
+            return httpx.Response(503, json={"error": {"code": 503, "message": "no endpoints"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "from nemotron"}}]})
+
+    ai = _fast_ai(monkeypatch, handler)
+    assert ai.generate("sys", "write a lesson") == "from nemotron"
+    assert sent == ["meta/muse-ember-1.1", "nvidia/nemotron-3.5-super-vl:free"]
 
 
 def test_when_meta_is_down_it_falls_back_to_free_nemotron_at_once(monkeypatch):

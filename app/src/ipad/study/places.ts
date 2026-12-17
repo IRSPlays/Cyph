@@ -19,3 +19,6 @@ export const asView = (t: string | null): View | null => (t ? OLD[t] ?? (ORDER.i
 
 /** While a session is open on the Questions page, everything but the question is hidden: sidebar, tabs, Cyph's line. */
 export const questionFocus = (view: string, state: string | undefined) => view === "questions" && state === "open";
+
+/** The small line above a Study heading: his subject, or "Study"; nothing when no subject is picked (his ask, 18 Dec 2026). */
+export const eyebrow = (subjected: boolean, subject: string | undefined): string => (subjected ? subject ?? "" : "Study");

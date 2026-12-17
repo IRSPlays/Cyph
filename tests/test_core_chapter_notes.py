@@ -163,3 +163,25 @@ def test_material_too_long_to_include_is_named(tmp_path, monkeypatch):
     st, chem, svc, ai = setup(tmp_path)
     got = svc.chapters.get(topic_id(st))
     assert "Worksheet" in got["body"].split("\n")[-1] and "too long" in got["body"]
+
+
+def test_cyphs_note_is_written_as_soon_as_an_import_finishes(tmp_path):
+    """His choice, 18 Dec 2026: the chapter note is ready when he opens it, not started then."""
+    import json
+
+    class ImportAI(FakeAI):
+        def generate(self, system, prompt, parts=()):
+            if prompt.startswith("Write ONE revision note"):
+                return super().generate(system, prompt, parts)
+            return json.dumps({"title": "Lecture 3", "topic": "Rate of reactions", "clean_notes": "Catalysts lower activation energy.",
+                               "cards": [], "questions": []})
+
+    st = StudyStore(tmp_path / "study.db")
+    chem = st.subject("Chemistry")
+    ai = ImportAI()
+    svc = StudyService(st, ai, background=False)
+    svc.import_source(chem["id"], "lecture3.txt", "text/plain", text="Catalysts lower activation energy.")
+    tid = topic_id(st)
+    row = st.one("SELECT body FROM chapter_notes WHERE topic_id=?", (tid,))
+    assert row and row["body"].startswith("# Rate of reactions")              # written before he opened anything
+    assert "Catalysts lower activation energy" in ai.prompts[-1]
