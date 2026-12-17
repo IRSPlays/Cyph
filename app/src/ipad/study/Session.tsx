@@ -87,8 +87,10 @@ export function Runner({ view, onView, onExit, onPause, onMore, onPractise, go }
   const [busy, setBusy] = useState(false);
   const [cy, setCy] = useState(false);              // Ask Cyph starts closed: he opens it when he wants to ask
   const [chip, setChip] = useState<{ at: string; text: string } | null>(null);   // a chip tapped under the method, for this step only
-  const sq = view.state === "open" ? view.step?.q : undefined;
-  const method = useMethod(sq ? { id: sq.id, text: sq.text, subject: sq.subject, topic: sq.topic, session: view.id } : null, (c) => { setChip({ at: view.id + ":" + view.pos, text: c }); setCy(true); });
+  const [missed, setMissed] = useState("");          // the card step whose method he watched: it can only be Missed it
+  const sq = view.state === "open" ? view.step?.q : undefined, sc = view.state === "open" ? view.step?.card : undefined;
+  const method = useMethod(sq ? { id: sq.id, text: sq.text, subject: sq.subject, topic: sq.topic, session: view.id }
+    : sc ? { card: sc.id, text: sc.front, subject: sc.subject, topic: sc.topic, session: view.id } : null, (c) => { setChip({ at: view.id + ":" + view.pos, text: c }); setCy(true); });
   const act = async (f: () => Promise<SessionView>) => { if (busy) return; setBusy(true); try { onView(await f()); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
   if (view.state !== "open") return <Done view={view} onExit={onExit} onMore={onMore} go={go} />;
   const st = view.step;
@@ -97,7 +99,7 @@ export function Runner({ view, onView, onExit, onPause, onMore, onPractise, go }
   const ctx = q ? { subject: q.subject, topic: q.topic, question: q.text } : card ? { subject: card.subject, topic: card.topic, question: card.front } : st?.lesson ? { subject: st.subject, topic: st.topic } : {};
   const split = !!q && (q.mode === "full" || q.mode === "paragraph");     // paper on the left, everything else beside it
   const seed = chip?.at === view.id + ":" + view.pos ? chip.text : undefined;
-  const aside = cy ? <AskCyph key={"cy:" + view.id + ":" + view.pos + (seed ?? "")} {...ctx} seed={seed} onMethod={q ? () => method.open?.() : undefined} onClose={() => { setCy(false); setChip(null); }} /> : null;
+  const aside = cy ? <AskCyph key={"cy:" + view.id + ":" + view.pos + (seed ?? "")} {...ctx} seed={seed} onMethod={q ? () => void method.open?.() : card ? () => { const at = view.id + ":" + view.pos; void method.open?.().then((ok) => ok && setMissed(at)); } : undefined} onClose={() => { setCy(false); setChip(null); }} /> : null;
   return (
     <div className="ip-sess">
       <div className="ip-sesstop">
@@ -110,7 +112,7 @@ export function Runner({ view, onView, onExit, onPause, onMore, onPractise, go }
       {st && split
         ? <Step key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} aside={aside} onPractise={onPractise} />
         : <div className={"ip-sgrid" + (cy ? "" : " solo")}>
-            {st ? <Step key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} onPractise={onPractise} /> : <div className="ip-card"><p className="ip-say">That one is gone.</p><button className="ip-chip go" onClick={next}>Next</button></div>}
+            {st ? <Step key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} onPractise={onPractise} missed={missed === view.id + ":" + view.pos} /> : <div className="ip-card"><p className="ip-say">That one is gone.</p><button className="ip-chip go" onClick={next}>Next</button></div>}
             {aside}
           </div>}
       {method.node}
@@ -118,11 +120,11 @@ export function Runner({ view, onView, onExit, onPause, onMore, onPractise, go }
   );
 }
 
-function Step({ sid, step, busy, next, aside, onPractise }: { sid: string; step: SessionStep; busy: boolean; next: () => void; aside?: React.ReactNode; onPractise?: (topicId: string) => void }) {
+function Step({ sid, step, busy, next, aside, onPractise, missed }: { sid: string; step: SessionStep; busy: boolean; next: () => void; aside?: React.ReactNode; onPractise?: (topicId: string) => void; missed?: boolean }) {
   const [res, setRes] = useState<StepResult | null>(step.result);
   const send = async (b: Parameters<typeof api.studyStep>[1]) => { try { const r = await api.studyStep(sid, b); setRes(r); return r; } catch (e) { toast(errText(e)); return null; } };
   const nextBtn = <button className="ip-chip go lg" disabled={busy} onClick={next}>Next</button>;
-  if (step.type === "card" && step.card) return <CardStep card={step.card} res={res} send={send} next={next} busy={busy} />;
+  if (step.type === "card" && step.card) return <CardStep card={step.card} res={res} send={send} next={next} busy={busy} missed={!!missed} />;
   if (step.type === "lesson" && step.lesson) {
     const l = step.lesson;
     return (
@@ -154,9 +156,9 @@ function Step({ sid, step, busy, next, aside, onPractise }: { sid: string; step:
   return <div className="ip-card"><p className="ip-say">That one is gone.</p>{nextBtn}</div>;
 }
 
-function CardStep({ card, res, send, next, busy }: { card: NonNullable<SessionStep["card"]>; res: StepResult | null; send: (b: { grade: number }) => Promise<unknown>; next: () => void; busy: boolean }) {
+function CardStep({ card, res, send, next, busy, missed }: { card: NonNullable<SessionStep["card"]>; res: StepResult | null; send: (b: { grade: number }) => Promise<unknown>; next: () => void; busy: boolean; missed: boolean }) {
   const [flip, setFlip] = useState(!!res);
-  const grade = async (g: number) => { if (await send({ grade: g })) next(); };
+  const grade = async (g: number) => { if (await send({ grade: missed ? 0 : g })) next(); };   // after the method it is always Missed it (the server agrees)
   const flag = async () => { try { const r = await api.studyFlagCard(card.id); toast(r.rule || "Binned."); next(); } catch (e) { toast(errText(e)); } };
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -176,8 +178,9 @@ function CardStep({ card, res, send, next, busy }: { card: NonNullable<SessionSt
       </div>
       <div className="ip-row2" style={{ justifyContent: "center", marginTop: 16 }}>
         {!flip ? <button className="ip-chip go lg" onClick={() => setFlip(true)}>Show answer</button>
-          : <><button className="ip-chip co lg" disabled={busy} onClick={() => void grade(0)}>Missed it</button><button className="ip-chip go lg" disabled={busy} onClick={() => void grade(2)}>Got it</button></>}
+          : <><button className="ip-chip co lg" disabled={busy} onClick={() => void grade(0)}>Missed it</button>{!missed && <button className="ip-chip go lg" disabled={busy} onClick={() => void grade(2)}>Got it</button>}</>}
       </div>
+      {missed && <p className="ip-small" style={{ textAlign: "center", marginTop: 8 }}>You watched the method, so this card counts as Missed it.</p>}
     </div>
   );
 }

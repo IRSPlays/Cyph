@@ -1141,6 +1141,8 @@ class Engine:
 
     def _a_card(self, s, step, body, images):
         rating = _int(body.get("rating"), 0)
+        if step.get("method"):                                         # he watched the method: always Missed it
+            rating = 1
         if rating in (1, 2, 3, 4):                                     # v3 clients send the FSRS rating itself
             got = self.st.review(step["card"], rating)
             return {"grade": 0 if rating == 1 else 2, "rating": rating, **({"stuck": True} if got["stuck"] else {})}
@@ -1367,11 +1369,14 @@ class Engine:
         head = "I checked again. You are right, my bad. Mark given." if changed else "I looked again and I still get the same. It comes back in a few days so we can settle it."
         return {"changed": changed, "score": max(was, score), "max": res["max"], "points": res["points"], "headline": head, "again": True}
 
-    def shown_method(self, sid, question_id) -> bool:
-        """He opened "Show me the method" on the question on screen: that answer counts as needing help, like a hint."""
+    def shown_method(self, sid, question_id=None, card_id=None) -> bool:
+        """He opened "Show me the method" on the step on screen. A question's answer counts as needing help, like a hint;
+        a flashcard is graded Missed it, whatever he taps after."""
         s = self._session(sid)
         step = s["steps"][s["pos"]] if s["pos"] < len(s["steps"]) else None
-        if not step or step["type"] != "question" or step.get("question") != question_id:
+        ok = step and ((card_id and step["type"] == "card" and step.get("card") == card_id)
+                       or (question_id and not card_id and step["type"] == "question" and step.get("question") == question_id))
+        if not ok:
             return False
         step["method"] = True
         self._save(s)

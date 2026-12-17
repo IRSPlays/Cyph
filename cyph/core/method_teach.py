@@ -88,10 +88,14 @@ def from_scheme(points: list[str], answer: str) -> dict | None:
     return lesson
 
 
-def teach(svc, question_id=None, question="", subject_ref=None, topic="", attempt="") -> dict:
+def teach(svc, question_id=None, question="", subject_ref=None, topic="", attempt="", card_id=None) -> dict:
     from .study import StudyError, generate_fast, parse_json, sysfor
     st = svc.store
-    q = st.one("SELECT * FROM questions WHERE id=?", (question_id,)) if question_id else None
+    if card_id:                                                     # a flashcard: its front is the question, its back the model answer
+        c = st.card(card_id)
+        q = {"text": c["front"], "subject_id": c["subject_id"], "topic_id": c["topic_id"], "scheme": "[]", "answer": c["back"]}
+    else:
+        q = st.one("SELECT * FROM questions WHERE id=?", (question_id,)) if question_id else None
     if question_id and not q:
         raise StudyError("no such question", 404)
     text = str(q["text"] if q else question or "").strip()[:4000]

@@ -309,6 +309,17 @@ class TestSession(Base):
         self.eng.answer(v["id"], {"answer": "my try 0.30 g"})
         self.assertEqual(self.store.one("SELECT hints FROM attempts WHERE question_id=?", (qid,))["hints"], 1)
 
+    def test_showing_the_method_on_a_card_grades_it_missed(self):
+        c = self.store.add_card(self.chem, "Balance Al + O2 -> Al2O3", "4Al + 3O2 -> 2Al2O3", "approved", "Moles")
+        v = self.eng.start("phone", "mini")
+        self.assertEqual(v["step"]["card"]["id"], c["id"])
+        self.assertFalse(self.eng.shown_method(v["id"], card_id="another-card"))
+        self.assertFalse(self.eng.shown_method(v["id"], c["id"]))                  # a question id never marks a card
+        self.assertTrue(self.eng.shown_method(v["id"], card_id=c["id"]))
+        r = self.eng.answer(v["id"], {"rating": 4})                                   # he tapped Got it anyway
+        self.assertEqual((r["grade"], r["rating"]), (0, 1))
+        self.assertEqual(self.store.one("SELECT rating FROM reviews WHERE card_id=? ORDER BY id DESC", (c["id"],))["rating"], 1)   # FSRS Again
+
     def test_ending_early_counts_only_if_something_was_done(self):
         self.load("Chemistry")
         v = self.eng.start("phone")
@@ -507,6 +518,17 @@ class TestRoutes(Base):
         r = self.c.post("/study/method", json={"question_id": qid, "question": "q", "session": v["id"]}, headers=self.h)
         self.assertEqual(r.status_code, 200)
         self.assertTrue(self.eng._session(v["id"])["steps"][self.eng._session(v["id"])["pos"]].get("method"))
+
+    def test_the_method_route_marks_a_card_step(self):
+        c = self.store.add_card(self.chem, "Balance Al + O2 -> Al2O3", "4Al + 3O2 -> 2Al2O3", "approved", "Moles")
+        v = self.eng.start("phone", "mini")
+        seen = {}
+        self.svc.method = lambda *a, **k: seen.update(k) or {"recipe": "none", "say": "x", "lesson": None, "chips": [], "subject": None}
+        r = self.c.post("/study/method", json={"card_id": c["id"], "question": "q", "session": v["id"]}, headers=self.h)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(seen.get("card_id"), c["id"])
+        s = self.eng._session(v["id"])
+        self.assertTrue(s["steps"][s["pos"]].get("method"))
 
     def test_the_whole_loop_over_http(self):
         self.assertEqual(self.c.get("/study/now").status_code, 401)

@@ -2136,10 +2136,10 @@ class StudyService:
         chips = [str(c).strip()[:40] for c in got["chips"][:3] if str(c).strip()] if isinstance(got.get("chips"), list) else []
         return {"say": str(got.get("say") or "").strip()[:900] or "Here you go.", "lesson": les, "chips": chips, "subject": sid}
 
-    def method(self, question_id=None, question="", subject_ref=None, topic="", attempt=""):
-        """Show me the method: a pen lesson for his own question (method_teach)."""
+    def method(self, question_id=None, question="", subject_ref=None, topic="", attempt="", card_id=None):
+        """Show me the method: a pen lesson for his own question, or a flashcard (front = the question, back = the answer)."""
         from .method_teach import teach
-        return teach(self, question_id, question, subject_ref, topic, attempt)
+        return teach(self, question_id, question, subject_ref, topic, attempt, card_id=card_id)
 
     def method_flag(self, question_id=None, question="", recipe="", lesson=None, reason=""):
         """"This didn't help": the question, the lesson he saw and why, kept for the test bank (tools/method_bank.py)."""

@@ -179,3 +179,17 @@ def test_the_flag_route(tmp_path, make):
         assert client.post("/study/method/flag", json={"question": ""}, headers=h).status_code == 422
     finally:
         devices.close()
+
+
+def test_a_flashcard_is_taught_from_its_front_and_back(make):
+    svc, ai = make(GOOD)
+    st = svc.store
+    phy = st.subject("Physics")["id"]
+    card = st.add_card(phy, "A 2 kg trolley is pulled by a resultant force of 6 N. Find its acceleration.", "a = F/m = 6/2 = 3 m/s^2", "approved", "Dynamics")
+    out = svc.method(card_id=card["id"])
+    prompt = ai.calls[0][1]
+    assert "HIS QUESTION:\nA 2 kg trolley" in prompt and "MODEL ANSWER: a = F/m = 6/2 = 3 m/s^2" in prompt
+    assert "Subject: Physics" in prompt and "Topic: Dynamics" in prompt and "Resultant force = sum" in prompt   # his notes on the card's topic
+    assert out["lesson"] and out["recipe"] == "physics.forces"
+    with pytest.raises(StudyError):
+        svc.method(card_id="nope")

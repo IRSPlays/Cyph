@@ -112,6 +112,7 @@ class MethodIn(BaseModel):
     topic: str = ""
     attempt: str = ""
     session: Optional[str] = None
+    card_id: Optional[str] = None
 
 
 class MethodFlagIn(BaseModel):
@@ -605,9 +606,9 @@ def add_study_routes(app, d, auth, changed):
     @app.post("/study/method")
     def method(body: MethodIn, dev: dict = Depends(auth)):
         def go():
-            out = svc().method(body.question_id, body.question, body.subject, body.topic, body.attempt)
-            if body.session and body.question_id:
-                eng().shown_method(body.session, body.question_id)
+            out = svc().method(body.question_id, body.question, body.subject, body.topic, body.attempt, card_id=body.card_id)
+            if body.session and (body.question_id or body.card_id):
+                eng().shown_method(body.session, body.question_id, card_id=body.card_id)
             return out
         return guard(go)
 
