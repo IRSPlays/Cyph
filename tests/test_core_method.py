@@ -92,3 +92,21 @@ def test_text_is_cut_to_size_and_a_step_needs_words():
 
 def test_no_lesson_at_all_is_fine():
     assert clean_method(None) == (None, [])
+
+
+def test_the_figure_is_checked_and_show_must_name_one_of_its_parts():
+    les = amplitude()
+    les["figure"] = {"kind": "forces", "forces": [{"id": "p", "dir": 0, "size": 12}, {"id": "f", "dir": 180, "size": 4}],
+                     "resultant": {"id": "r", "size": 9}}
+    les["steps"][0]["pen"] += [{"do": "show", "fig": "p"}, {"do": "show", "fig": "wheel"}]
+    out, problems = clean_method(les)
+    assert out["figure"]["resultant"]["size"] == 8
+    assert out["steps"][0]["pen"][1:] == [{"do": "show", "fig": "p"}]
+    assert problems == ["The resultant force is 8 N, not 9 N.", 'Step 1: "wheel" is not a part of the figure (its parts are p, f, r).']
+
+
+def test_show_with_no_figure_is_dropped():
+    les = amplitude()
+    les["steps"][0]["pen"].append({"do": "show", "fig": "p"})
+    out, problems = clean_method(les)
+    assert len(out["steps"][0]["pen"]) == 1 and problems == ['Step 1: "show" needs a figure, and this lesson has none.']

@@ -8,6 +8,8 @@ to Ember once so it can fix them (spec: docs/superpowers/specs/2026-12-18-method
 """
 from __future__ import annotations
 
+from cyph.core.method_figs import clean_figure
+
 MIN_STEPS, MAX_STEPS = 2, 5
 MAX_PEN = 8                         # actions in one step
 ACTIONS = ("write", "mark", "link", "dim", "show")
@@ -35,8 +37,9 @@ def _balanced(part: str) -> bool:
 class _Board:
     """The lines written so far, for checking the actions that point at them."""
 
-    def __init__(self):
+    def __init__(self, parts: list[str] | None):
         self.lines: dict[str, dict] = {}
+        self.parts = parts
 
     def where(self, on, part, n: int, what: str, problems: list[str]) -> bool:
         on, part = str(on or ""), str(part or "")
@@ -89,8 +92,14 @@ def _pen(p, n: int, board: _Board, problems: list[str]) -> dict | None:
             return None
         return {"do": "link", "from": {"on": str(a["on"]), "part": str(a["part"])}, "to": {"on": str(b["on"]), "part": str(b["part"])},
                 "colour": _colour(p.get("colour"))}
-    fig = _s(p.get("fig"), 30)                               # show: checked against the figure by method_figs
-    return {"do": "show", "fig": fig} if fig else None
+    fig = _s(p.get("fig"), 30)
+    if board.parts is None:
+        problems.append(f'Step {n}: "show" needs a figure, and this lesson has none.')
+        return None
+    if fig not in board.parts:
+        problems.append(f'Step {n}: "{fig}" is not a part of the figure (its parts are {", ".join(board.parts)}).')
+        return None
+    return {"do": "show", "fig": fig}
 
 
 def clean_method(obj) -> tuple[dict | None, list[str]]:
@@ -99,11 +108,11 @@ def clean_method(obj) -> tuple[dict | None, list[str]]:
         return None, []
     if not isinstance(obj, dict) or not isinstance(obj.get("steps"), list):
         return None, ['A lesson needs "steps": a list of 2 to 5 steps.']
-    problems: list[str] = []
+    figure, problems = clean_figure(obj.get("figure"))
     raw = obj["steps"]
     if not MIN_STEPS <= len(raw) <= MAX_STEPS:
         problems.append(f"A lesson needs {MIN_STEPS} to {MAX_STEPS} steps; this one has {len(raw)}.")
-    board, steps = _Board(), []
+    board, steps = _Board(figure["parts"] if figure else None), []
     for n, st in enumerate(raw[:MAX_STEPS], 1):
         if not isinstance(st, dict):
             problems.append(f"Step {n} is not a step.")
@@ -115,7 +124,7 @@ def clean_method(obj) -> tuple[dict | None, list[str]]:
         steps.append({"name": _s(st.get("name"), 28) or f"Step {n}", "say": say, "pen": pen})
     if len(steps) < MIN_STEPS:
         return None, problems
-    out: dict = {"steps": steps, "figure": None, "answer": None}
+    out: dict = {"steps": steps, "figure": figure, "answer": None}
     ans = obj.get("answer")
     if isinstance(ans, dict) and str(ans.get("text") or "").strip():
         out["answer"] = {"text": str(ans["text"]).strip()[:300], "math": bool(ans.get("math"))}
