@@ -1,6 +1,7 @@
 """Today's cards: one list for the missions, the Cards tab and every count on every device.
 
-Reviews come first, mixed across chapters. New cards follow in small groups from one chapter at a time, a few chapters a day, and a
+Reviews are mixed across chapters and spread evenly through the day, with new cards between them from the start (his choice,
+17 Dec 2026). New cards come in small groups from one chapter at a time, a few chapters a day, and a
 chapter is finished before the next one starts. The day has a size, so new cards drop when reviews pile up. A card he gets wrong
 comes back a few cards later. Exact duplicates are never handed out as new.
 
@@ -12,8 +13,8 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-DAY_CARDS = 70                 # cards shown in a day, repeats included: about 25 minutes
-NEW_LIMIT = 25                 # never-seen cards a day at most (his choice, 15 Dec 2026)
+DAY_CARDS = 85                 # cards shown in a day, repeats included: about 30 minutes
+NEW_LIMIT = 35                 # never-seen cards a day at most (his choice, 17 Dec 2026; was 25)
 LOWER_NEW_LIMIT = 5            # of which lower secondary at most
 REVIEW_COST, NEW_COST = 1.25, 1.5     # showings per card, with the repeats of the ones he gets wrong
 BLOCK = 5                      # new cards from one chapter in a row
@@ -45,6 +46,19 @@ def mixed(cards: list[dict], last_seen: dict) -> list[dict]:
     while queues:
         out += [q.pop(0) for q in queues]
         queues = [q for q in queues if q]
+    return out
+
+
+def spread(reviews: list[dict], fresh: list[dict]) -> list[dict]:
+    """Reviews spread evenly through the new cards, each list keeping its own order: whichever is further behind goes next."""
+    out, i, j = [], 0, 0
+    while i < len(reviews) or j < len(fresh):
+        if j >= len(fresh) or (i < len(reviews) and i * len(fresh) <= j * len(reviews)):
+            out.append(reviews[i])
+            i += 1
+        else:
+            out.append(fresh[j])
+            j += 1
     return out
 
 
@@ -189,7 +203,7 @@ class Daily:
         allowed = new_allowance(reviewed + len(reviews))
         fresh = [c for c in self._picks(allowed, on) if c["id"] not in done]
         fresh = fresh[:max(0, allowed - len(firsts))]                # new cards he met another way (a topic drill) count too
-        out = reviews + fresh
+        out = spread(reviews, fresh)
         since = {}
         for i, r in enumerate(log):
             if r["rating"] == 1:

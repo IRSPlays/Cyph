@@ -41,7 +41,7 @@ class Base(unittest.TestCase):
 
 class TestBudget(Base):
     def test_limits(self):
-        self.assertEqual((NEW_LIMIT, LOWER_NEW_LIMIT), (25, 5))
+        self.assertEqual((NEW_LIMIT, LOWER_NEW_LIMIT), (35, 5))
 
     def test_backlog_is_visible_and_untouched(self):
         old = (today() - timedelta(days=40)).isoformat()
@@ -98,11 +98,11 @@ class TestNewCards(Base):
     def test_new_cards_respect_daily_limits(self):
         for _ in range(10):                      # the lower sec cards are oldest, so only the cap stops them taking the day
             self.card(self.math, "Percentage")
-        for _ in range(30):
+        for _ in range(40):
             self.card(self.phys, "Kinematics")
         got = self.store.daily.new_cards()
         lower = [c for c in got if c["topic_id"] == self.store.topic(self.math, "Percentage")]
-        self.assertEqual((len(got), len(lower)), (25, 5))
+        self.assertEqual((len(got), len(lower)), (35, 5))
         for c in got:
             self.store.review(c["id"], 3)
         self.assertEqual(self.eng.budget()["new_left"], 0)

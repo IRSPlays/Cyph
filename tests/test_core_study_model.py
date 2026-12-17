@@ -203,3 +203,92 @@ def test_one_question_can_think_less_than_the_rest(monkeypatch):
 
 def test_a_number_for_the_effort_is_a_hard_limit_on_thinking():
     assert openrouter.reasoning(True, "2500") == {"max_tokens": 2500, "exclude": True}
+
+
+def _fast_ai(monkeypatch, handler, waits=None):
+    real = openrouter.openrouter_generate
+    monkeypatch.setattr(openrouter, "openrouter_generate", lambda **kw: real(key="k", transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(openrouter, "load_key", lambda: "k")
+    monkeypatch.setattr(openrouter.time, "sleep", (waits if waits is not None else []).append)
+    return OpenRouterStudyAI()
+
+
+def test_what_he_waits_on_goes_to_paid_muse_ember_from_meta_only(monkeypatch):
+    sent = []
+
+    def handler(req):
+        sent.append(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "fast"}}]})
+
+    ai = _fast_ai(monkeypatch, handler)
+    assert ai.generate_fast("low", "sys", "check my line") == "fast"
+    b = sent[0]
+    assert b["model"] == "meta/muse-ember-1.1" and "models" not in b          # the paid one: no :free, no other model
+    assert b["provider"] == {"order": ["meta"], "allow_fallbacks": False}      # Meta, never Google Vertex
+    assert b["reasoning"] == {"effort": "low", "exclude": True}
+    assert ai.generate("sys", "write a lesson") == "fast" and sent[1]["model"] == "nvidia/nemotron-3.5-super-vl:free" and "provider" not in sent[1]
+
+
+def test_when_meta_is_down_it_falls_back_to_free_nemotron_at_once(monkeypatch):
+    sent, waits = [], []
+
+    def handler(req):
+        b = json.loads(req.content)
+        sent.append(b["model"])
+        if b["model"].startswith("meta/"):
+            return httpx.Response(503, json={"error": {"code": 503, "message": "no endpoints"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "slow but there"}}]})
+
+    ai = _fast_ai(monkeypatch, handler, waits)
+    assert ai.generate_fast("", "sys", "check") == "slow but there"
+    assert sent == ["meta/muse-ember-1.1", "nvidia/nemotron-3.5-super-vl:free"] and waits == []   # one try at Meta, no waiting
+
+
+def test_an_ai_without_a_fast_model_just_answers():
+    from cyph.core.study import generate_fast
+
+    class Plain:
+        def generate(self, system, prompt, parts=()):
+            return "plain"
+    assert generate_fast(Plain(), "low", "s", "p") == "plain"
+
+
+def test_the_tutor_asks_the_fast_model(tmp_path):
+    from test_core_tutor import AI, PIC, setup
+    fast = []
+
+    class Fast(AI):
+        def generate_fast(self, effort, system, prompt, parts=()):
+            fast.append(self.kind(prompt))
+            return self.generate(system, prompt, parts)
+    _, _, t = setup(tmp_path, Fast())
+    t.start("", "stuck", [PIC])
+    assert {"read", "solve", "answer"} <= set(fast)
+
+
+def test_a_busy_paid_model_never_counts_against_the_free_daily_limit(monkeypatch):
+    monkeypatch.setattr(openrouter, "LIMIT", openrouter._Limit())
+
+    def handler(req):
+        b = json.loads(req.content)
+        if b["model"].startswith("meta/"):
+            return httpx.Response(429, text="free-models-per-day")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "nemotron"}}]})
+
+    ai = _fast_ai(monkeypatch, handler)
+    assert ai.generate_fast("", "sys", "check") == "nemotron"
+    assert not openrouter.LIMIT.blocked()
+
+
+def test_only_what_he_waits_on_uses_the_fast_model():
+    import inspect
+    from cyph.core import board_agent, board_look, boards, notes_check, session, stuck, study, tutor
+    fast = [tutor.Tutor._json, board_look, board_agent, boards.BoardService.read_ink if hasattr(boards, "BoardService") else boards,
+            session.Engine._mark_full, session.Engine.dispute, session.Engine._checklist, session.Engine._ensure_quick,
+            notes_check, stuck, study.StudyService.mark]
+    slow = [session.Engine._write_lesson, session.Engine._write_questions, session.Engine._verified, study.StudyService.draft_cards]
+    for f in fast:
+        src = inspect.getsource(f)
+        assert "generate_fast(" in src and ".generate(" not in src.replace("ai.generate_fast", "") and "generate_light(" not in src, f
+    for f in slow:
+        assert "generate_fast(" not in inspect.getsource(f), f

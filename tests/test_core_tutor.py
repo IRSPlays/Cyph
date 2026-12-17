@@ -342,3 +342,16 @@ def test_the_routes(tmp_path):
 def test_he_is_spoken_to_not_about():
     assert tutor._you("His line 3 is right, so his working holds.") == "Your line 3 is right, so your working holds."
     assert tutor._you("Newton published his laws in 1687.") == "Newton published his laws in 1687."
+
+
+def test_his_lines_read_without_dollar_signs_stay_maths_for_him_and_for_the_check(tmp_path):
+    # what the model really sent on 2026-12-17: LaTeX lines with no $...$ (one even with an undoubled \frac)
+    raw = ('{"kind": "problem", "title": "Indices", "subject": "Amath", "question": "Simplify $\\\\frac{1}{1-2^{m-n}}-\\\\frac{1}{2^{n-m}-1}$", '
+           '"lines": ["\\\\frac{1}{1-2^{m-n}}-\\\\frac{1}{2^{n-m}-1}", "=\\frac{2^{n-m}-1-1+2^{m-n}}{(1-2^{m-n})(2^{n-m}-1)}", "so x = 2"], '
+           '"stuck": "", "missing": ""}')
+    ai, _, t = setup(tmp_path, AI(read=raw))
+    got = t.start("", "where did I go wrong", [PIC])
+    lines = [l["t"] for l in got["turns"][1]["body"]["lines"]]
+    assert lines == ["$\\frac{1}{1-2^{m-n}}-\\frac{1}{2^{n-m}-1}$", "$=\\frac{2^{n-m}-1-1+2^{m-n}}{(1-2^{m-n})(2^{n-m}-1)}$", "so x = 2"]
+    assert lines[0] in ai.asked("answer")[0][2] and lines[1] in ai.asked("answer")[0][2]
+    assert "$...$" in ai.asked("read")[0][2]                      # and it is asked for them that way in the first place

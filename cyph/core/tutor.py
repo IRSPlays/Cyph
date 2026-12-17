@@ -10,7 +10,7 @@ import threading
 
 from .. import openrouter
 from .board_look import HAND, tidy
-from .study import MATH_COMMON, SCIENCE, StudyError, generate_at, new_id, now_iso, parse_json, subject_rules
+from .study import MATH_COMMON, SCIENCE, StudyError, generate_fast, new_id, now_iso, parse_json, subject_rules
 
 AT_ONCE = 4                   # requests at the same time over every chat (the server has 600 MB)
 MARKS = ("ok", "wrong", "stuck")
@@ -34,7 +34,7 @@ Read it; don't solve it or judge it. Reply with ONE JSON object:
  "title": what it is about, under 6 words,
  "subject": the best fit from: {subjects},
  "question": the whole question, with every number and condition and what any diagram shows ("" for an idea question),
- "lines": each line of HIS working in order, exactly as he wrote it even if it is wrong ([] if there is none; a printed question is not his working),
+ "lines": each line of HIS working in order, exactly as he wrote it even if it is wrong, the maths of each line as LaTeX between $...$ ([] if there is none; a printed question is not his working),
  "stuck": what he is stuck on, in a few words,{same}
  "missing": "" normally; if the question itself can't be seen or read, one plain sentence telling him what to send}}"""
 SAME = '\n "same": true if this is still that same question (more working for it, a part of it, or him asking about it or about what you said), false if it is a new one,'
@@ -272,7 +272,7 @@ class Tutor:
                     raise _Stopped()
                 openrouter.give_up_when(stopped)
                 try:
-                    text = generate_at(self.svc.ai, think, system, prompt, list(pics))
+                    text = generate_fast(self.svc.ai, think, system, prompt, list(pics))
                 finally:
                     openrouter.give_up_when(None)
             try:
@@ -309,7 +309,7 @@ class Tutor:
             missing = tidy(read.get("missing"), 300)
             if missing and not was:
                 return self._done(tid, vid, job, {**body, "verdict": missing, "lines": [], "why_title": "", "why": "", "step": "", "done": False, "cite": None})
-            lines = [x for x in (tidy(v, 400) for v in _list(read.get("lines"))[:24]) if x]
+            lines = [x for x in (tidy(_maths(v), 400) for v in _list(read.get("lines"))[:24]) if x]
             if solved is not None:
                 body = {"question": tidy(read.get("question"), 3000), "solution": solved.get("solution", ""), "answer": solved.get("answer", ""), "typed": not pics}
                 old = []
@@ -437,6 +437,13 @@ class Tutor:
             if e.code == 429:
                 raise
             return {}
+
+
+def _maths(line) -> str:
+    """A line of his working that came back as bare LaTeX (no $...$) is kept as maths, not cleaned into words: the clean-up
+    would drop \\frac and turn ^{n-m} into superscripts, for him and for the check that reads it."""
+    t = str(line or "").replace("\x0c", "\\f").replace("\x08", "\\b").strip()
+    return f"${t}$" if t and "$" not in t and re.search(r"\\[A-Za-z]+|[\^_]\{", t) else t
 
 
 def _list(v) -> list:

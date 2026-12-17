@@ -1004,6 +1004,7 @@ def run_service(a=None, server: bool = False):
                 brain.toolbox = ToolBox(sched, proposals=props, study=study, memory=tool_index(brain.index))
                 svc.proactive.study = study.store
                 svc.proactive.study_nudge = study.engine.nudge
+                study.engine.keep_days_ready()                 # 12:05 am: the day's session is written before he opens Study
                 study.engine.projects = lambda: store.snapshot()
                 start_core(cfg, store=store, brain=brain, planner=sched, log=log, folder=CORE_DATA / "core",
                            shared=brain.shared, proactive=svc.proactive, proposals=props, study=study,

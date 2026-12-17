@@ -78,4 +78,44 @@ class TestStartFast(Base):
         self.assertEqual(self.store.one("SELECT COUNT(*) n FROM lessons")["n"], 1)
 
 
+
+
+class TestDayReadyAtMidnight(Base):
+    """The day's lesson and questions are written at 12:05 am, so START finds them there."""
+    def setUp(self):
+        super().setUp()
+        self.load("Chemistry")
+
+    def at(self, hh, mm):
+        from datetime import datetime
+        from cyph.core.study import TZ, today
+        return datetime.combine(today(), datetime.min.time(), TZ).replace(hour=hh, minute=mm)
+
+    def test_nothing_before_five_past_midnight_then_once_a_day(self):
+        self.assertFalse(self.eng.prepare_day(self.at(0, 4)))
+        self.assertIsNone(self.svc.store.one("SELECT 1 FROM lessons"))
+        self.assertTrue(self.eng.prepare_day(self.at(0, 6)))
+        self.assertIsNotNone(self.svc.store.one("SELECT 1 FROM lessons"))
+        asked = len(self.svc.ai.calls)
+        self.assertFalse(self.eng.prepare_day(self.at(9, 0)))          # already done today
+        self.svc.background = True
+        try:
+            self.eng.now("desk")                                       # Today does not write it a second time
+        finally:
+            self.svc.background = False
+        self.assertEqual(len(self.svc.ai.calls), asked)
+
+    def test_the_clock_keeps_checking_and_never_dies_on_an_error(self):
+        seen = []
+
+        def prep(at=None):
+            seen.append(1)
+            raise RuntimeError("model down")
+        self.eng.prepare_day = prep
+        stop = self.eng.keep_days_ready(every=0.01)
+        time.sleep(0.2)
+        stop.set()
+        self.assertGreater(len(seen), 2)
+
+
 del Base      # its own tests run in test_core_session

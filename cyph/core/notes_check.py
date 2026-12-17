@@ -42,7 +42,7 @@ class NotesCheck:
 
     # -- the topic's points, cached against the set of slides they were built from
     def points(self, topic_id: str) -> list[dict]:
-        from .study import StudyError, parse_json
+        from .study import StudyError, generate_fast, parse_json
         store = self.store
         topic = store.one("SELECT t.id, t.name, s.name AS subject FROM topics t JOIN subjects s ON s.id=t.subject_id WHERE t.id=?", (topic_id,))
         if not topic:
@@ -64,7 +64,7 @@ class NotesCheck:
                   f"{MIN_POINTS} to {MAX_POINTS} of them, from these slides. Reply with ONE JSON array "
                   '[{"point": one short fact or step, "slide": the slide number it comes from or null, '
                   '"front": a question testing it, "back": the short answer}].\n\n' + material)
-        data = parse_json(self.svc.ai.generate(POINTS_SYSTEM, prompt))
+        data = parse_json(generate_fast(self.svc.ai, "", POINTS_SYSTEM, prompt))
         out: list[dict] = []
         for row in data if isinstance(data, list) else []:
             if not isinstance(row, dict):
@@ -231,7 +231,7 @@ class NotesCheck:
         """The model calls (READ_ASK) of one check: the topic pick when the page has none, then the reading against the points.
         Returns (topic_id, points, lines); topic_id "" means the model named no topic from the subject's syllabus list.
         Raises StudyError on a failed call or a reply that is not the asked JSON."""
-        from .study import StudyError, parse_json, render_page
+        from .study import StudyError, generate_fast, parse_json, render_page
         from . import syllabus
         buf = io.BytesIO()
         render_page(page, self.store.page_image(page)).save(buf, format="PNG")
@@ -246,7 +246,7 @@ class NotesCheck:
         if not topic_id:
             if not listed:
                 return "", [], []
-            reply = parse_json(self.svc.ai.generate(READ_SYSTEM, about + "Which ONE of these topics is the page about? Pick a code from "
+            reply = parse_json(generate_fast(self.svc.ai, "", READ_SYSTEM, about + "Which ONE of these topics is the page about? Pick a code from "
                                                     'the list only, never a new one. Reply with ONE JSON object {"topic": the code, or null if none fits}.', parts))
             if not isinstance(reply, dict):
                 raise StudyError("I couldn't read that page just now.", 502)
@@ -266,7 +266,7 @@ class NotesCheck:
                   + ("Being from memory, mark every wrong fact. " if blurt else "Mark a fact only if it is plainly wrong. ") +
                   "Where a word is hard to read, put your best guess at it in \"guess\" (else \"\"). "
                   'Reply with ONE JSON object {"lines": [{"text", "box", "conf", "point", "wrong", "guess"}]}.')
-        reply = parse_json(self.svc.ai.generate(READ_SYSTEM, prompt, parts))
+        reply = parse_json(generate_fast(self.svc.ai, "", READ_SYSTEM, prompt, parts))
         if not isinstance(reply, dict) or not isinstance(reply.get("lines"), list):
             raise StudyError("I couldn't read that page just now.", 502)
         return topic_id, points, self._lines(reply["lines"], len(points))

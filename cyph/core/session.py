@@ -14,7 +14,7 @@ import math
 import re
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as dtime, timedelta
 
 from cyph.clock import TZ
 
@@ -24,8 +24,9 @@ from .mistakes import Mistakes
 from .mastery import MARKED, topic_mastery
 from .skillmap import SkillMap
 from .daily import RELEARN_GAP
-from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_light, new_id, now_iso, parse_json, sysfor, today
+from .study import AI_CARD_CEILING, SYSTEM, StudyError, _int, generate_fast, generate_light, new_id, now_iso, parse_json, sysfor, today
 
+READY_AT = dtime(0, 5)          # the next day's session is written at 12:05 am Singapore time
 WRITING = {"english", "ss", "social studies"}          # skills, not facts: planned and self-checked, never AI-marked
 # a topic drill from Weak spots: the 10 questions its button promises (fewer only if Cyph cannot write more)
 DRILL = 10
@@ -220,6 +221,38 @@ class Engine:
                 self.lesson(topic)
             self._questions_for(topic, DEVICES[device]["questions"], device)
         self._off_clock(job)
+
+    def prepare_day(self, at=None) -> bool:
+        """At 12:05 am the day's planned topic gets its lesson and questions written, so START finds them ready (his choice,
+        2026-12-17). Once a day; Today's own getting-ready is the backup when this could not run or failed."""
+        at = at or datetime.now(TZ)
+        day = at.date().isoformat()
+        if at.time() < READY_AT or self.kv("day_ready") == day:
+            return False
+        self.kv("day_ready", day)
+        topic = self.plan("desk").get("topic")
+        if not topic:
+            return True
+        self._readied.add((day, topic["id"], "desk"))
+        if self._needs_lesson(topic):
+            self.lesson(topic)
+        self._questions_for(topic, DEVICES["desk"]["questions"], "desk")
+        logging.getLogger("cyph.study").info("study: today's session is ready (%s)", topic.get("name", topic["id"]))
+        return True
+
+    def keep_days_ready(self, every: float = 60) -> threading.Event:
+        """The server's clock for prepare_day: it looks once a minute and keeps going whatever goes wrong. Set the event to stop."""
+        stop = threading.Event()
+
+        def run():
+            while not stop.is_set():
+                try:
+                    self.prepare_day()
+                except Exception as e:
+                    logging.getLogger("cyph.study").warning("study: getting the day ready failed: %s", type(e).__name__)
+                stop.wait(every)
+        threading.Thread(target=run, name="study-day-ready", daemon=True).start()
+        return stop
 
     @property
     def ai(self):
@@ -779,7 +812,7 @@ class Engine:
                   '"correct": index, "final_label": name of the numeric answer or "", "explain": one sentence}.\n'
                   f"Question: {q['text']}\nAnswer: {q['answer']}")
         try:
-            quick = quick_of(parse_json(generate_light(self.ai, SYSTEM, prompt)))
+            quick = quick_of(parse_json(generate_fast(self.ai, "", SYSTEM, prompt)))
         except StudyError:
             quick = None
         if quick:
@@ -1017,7 +1050,7 @@ class Engine:
     def _checklist(self, q) -> list[str]:
         """What a strong answer to a writing question has. Made once and kept on the question."""
         try:
-            got = parse_json(generate_light(self.ai, sysfor(self._subj(q['subject_id'])['name']),
+            got = parse_json(generate_fast(self.ai, "", sysfor(self._subj(q['subject_id'])['name']),
                                               "List the 3 to 5 things a top-band answer to this question must do, as short checklist lines he can tick "
                                               "himself. Reply with a JSON array of strings.\nQuestion: " + q["text"]))
         except StudyError:
@@ -1236,7 +1269,7 @@ class Engine:
                   + ("This is a show-that question: the result is given, so mark only whether his working really gets there.\n" if show else "")
                   + f"His answer: {answer or '(in the attached picture)'}\n\n" + self.MARK
                   + ("\nHe says your first marking was wrong. Look again from scratch and be fair: if his working is valid, give the marks." if recheck else ""))
-        got = parse_json(self.ai.generate(sysfor(self._subj(q["subject_id"])["name"]), prompt, self._figure_parts(q) + list(images)))
+        got = parse_json(generate_fast(self.ai, "", sysfor(self._subj(q["subject_id"])["name"]), prompt, self._figure_parts(q) + list(images)))
         if not isinstance(got, dict) or not isinstance(got.get("points"), list):
             raise StudyError("I could not mark that, try again", 502)
         by = {(_int(p.get("i"), -1)): p for p in got["points"] if isinstance(p, dict)}
@@ -1307,7 +1340,7 @@ class Engine:
         was = a["score"]
         if a["kind"] != "full":                          # a tapped answer: the key is what is in doubt, so a second solve decides
             try:
-                got = parse_json(self.ai.generate(sysfor(self._subj(q["subject_id"])["name"]),
+                got = parse_json(generate_fast(self.ai, "", sysfor(self._subj(q["subject_id"])["name"]),
                                                   f"Is this answer key right? Question: {q['text']}\nKey: {q['answer'] or q['quick']}\n"
                                                   'Solve it yourself first. Reply JSON {"key_ok": true or false, "why": one short sentence}.'))
             except StudyError:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from .study import SYSTEM, StudyError, generate_light, now_iso, parse_json, sysfor, today
+from .study import SYSTEM, StudyError, generate_fast, now_iso, parse_json, sysfor, today
 
 PROMPT = ("He has got this flashcard wrong on several different days, so repeating it is not working. Reply JSON:\n"
           '{"explain": 2 to 4 short sentences that make the fact make sense and give him a way to remember it,\n'
@@ -39,7 +39,7 @@ class StuckCards:
             return got                                   # asked once: the answer is kept
         c = self.st.card(cid)
         subj = self.st.one("SELECT name FROM subjects WHERE id=?", (c["subject_id"],))
-        raw = parse_json(generate_light(self.svc.ai, sysfor(subj["name"]) if subj else SYSTEM, PROMPT + f"{c['front']}\nA: {c['back']}"))
+        raw = parse_json(generate_fast(self.svc.ai, "", sysfor(subj["name"]) if subj else SYSTEM, PROMPT + f"{c['front']}\nA: {c['back']}"))
         raw = raw if isinstance(raw, dict) else {}
         explain, front, back = (str(raw.get(k) or "").strip() for k in ("explain", "front", "back"))
         if not explain:

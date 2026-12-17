@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 from PIL import Image, ImageDraw
 
-from .study import StudyError, parse_json
+from .study import StudyError, generate_fast, parse_json
 
 # the palette's colours as they look on the light board (Ink.tsx PAPER)
 PAPER = {"#e8e4d8": "#1d2a6b", "#5dff7a": "#1f8a3a", "#d9984a": "#b8641a", "#f08a73": "#c0392b", "#5b9fb8": "#2a6f93", "#b79df0": "#6a4bb5"}
@@ -64,7 +64,7 @@ class BoardService:
         got = [it for it in self.st.board(bid)["items"] if it["id"] in want and it["kind"] == "stroke" and (it["data"].get("pts"))]
         if not got:
             raise StudyError("There's no handwriting in that circle.")
-        raw = self.svc.ai.generate(READ_SYSTEM, READ_PROMPT, [{"mime": "image/png", "data": ink_png(got)}])
+        raw = generate_fast(self.svc.ai, "", READ_SYSTEM, READ_PROMPT, [{"mime": "image/png", "data": ink_png(got)}])
         parsed = parse_json(raw)
         text = str(parsed.get("text") or "").strip() if isinstance(parsed, dict) else ""
         if not text:

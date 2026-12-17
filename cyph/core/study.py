@@ -93,6 +93,13 @@ def generate_light(ai, system, prompt, parts=()):
     return (getattr(ai, "generate_light", None) or ai.generate)(system, prompt, parts)
 
 
+def generate_fast(ai, effort, system, prompt, parts=()):
+    """Something he is waiting on (the tutor, the board, marking, the notes check, stuck cards): the fast model when the AI
+    has one, at its own amount of thinking."""
+    f = getattr(ai, "generate_fast", None)
+    return f(effort, system, prompt, parts) if f else generate_at(ai, effort, system, prompt, parts)
+
+
 def generate_at(ai, effort, system, prompt, parts=()):
     """One answer with its own amount of thinking ("off", "low", "medium"), when the AI can be told (others just answer)."""
     f = getattr(ai, "generate_at", None)
@@ -1480,7 +1487,36 @@ class OpenRouterStudyAI(GeminiStudyAI):
         from .. import openrouter
         self._or = openrouter.openrouter_generate(models=openrouter.models_from_env("CYPH_OR_STUDY_MODELS", openrouter.STUDY_MODELS),
                                                   json_mode=False, max_tokens=openrouter.STUDY_TOKENS)
+        self._fast = openrouter.openrouter_generate(models=[openrouter.FAST_MODEL], provider=openrouter.FAST_PROVIDER, attempts=1,
+                                                    json_mode=False, max_tokens=openrouter.STUDY_TOKENS)
         self.last_backend = "openrouter"
+
+    def generate_fast(self, effort: str, system: str, prompt: str, parts=()) -> str:
+        """Muse Ember from Meta; if Meta cannot answer, the same request goes to free Nemotron straight away."""
+        from .. import openrouter
+        try:
+            text = self._fast(prompt, system=system, parts=self._parts(parts), **({"effort": effort} if effort else {}))
+            if text:
+                self.last_backend = "ember"
+                return text
+        except openrouter.GivenUp:
+            raise
+        except Exception as e:
+            log.warning("study: Muse Ember could not answer (%s), asking Nemotron", type(e).__name__)
+        self.last_backend = "openrouter"
+        return self.generate_at(effort, system, prompt, parts)
+
+    @staticmethod
+    def _parts(parts) -> list:
+        import base64
+        conv = []
+        for p in parts:
+            b64 = base64.b64encode(p["data"]).decode()
+            if p["mime"].startswith("image/"):
+                conv.append({"type": "image_url", "image_url": {"url": f"data:{p['mime']};base64,{b64}"}})
+            else:
+                conv.append({"type": "file", "mime": p["mime"], "data": b64, "name": p.get("name") or "file.pdf"})
+        return conv
 
     def generate_light(self, system: str, prompt: str, parts=()) -> str:
         return self.generate(system, prompt, parts)
@@ -1489,15 +1525,8 @@ class OpenRouterStudyAI(GeminiStudyAI):
         return self.generate_at("", system, prompt, parts)
 
     def generate_at(self, effort: str, system: str, prompt: str, parts=()) -> str:
-        import base64
         from .. import openrouter
-        conv = []
-        for p in parts:
-            b64 = base64.b64encode(p["data"]).decode()
-            if p["mime"].startswith("image/"):
-                conv.append({"type": "image_url", "image_url": {"url": f"data:{p['mime']};base64,{b64}"}})
-            else:
-                conv.append({"type": "file", "mime": p["mime"], "data": b64, "name": p.get("name") or "file.pdf"})
+        conv = self._parts(parts)
         try:
             return self._or(prompt, system=system, parts=conv, **({"effort": effort} if effort else {}))
         except openrouter.OutOfRequests:
@@ -2125,7 +2154,7 @@ class StudyService:
         scheme = scheme_override or item["scheme"]
         prompt = (f"Question ({item['marks']} marks): {item['question']}\nMarking scheme: {scheme}\nStudent answer: {answer or '(see the picture)'}\n"
                   'Mark it like an O-Level examiner. Reply JSON: {"score": marks awarded (number), "feedback": what earned and lost marks, in at most 80 words, "next": one thing to do next}.')
-        got = parse_json(self.ai.generate(SYSTEM, prompt, list(images)))
+        got = parse_json(generate_fast(self.ai, "", SYSTEM, prompt, list(images)))
         if not isinstance(got, dict) or not isinstance(got.get("score"), (int, float)):
             raise StudyError("I could not mark that, try again")
         score = max(0.0, min(float(got["score"]), float(item["marks"])))

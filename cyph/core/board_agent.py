@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .boards import BoardService
-from .study import parse_json, sysfor
+from .study import generate_fast, parse_json, sysfor
 
 BOARD_PROMPT = """Look at this student's study board snapshot and text items.
 Answer their question clearly and concisely. If helpful, include ONE short sticky note to place on the board.
@@ -33,7 +33,7 @@ class BoardAgent:
         system = sysfor(subj["name"] if subj else "")
         q = str(question or "What should I check or add next on this board?").strip()
         prompt = BOARD_PROMPT + f"\n\nBoard title: {bd['title']}\nQuestion: {q}\nText items:\n" + "\n".join(texts[:30])
-        raw = self.svc.ai.generate(system, prompt, [{"mime": "image/png", "data": png}])
+        raw = generate_fast(self.svc.ai, "", system, prompt, [{"mime": "image/png", "data": png}])
         parsed = parse_json(raw)
         reply = (parsed.get("reply") if isinstance(parsed, dict) else None) or str(raw or "").strip()
         sticky_item = None

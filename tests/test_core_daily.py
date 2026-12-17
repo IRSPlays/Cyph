@@ -125,19 +125,24 @@ class TestMixing(Base):
     def topics(self, cards):
         return [c["topic"] for c in cards]
 
-    def test_reviews_first_mixed_then_new_in_chapter_groups(self):
-        self.new(self.phys, "Kinematics", 20)
-        self.new(self.chem, "Atomic structure", 20)
+    def test_new_cards_are_spread_through_the_reviews_from_the_start(self):
+        self.new(self.phys, "Kinematics", 30)
+        self.new(self.chem, "Atomic structure", 30)
         self.old(self.phys, "Dynamics", 3)
         self.old(self.chem, "Redox", 3)
         got = self.st.daily.cards()
-        rev, fresh = got[:6], got[6:]
-        self.assertTrue(all(c["last_review"] for c in rev))
-        self.assertTrue(all(a["topic"] != b["topic"] for a, b in zip(rev, rev[1:])))
-        self.assertEqual(len(fresh), NEW_LIMIT)
+        rev = [i for i, c in enumerate(got) if c["last_review"]]
+        fresh = [c for c in got if not c["last_review"]]
+        self.assertEqual((len(rev), len(fresh)), (6, NEW_LIMIT))
+        self.assertLessEqual(min(i for i, c in enumerate(got) if not c["last_review"]), 1)     # a new card straight away
+        gaps = [b - a for a, b in zip(rev, rev[1:])]
+        self.assertTrue(all(5 <= g <= 8 for g in gaps), gaps)                                # reviews spread evenly, not in a block
+        self.assertGreater(rev[-1], len(got) * 0.7)
+        r = [got[i] for i in rev]
+        self.assertTrue(all(a["topic"] != b["topic"] for a, b in zip(r, r[1:])))           # still mixed across chapters
         t = self.topics(fresh)
         for i in range(0, len(t), BLOCK):
-            self.assertEqual(len(set(t[i:i + BLOCK])), 1)
+            self.assertEqual(len(set(t[i:i + BLOCK])), 1)                                    # new ones still in chapter groups
         self.assertNotEqual(t[0], t[BLOCK])
 
     def test_a_chapter_finishes_before_the_next_starts(self):
@@ -187,7 +192,8 @@ class TestMixing(Base):
 class TestSize(Base):
     def test_new_cards_drop_when_reviews_pile_up(self):
         self.assertEqual((new_allowance(0), new_allowance(DAY_CARDS)), (NEW_LIMIT, 0))
-        self.assertEqual(NEW_LIMIT, 25)
+        self.assertEqual(NEW_LIMIT, 35)                       # his choice, 17 Dec 2026
+        self.assertEqual(new_allowance(20), 35)                # 35 new still fit beside 20 reviews
         self.assertTrue(0 < new_allowance(40) < NEW_LIMIT)
 
     def test_a_backlog_never_fills_more_than_a_day(self):
@@ -204,15 +210,15 @@ class TestSize(Base):
         while self.ids():
             self.st.review(self.ids()[0], 3)
             n += 1
-        self.assertEqual(n, 30)
+        self.assertEqual(n, 40)
         b = self.eng.budget()
-        self.assertEqual((b["today_left"], b["today_done"], b["new_left"]), (0, 30, 0))
+        self.assertEqual((b["today_left"], b["today_done"], b["new_left"]), (0, 40, 0))
 
     def test_counts_everywhere_are_todays_list(self):
         self.new(self.phys, "Kinematics", 60)
-        self.assertEqual(self.st.stats()["due"], 25)
+        self.assertEqual(self.st.stats()["due"], 35)
         self.assertEqual(self.st.stats(self.chem)["due"], 0)
-        self.assertEqual(self.eng.budget()["today_left"], 25)
+        self.assertEqual(self.eng.budget()["today_left"], 35)
 
     def test_a_card_pulled_in_by_a_test_leaves_once_answered(self):
         c, = self.old(self.phys, "Kinematics", stability=3.0)

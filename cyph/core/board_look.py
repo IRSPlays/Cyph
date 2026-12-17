@@ -12,7 +12,7 @@ import time
 
 from .. import openrouter
 from . import board_eyes as eyes
-from .study import StudyError, generate_at, new_id, parse_json, subject_rules
+from .study import StudyError, generate_fast, new_id, parse_json, subject_rules
 
 ASKS = ("check", "explain", "own", "next")
 AT_ONCE = 6                   # requests at the same time, over every look there is (the server has 600 MB)
@@ -192,7 +192,7 @@ class Looks:
                     raise _Stopped()
                 openrouter.give_up_when(lambda: job["state"] != "run")
                 try:
-                    text = generate_at(svc.ai, think, system, prompt, draw())
+                    text = generate_fast(svc.ai, think, system, prompt, draw())
                 finally:
                     openrouter.give_up_when(None)
             try:

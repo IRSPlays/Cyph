@@ -21,6 +21,10 @@ URL = "https://openrouter.ai/api/v1"
 CHAT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"]
 LIGHT_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-26b-a4b-it:free"]
 STUDY_MODELS = ["nvidia/nemotron-3.5-super-vl:free"]     # study: Nemotron 3.5 only, no fallback (his choice, 2026-12-15)
+# What he waits on in Study (tutor, board, marking, notes check, stuck cards): the PAID Muse Ember 1.1 from Meta only, never
+# Google Vertex; when Meta is down it is free Nemotron again (his choices, 2026-12-17). $0.07 / $0.35 per million tokens.
+FAST_MODEL = "meta/muse-ember-1.1"
+FAST_PROVIDER = {"order": ["meta"], "allow_fallbacks": False}
 ASK_TIMEOUT_S = 90.0
 JOB_TIMEOUT_S = 270.0      # a whole answer at once, with the thinking before it (a full page took 224 s at about 105 tokens a second)
 CHAT_THINK_S = 40.0        # chat with no word yet after this long answers without more thinking: the app waits 75 s in all
@@ -146,7 +150,9 @@ def _headers(key: str) -> dict:
     return {"Authorization": "Bearer " + key, "Content-Type": "application/json", "X-Title": "Cyph"}
 
 
-def _raise_for(r, body_text: str = ""):
+def _raise_for(r, body_text: str = "", free: bool = True):
+    if r.status_code == 429 and not free:
+        raise RuntimeError("openrouter 429 on a paid model")        # busy, not the free daily limit: leave LIMIT alone
     if r.status_code == 429:
         daily = "per-day" in body_text or "per day" in body_text or "free-models-per-day" in body_text
         LIMIT.hit(r.headers.get("X-RateLimit-Reset"), daily)
@@ -269,16 +275,18 @@ class OpenRouterClient:
 
 
 def openrouter_generate(models: list[str] | None = None, json_mode: bool = True, max_tokens: int = JOB_TOKENS,
-                        key: str | None = None, transport=None):
-    """generate(prompt) -> text, like memory.gemini_generate, for the background jobs (memory, summary, planner)."""
+                        key: str | None = None, transport=None, provider: dict | None = None, attempts: int = 3):
+    """generate(prompt) -> text, like memory.gemini_generate, for the background jobs (memory, summary, planner).
+    `provider` pins who serves it; `attempts` 1 gives up at once (the caller has somewhere else to go)."""
     import httpx
     models = models or models_from_env("CYPH_OR_LIGHT_MODELS", LIGHT_MODELS)
+    free = all(m.endswith(":free") for m in models)
 
     def generate(prompt: str, system: str = "", parts=(), effort: str = "") -> str:
         k = key or load_key()
         if not k:
             raise RuntimeError("no OPENROUTER_API_KEY (environment or cyph/.env)")
-        if LIMIT.blocked() and LIMIT.daily:
+        if free and LIMIT.blocked() and LIMIT.daily:
             raise OutOfRequests("openrouter: today's free requests are used up")
         content = [{"type": "text", "text": prompt}] + list(parts) if parts else prompt
         msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
@@ -286,11 +294,13 @@ def openrouter_generate(models: list[str] | None = None, json_mode: bool = True,
                 "reasoning": reasoning(effort=effort)}
         if len(models) > 1:
             body["models"] = models
+        if provider:
+            body["provider"] = provider
         if json_mode:
             body["response_format"] = {"type": "json_object"}
         kw = {"transport": transport} if transport else {}
         last = None
-        for attempt in range(3):                   # a busy provider or a per-minute limit is retried
+        for attempt in range(attempts):            # a busy provider or a per-minute limit is retried
             try:
                 # read as it comes: blank bytes keep the line alive while a model thinks, so only a clock ends it
                 end = time.monotonic() + JOB_TIMEOUT_S
@@ -307,12 +317,12 @@ def openrouter_generate(models: list[str] | None = None, json_mode: bool = True,
                 if r.status_code == 400 and "response_format" in body:
                     body.pop("response_format")    # a model that cannot promise JSON: the prompt still asks for it
                     continue
-                _raise_for(r, r.text)
+                _raise_for(r, r.text, free)
                 j = r.json()
                 if j.get("error") or not j.get("choices"):     # it failed after the 200 had gone out
                     code = (j.get("error") or {}).get("code")
                     if code == 429:
-                        _raise_for(httpx.Response(429, request=r.request), r.text)
+                        _raise_for(httpx.Response(429, request=r.request), r.text, free)
                     raise RuntimeError(f"openrouter error {code or 'no answer'}")
                 ch = j["choices"][0]
                 text = ((ch.get("message") or {}).get("content") or "").strip()
@@ -332,7 +342,8 @@ def openrouter_generate(models: list[str] | None = None, json_mode: bool = True,
                 body["reasoning"] = reasoning(False)
             except (httpx.HTTPError, RuntimeError, ValueError) as e:
                 last = e
-            time.sleep(3 * (attempt + 1))
+            if attempt < attempts - 1:
+                time.sleep(3 * (attempt + 1))
         raise last or RuntimeError("openrouter failed")
     return generate
 
