@@ -62,3 +62,5 @@
 .mth-chips{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
 .mth-wait{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:#141a10e6;border-radius:18px;color:#93a284;font-size:14px}
 @media (prefers-reduced-motion:reduce){.mth,.mth *{animation-duration:.01s !important;transition-duration:.01s !important}}
+.mth-flag{margin-left:auto}
+.mth-why{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}

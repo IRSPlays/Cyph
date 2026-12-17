@@ -442,6 +442,7 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     }
     if (route === "/study/stats") return stats(sid);
     if (route === "/study/cyph") return mockCyph(String(b.message ?? ""));
+    if (route === "/study/method/flag") return { saved: true, count: 1 };
     if (route === "/study/method") {
       if (!String(b.question ?? "").trim()) return fail(422, "which question?");
       const all = (await import("../ipad/study/method/examples.json")).default as { id: string; lesson: unknown }[];

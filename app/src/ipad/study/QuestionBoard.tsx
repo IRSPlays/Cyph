@@ -97,7 +97,7 @@ export interface QuestionBoardProps {
   busy?: boolean;
   lastWork?: string;
   /** left out where there is nothing to ask about yet (working written for the Tutor) */
-  ask?: { subject?: string; topic?: string; question: string; /** a stored question: "Show me the method" teaches it on the board */ id?: string };
+  ask?: { subject?: string; topic?: string; question: string; /** a stored question: "Show me the method" teaches it on the board */ id?: string; session?: string };
   back?: string; label?: string;
   onBack: () => void;
   onType: () => void;
@@ -110,7 +110,7 @@ export function QuestionBoard({ items, setItems, title, children, done, busy = f
   itemsRef.current = items;
   const [hist, setHist] = useState(EMPTY);
   const [seed, setSeed] = useState<string | undefined>();
-  const method = useMethod(ask?.id ? { id: ask.id, text: ask.question, subject: ask.subject, topic: ask.topic } : null, (c) => { setSeed(c); setPane("ask"); });
+  const method = useMethod(ask?.id ? { id: ask.id, text: ask.question, subject: ask.subject, topic: ask.topic, session: ask.session } : null, (c) => { setSeed(c); setPane("ask"); });
   const [tool, setTool] = useState<BoardTool>("pen");
   const [width, setWidth] = useState(3);
   const [color, setColor] = useState(COLORS[0]);

@@ -114,7 +114,9 @@ export const api = {
   studyStuckSettle: (id: string, simpler: boolean) => ipc.api<{ ok: boolean }>("POST", `/study/stuck/${id}/settle`, { simpler }),
   studyStats: (subject?: string) => ipc.api<StudyStats>("GET", `/study/stats${subject ? "?" + q({ subject }) : ""}`),
   /** Cyph teaches the method of one question on the full-screen board. */
-  studyMethod: (b: { question_id?: string; question: string; subject?: string; topic?: string; attempt?: string }) => ipc.api<MethodReply>("POST", "/study/method", b),
+  studyMethod: (b: { question_id?: string; question: string; subject?: string; topic?: string; attempt?: string; session?: string }) => ipc.api<MethodReply>("POST", "/study/method", b),
+  /** "This didn't help": kept on the server for the method test bank. */
+  studyMethodFlag: (b: { question_id?: string; question: string; recipe: string; lesson: unknown; reason: string }) => ipc.api<{ saved: boolean; count: number }>("POST", "/study/method/flag", b),
   studyCyph: (b: { message: string; subject?: string; question?: string; topic?: string; history?: { role: string; text: string }[]; want?: "auto" | "visual" }) => ipc.api<CyphReply>("POST", "/study/cyph", b),
   studyLessonCards: (b: { subject?: string; topic?: string; cards: { front: string; back: string }[] }) => ipc.api<{ saved: number }>("POST", "/study/cyph/cards", b),
   studyTutor: (question: string, subject: string | undefined, step: number, history = "", images: { mime: string; data: string }[] = []) => ipc.api<StudyHint>("POST", "/study/tutor", { question, subject, step, history, images }),

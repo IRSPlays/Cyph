@@ -8,7 +8,7 @@ import type { MethodReply } from "./model";
 
 const MethodPlayer = lazy(() => import("./MethodPlayer").then((m) => ({ default: m.MethodPlayer })));
 
-export interface MethodQuestion { id?: string; text: string; subject?: string; topic?: string }
+export interface MethodQuestion { id?: string; text: string; subject?: string; topic?: string; /** the session it is in: opening the method counts as needing help */ session?: string }
 
 export function useMethod(q: MethodQuestion | null | undefined, onAsk?: (chip: string) => void): { open?: (attempt?: string) => void; node: ReactNode; close: () => void } {
   const [st, setSt] = useState<null | "wait" | MethodReply>(null);
@@ -19,7 +19,7 @@ export function useMethod(q: MethodQuestion | null | undefined, onAsk?: (chip: s
     const mine = ++ticket.current;
     setSt("wait");
     try {
-      const r = await api.studyMethod({ question_id: q.id, question: q.text, subject: q.subject, topic: q.topic, attempt: attempt.slice(0, 1500) });
+      const r = await api.studyMethod({ question_id: q.id, question: q.text, subject: q.subject, topic: q.topic, attempt: attempt.slice(0, 1500), session: q.session });
       if (ticket.current === mine) setSt(r);
     } catch (e) {
       if (ticket.current === mine) { toast(errText(e)); setSt(null); }
@@ -36,7 +36,7 @@ export function useMethod(q: MethodQuestion | null | undefined, onAsk?: (chip: s
   );
   const node = st === "wait" ? wait : st ? (
     <Suspense fallback={wait}>
-      <MethodPlayer reply={st} question={q?.text ?? ""} onClose={close} onAsk={(c) => { close(); onAsk?.(c); }} />
+      <MethodPlayer reply={st} question={q?.text ?? ""} questionId={q?.id} onClose={close} onAsk={(c) => { close(); onAsk?.(c); }} />
     </Suspense>
   ) : null;
   return { open, node, close };

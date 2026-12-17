@@ -144,3 +144,38 @@ def test_the_api_route(tmp_path, make):
         assert client.post("/study/method", json={"question": ""}, headers=h).status_code == 422
     finally:
         devices.close()
+
+
+def test_this_didnt_help_is_kept_for_the_bank(make):
+    svc, _ = make()
+    les = FORCES.example["lesson"]
+    out = svc.method_flag("q1", "", "physics.forces", les, "It skipped the resultant step")
+    assert out["saved"] and out["count"] == 1
+    row = svc.store.one("SELECT * FROM method_flags")
+    assert (row["question_id"], row["recipe"], row["reason"]) == ("q1", "physics.forces", "It skipped the resultant step")
+    assert "driving force" in row["question"] and json.loads(row["lesson"])["steps"]
+    assert row["subject"] == "Physics" and row["answer"] and json.loads(row["scheme"])
+
+
+def test_a_flag_needs_a_question_and_keeps_its_size_in_check(make):
+    svc, _ = make()
+    with pytest.raises(StudyError):
+        svc.method_flag(None, "", "x", None, "")
+    svc.method_flag(None, "typed question " * 1000, "x" * 500, {"big": "y" * 100000}, "r" * 5000)
+    row = svc.store.one("SELECT * FROM method_flags")
+    assert len(row["question"]) <= 4000 and len(row["recipe"]) <= 40 and len(row["lesson"]) <= 40000 and len(row["reason"]) <= 500
+
+
+def test_the_flag_route(tmp_path, make):
+    svc, _ = make()
+    devices = DeviceStore(tmp_path / "devices.db")
+    deps = Deps(devices=devices, planner=None, store=MemoryStore(tmp_path / "mem.db"), brain=None, log=lambda *a: None,
+                pair_limiter=Limiter(5, 600, 900), auth_limiter=Limiter(30, 60, 300), hub=None, study=svc)
+    client = TestClient(create_app(deps))
+    h = {"Authorization": "Bearer " + client.post("/pair", json={"code": devices.new_pair_code(), "name": "iPad"}).json()["token"]}
+    try:
+        r = client.post("/study/method/flag", json={"question_id": "q1", "recipe": "physics.forces", "lesson": FORCES.example["lesson"], "reason": "too fast"}, headers=h)
+        assert r.status_code == 200 and r.json()["saved"]
+        assert client.post("/study/method/flag", json={"question": ""}, headers=h).status_code == 422
+    finally:
+        devices.close()

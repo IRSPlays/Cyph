@@ -1174,7 +1174,7 @@ class Engine:
         if not q:
             raise StudyError("that question is gone", 404)
         t = self._topic(q["topic_id"]) or {"name": "General"}
-        hints = len(step.get("hints", []))
+        hints = len(step.get("hints", [])) + (1 if step.get("method") else 0)     # "show me the method" counts as needing help
         mode = self._qview(q, s["device"])["mode"]
         if mode == "plan":
             had = bool(body.get("had"))
@@ -1366,6 +1366,16 @@ class Engine:
         changed = score > was
         head = "I checked again. You are right, my bad. Mark given." if changed else "I looked again and I still get the same. It comes back in a few days so we can settle it."
         return {"changed": changed, "score": max(was, score), "max": res["max"], "points": res["points"], "headline": head, "again": True}
+
+    def shown_method(self, sid, question_id) -> bool:
+        """He opened "Show me the method" on the question on screen: that answer counts as needing help, like a hint."""
+        s = self._session(sid)
+        step = s["steps"][s["pos"]] if s["pos"] < len(s["steps"]) else None
+        if not step or step["type"] != "question" or step.get("question") != question_id:
+            return False
+        step["method"] = True
+        self._save(s)
+        return True
 
     def hint(self, sid, n=None) -> dict:
         """The next rung of the hint ladder for the question on screen. Always in order; the full solution only after he has had a go."""

@@ -225,6 +225,8 @@ CREATE TABLE IF NOT EXISTS tutor_turns(id TEXT PRIMARY KEY, thread_id TEXT, n IN
   body TEXT, steps TEXT, state TEXT, error TEXT, created TEXT);
 CREATE INDEX IF NOT EXISTS i_tutor_turns ON tutor_turns(thread_id, n);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS method_flags(id TEXT PRIMARY KEY, question_id TEXT, question TEXT, subject TEXT, topic TEXT, answer TEXT, scheme TEXT,
+  recipe TEXT, lesson TEXT, reason TEXT, created TEXT);
 CREATE TABLE IF NOT EXISTS topic_hints(tbl TEXT, ref TEXT, subject_id TEXT, name TEXT, created TEXT, PRIMARY KEY(tbl, ref));
 CREATE INDEX IF NOT EXISTS i_cards_due ON cards(state, due);
 CREATE INDEX IF NOT EXISTS i_chunks_subject ON chunks(subject_id);
@@ -2138,6 +2140,21 @@ class StudyService:
         """Show me the method: a pen lesson for his own question (method_teach)."""
         from .method_teach import teach
         return teach(self, question_id, question, subject_ref, topic, attempt)
+
+    def method_flag(self, question_id=None, question="", recipe="", lesson=None, reason=""):
+        """"This didn't help": the question, the lesson he saw and why, kept for the test bank (tools/method_bank.py)."""
+        st = self.store
+        q = st.one("SELECT * FROM questions WHERE id=?", (question_id,)) if question_id else None
+        text = str(q["text"] if q else question or "").strip()[:4000]
+        if not text:
+            raise StudyError("which question?")
+        subj = st.one("SELECT name FROM subjects WHERE id=?", (q["subject_id"],)) if q else None
+        top = st.one("SELECT name FROM topics WHERE id=?", (q["topic_id"],)) if q and q["topic_id"] else None
+        st.run("INSERT INTO method_flags(id,question_id,question,subject,topic,answer,scheme,recipe,lesson,reason,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+               (new_id("mf"), question_id if q else None, text, subj["name"] if subj else "", top["name"] if top else "", str(q["answer"] or "") if q else "",
+                str(q["scheme"] or "[]") if q else "[]", str(recipe or "")[:40], json.dumps(lesson, ensure_ascii=False)[:40000],
+                str(reason or "").strip()[:500], now_iso()))
+        return {"saved": True, "count": st.one("SELECT count(*) n FROM method_flags")["n"]}
 
     def save_lesson(self, subject_ref, topic, cards):
         """The cards of a lesson, saved as drafts: like every AI-made card they wait for his swipe."""

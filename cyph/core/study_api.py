@@ -111,6 +111,15 @@ class MethodIn(BaseModel):
     subject: Optional[str] = None
     topic: str = ""
     attempt: str = ""
+    session: Optional[str] = None
+
+
+class MethodFlagIn(BaseModel):
+    question_id: Optional[str] = None
+    question: str = ""
+    recipe: str = ""
+    lesson: Any = None
+    reason: str = ""
 
 
 class LessonCardsIn(BaseModel):
@@ -595,7 +604,16 @@ def add_study_routes(app, d, auth, changed):
 
     @app.post("/study/method")
     def method(body: MethodIn, dev: dict = Depends(auth)):
-        return guard(lambda: svc().method(body.question_id, body.question, body.subject, body.topic, body.attempt))
+        def go():
+            out = svc().method(body.question_id, body.question, body.subject, body.topic, body.attempt)
+            if body.session and body.question_id:
+                eng().shown_method(body.session, body.question_id)
+            return out
+        return guard(go)
+
+    @app.post("/study/method/flag")
+    def method_flag(body: MethodFlagIn, dev: dict = Depends(auth)):
+        return guard(lambda: svc().method_flag(body.question_id, body.question, body.recipe, body.lesson, body.reason))
 
     @app.post("/study/cyph/cards")
     def cyph_cards(body: LessonCardsIn, dev: dict = Depends(auth)):

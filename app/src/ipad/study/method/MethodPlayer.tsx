@@ -5,9 +5,11 @@ import "@fontsource/newsreader/400.css";
 import "./method.css";
 import { useEffect, useRef, useState } from "react";
 import type { CyphEngine } from "../../../face/engine";
+import { api } from "../../../lib/api";
+import { toast } from "../../../lib/toast";
 import { say, stopSaying } from "../../../lib/voiceOut";
 import { CyphCanvas } from "../../../ui/CyphCanvas";
-import { Icon, Rich } from "../../kit";
+import { errText, Icon, Rich } from "../../kit";
 import type { MethodReply } from "./model";
 import { BoardPlayer, type Voice } from "./player";
 
@@ -24,9 +26,11 @@ const IC = {
 };
 const Ic = ({ k }: { k: keyof typeof IC }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{IC[k]}</svg>;
 
-export interface MethodPlayerProps { reply: MethodReply; question: string; onClose: () => void; onAsk?: (chip: string) => void; voice?: Voice }
+export interface MethodPlayerProps { reply: MethodReply; question: string; questionId?: string; onClose: () => void; onAsk?: (chip: string) => void; voice?: Voice }
 
-export function MethodPlayer({ reply, question, onClose, onAsk, voice = appVoice }: MethodPlayerProps) {
+const WHY = ["Wrong answer", "Too fast", "Not how my notes do it", "Still confused"];
+
+export function MethodPlayer({ reply, question, questionId, onClose, onAsk, voice = appVoice }: MethodPlayerProps) {
   const lesson = reply.lesson;
   const board = useRef<HTMLDivElement>(null), done = useRef<HTMLDivElement>(null), fig = useRef<SVGSVGElement>(null);
   const player = useRef<BoardPlayer | null>(null);
@@ -37,6 +41,11 @@ export function MethodPlayer({ reply, question, onClose, onAsk, voice = appVoice
   const [muted, setMuted] = useState(false);
   const [ended, setEnded] = useState(false);
   const [open, setOpen] = useState(false);
+  const [flag, setFlag] = useState<"no" | "ask" | "sent">("no");
+  const sendFlag = async (reason: string) => {
+    try { await api.studyMethodFlag({ question_id: questionId, question, recipe: reply.recipe, lesson: lesson, reason }); setFlag("sent"); }
+    catch (e) { toast(errText(e)); }
+  };
 
   useEffect(() => {
     requestAnimationFrame(() => setOpen(true));
@@ -103,9 +112,12 @@ export function MethodPlayer({ reply, question, onClose, onAsk, voice = appVoice
             ))}
           </div>
         )}
-        {!!reply.chips.length && (
-          <div className="mth-chips">{reply.chips.map((c) => <button key={c} className="ip-chip sm" onClick={() => onAsk?.(c)}>{c}</button>)}</div>
-        )}
+        <div className="mth-chips">
+          {reply.chips.map((c) => <button key={c} className="ip-chip sm" onClick={() => onAsk?.(c)}>{c}</button>)}
+          {lesson && flag === "no" && <button className="ip-chip sm co mth-flag" onClick={() => setFlag("ask")}>This didn't help</button>}
+          {flag === "ask" && <span className="mth-why">{WHY.map((w) => <button key={w} className="ip-chip sm" onClick={() => void sendFlag(w)}>{w}</button>)}</span>}
+          {flag === "sent" && <span className="ip-small mth-flag">Saved. I'll fix it so the next one is better.</span>}
+        </div>
       </div>
     </div>
   );

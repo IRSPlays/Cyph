@@ -300,6 +300,15 @@ class TestSession(Base):
         self.assertIn("Answer: HCl is limiting; 0.30 g", last["hints"][3])
         self.assertEqual(len(self.eng.view(v["id"])["step"]["hints"]), 4)
 
+    def test_showing_the_method_counts_as_needing_help(self):
+        self.load("Chemistry")
+        v = self.run_to(self.eng.start("desk")["id"], "question")
+        qid = v["step"]["q"]["id"]
+        self.assertFalse(self.eng.shown_method(v["id"], "some-other-question"))     # an old screen can't mark the wrong step
+        self.assertTrue(self.eng.shown_method(v["id"], qid))
+        self.eng.answer(v["id"], {"answer": "my try 0.30 g"})
+        self.assertEqual(self.store.one("SELECT hints FROM attempts WHERE question_id=?", (qid,))["hints"], 1)
+
     def test_ending_early_counts_only_if_something_was_done(self):
         self.load("Chemistry")
         v = self.eng.start("phone")
@@ -489,6 +498,15 @@ class TestRoutes(Base):
         self.c.close()
         self.devices.close()                             # Windows will not delete the temp folder while devices.json is open
         super().tearDown()
+
+    def test_the_method_route_marks_the_session_step(self):
+        self.load("Chemistry")
+        v = self.run_to(self.eng.start("desk")["id"], "question")
+        qid = v["step"]["q"]["id"]
+        self.svc.method = lambda *a, **k: {"recipe": "none", "say": "x", "lesson": None, "chips": [], "subject": None}
+        r = self.c.post("/study/method", json={"question_id": qid, "question": "q", "session": v["id"]}, headers=self.h)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(self.eng._session(v["id"])["steps"][self.eng._session(v["id"])["pos"]].get("method"))
 
     def test_the_whole_loop_over_http(self):
         self.assertEqual(self.c.get("/study/now").status_code, 401)
