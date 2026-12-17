@@ -17,6 +17,7 @@ import { boardJpeg, QuestionBoard } from "./QuestionBoard";
 import { QuestionPick } from "./QuestionPick";
 import { answerImages, firstPick, workBounds, workText } from "../../lib/working";
 import { AskCyph } from "./Lesson";
+import { useMethod } from "./method/useMethod";
 import { say, stopSaying } from "../../lib/voiceOut";
 
 /** Which device this session belongs to on the server: "desk" for the iPad, "phone" for the phone app. */
@@ -85,6 +86,9 @@ export function NowPane({ start, resume, go }: { start: (kind?: string, topic?: 
 export function Runner({ view, onView, onExit, onPause, onMore, onPractise, go }: { view: SessionView; onView: (v: SessionView) => void; onExit: () => void; onPause?: () => void; onMore: () => void; onPractise?: (topicId: string) => void; go: Go }) {
   const [busy, setBusy] = useState(false);
   const [cy, setCy] = useState(false);              // Ask Cyph starts closed: he opens it when he wants to ask
+  const [chip, setChip] = useState<{ at: string; text: string } | null>(null);   // a chip tapped under the method, for this step only
+  const sq = view.state === "open" ? view.step?.q : undefined;
+  const method = useMethod(sq ? { id: sq.id, text: sq.text, subject: sq.subject, topic: sq.topic } : null, (c) => { setChip({ at: view.id + ":" + view.pos, text: c }); setCy(true); });
   const act = async (f: () => Promise<SessionView>) => { if (busy) return; setBusy(true); try { onView(await f()); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
   if (view.state !== "open") return <Done view={view} onExit={onExit} onMore={onMore} go={go} />;
   const st = view.step;
@@ -92,7 +96,8 @@ export function Runner({ view, onView, onExit, onPause, onMore, onPractise, go }
   const q = st?.q, card = st?.card;
   const ctx = q ? { subject: q.subject, topic: q.topic, question: q.text } : card ? { subject: card.subject, topic: card.topic, question: card.front } : st?.lesson ? { subject: st.subject, topic: st.topic } : {};
   const split = !!q && (q.mode === "full" || q.mode === "paragraph");     // paper on the left, everything else beside it
-  const aside = cy ? <AskCyph key={"cy:" + view.id + ":" + view.pos} {...ctx} onClose={() => setCy(false)} /> : null;
+  const seed = chip?.at === view.id + ":" + view.pos ? chip.text : undefined;
+  const aside = cy ? <AskCyph key={"cy:" + view.id + ":" + view.pos + (seed ?? "")} {...ctx} seed={seed} onMethod={q ? () => method.open?.() : undefined} onClose={() => { setCy(false); setChip(null); }} /> : null;
   return (
     <div className="ip-sess">
       <div className="ip-sesstop">
@@ -108,6 +113,7 @@ export function Runner({ view, onView, onExit, onPause, onMore, onPractise, go }
             {st ? <Step key={view.id + ":" + view.pos} sid={view.id} step={st} busy={busy} next={next} onPractise={onPractise} /> : <div className="ip-card"><p className="ip-say">That one is gone.</p><button className="ip-chip go" onClick={next}>Next</button></div>}
             {aside}
           </div>}
+      {method.node}
     </div>
   );
 }
@@ -296,7 +302,7 @@ function QuestionStep({ sid, step, res, setRes, send, next, busy, aside, onPract
   if (onBoard && !(res && !work.length)) {                       // a marked question reopened later has no board to show
     return (
       <QuestionBoard items={work} setItems={setWork} title={title} done={!!res} busy={sending} lastWork={q.last_work || undefined}
-        ask={{ subject: q.subject, topic: q.topic, question: q.text }} onBack={() => setHow("ask")} onType={() => pick("type")}>
+        ask={{ subject: q.subject, topic: q.topic, question: q.text, id: q.id }} onBack={() => setHow("ask")} onType={() => pick("type")}>
         {head}
         <div className="ip-qtext"><Rich text={q.text} /></div>
         {q.figure && <Figure id={q.figure} />}

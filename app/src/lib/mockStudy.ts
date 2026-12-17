@@ -442,6 +442,14 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
     }
     if (route === "/study/stats") return stats(sid);
     if (route === "/study/cyph") return mockCyph(String(b.message ?? ""));
+    if (route === "/study/method") {
+      if (!String(b.question ?? "").trim()) return fail(422, "which question?");
+      const all = (await import("../ipad/study/method/examples.json")).default as { id: string; lesson: unknown }[];
+      const s = String(b.subject ?? "").toLowerCase();
+      const want = /add|a-?math/.test(s) ? "amath.stationary" : /math/.test(s) ? "math.cross" : /phys/.test(s) ? "physics.forces" : /chem/.test(s) ? "chem.mole" : /eng/.test(s) ? "english.impression" : "hum.inference";
+      const ex = all.find((e) => e.id === want)!;
+      return { recipe: ex.id, say: "Watch the pen. I'll do it the way your notes do.", lesson: ex.lesson, chips: ["Why does it work?", "Give me one to try"], subject: s || null };
+    }
     if (route === "/study/cyph/cards") { changed("study"); return { saved: Array.isArray(b.cards) ? b.cards.length : 0 }; }
     if (route === "/study/tutor") {
       const step = Math.max(0, Math.min(3, Number(b.step ?? 0)));

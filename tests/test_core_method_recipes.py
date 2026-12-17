@@ -63,3 +63,11 @@ def test_recipe_text_carries_the_example_as_json():
     text = recipe_text(r)
     assert r.id in text and r.steps in text and r.slip in text
     assert json.dumps(r.example["lesson"], ensure_ascii=False) in text
+
+
+def test_the_app_has_every_worked_example_as_the_checker_cleans_it():
+    """The iPad player is tested on exactly these lessons; run `python tools/method_examples.py` after changing a recipe."""
+    from pathlib import Path
+    from tools.method_examples import build
+    saved = json.loads((Path(__file__).parent.parent / "app/src/ipad/study/method/examples.json").read_text(encoding="utf-8"))
+    assert saved == build()

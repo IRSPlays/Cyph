@@ -590,3 +590,32 @@ def clean_figure(obj) -> tuple[dict | None, list[str]]:
     if out is None:
         return None, problems
     return {"kind": obj["kind"], "title": _s(obj.get("title"), 60), **out}, problems
+
+
+# What Ember is told about each figure. Code draws them and does the sums; Ember only says what is in them.
+FIG_SHAPES = {
+    "graph": '{"kind":"graph","x":[min,max],"unit":"deg" or "rad","fns":[{"id","expr" like "3*sin(2*x)+1","label"}],'
+             '"features":[{"id","type":"point","x"} (code finds y) | {"id","type":"midline"|"hline","y"} | {"id","type":"vline","x"} | {"id","type":"bracket","x","y1","y2"}]}',
+    "cross": '{"kind":"cross","expr":"2x^2+5x-3","left":["2x","x"],"right":["-1","+3"]} (code multiplies it out and refuses a wrong cross)',
+    "numberline": '{"kind":"numberline","min","max","marks":[{"id","x","label"}],"ranges":[{"id","from","to","open_from","open_to"}] (leave from or to out for an arrow)}',
+    "triangle": '{"kind":"triangle","vertices":["A","B","C"],"angles":{"A":40,"B":60} (code fills the third),"sides":{"AB":"5 cm"},"right":"C" or null}',
+    "table": '{"kind":"table","head":[...],"rows":[[...],...],"highlight":[{"id","row","col"}]} (show "row1", "row2"... or a highlight id)',
+    "tree": '{"kind":"tree","stages":[[{"label","p":"3/5"},...], [[branches after the 1st outcome],[branches after the 2nd]]]} (each group must add to 1)',
+    "forces": '{"kind":"forces","body":"1200 kg","forces":[{"id","dir" degrees (0 right, 90 up),"size","label","faint"}],"resultant":{"id","size"}} (code checks the resultant)',
+    "circuit": '{"kind":"circuit","layout":"series"|"parallel","parts":[{"id","kind" (cell, battery, resistor, variable resistor, lamp, switch, ammeter, '
+               'voltmeter, diode, led, fuse, ldr, thermistor, motor, bell),"label","branch":1|2 for parallel}]}',
+    "rays": '{"kind":"rays","optic":"convex lens"|"concave lens"|"plane mirror","f","u","h"} (code draws the rays and finds the image; parts object, rays, image, focus)',
+    "motion": '{"kind":"motion","graph":"v-t"|"s-t","segments":[{"id","t0","t1","v0","v1"} (s0, s1 on s-t)]} (code works out gradients and areas)',
+    "wave": '{"kind":"wave","amplitude","wavelength","axis":"distance"|"time"} (parts wave, amplitude, wavelength or period)',
+    "route": '{"kind":"route","nodes":[{"id","value","unit"},{"id","value","unit","op":"÷"|"×"|"ratio","by":number or "a:b"}]} (code checks every hop)',
+    "energy": '{"kind":"energy","reactants":{"label","level"},"products":{"label","level"},"peak"} (code works out ΔH and Ea; parts reactants, products, peak, ea, dH)',
+    "dotcross": '{"kind":"dotcross","atoms":[{"id","symbol","outer","mark":"dot"|"cross","charge"}],"bonds":[{"a","b","shared":1|2|3}]} (code checks full shells)',
+    "particles": '{"kind":"particles","states":["solid","liquid"],"change":"melting"|"boiling"|...} (parts are the states)',
+    "electrolysis": '{"kind":"electrolysis","electrolyte","electrodes","ions":[{"id","symbol" ending in its charge,"discharged"}],"products":{"cathode","anode"}}',
+    "source": '{"kind":"source","label":"Source A","provenance","text"} (parts label, provenance, text)',
+    "peel": '{"kind":"peel","point","evidence","explain","link"} (parts are those four)',
+    "timeline": '{"kind":"timeline","events":[{"id","when","label"}]}',
+    "flow": '{"kind":"flow","nodes":[{"id","text","via"}],"loop":false} (a chain of cause and effect, 2 to 7 boxes)',
+    "drawing": '{"kind":"drawing","svg":"<svg viewBox=...>...</svg>"} only when no kind above fits: plain shapes and text, give every part you will show an id, '
+               'colours #e6efd8 ink, #d9984a amber, #86c7e3 blue, #93a284 grey',
+}

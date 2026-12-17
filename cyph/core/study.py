@@ -2134,6 +2134,11 @@ class StudyService:
         chips = [str(c).strip()[:40] for c in got["chips"][:3] if str(c).strip()] if isinstance(got.get("chips"), list) else []
         return {"say": str(got.get("say") or "").strip()[:900] or "Here you go.", "lesson": les, "chips": chips, "subject": sid}
 
+    def method(self, question_id=None, question="", subject_ref=None, topic="", attempt=""):
+        """Show me the method: a pen lesson for his own question (method_teach)."""
+        from .method_teach import teach
+        return teach(self, question_id, question, subject_ref, topic, attempt)
+
     def save_lesson(self, subject_ref, topic, cards):
         """The cards of a lesson, saved as drafts: like every AI-made card they wait for his swipe."""
         subj = self.store.subject(subject_ref)

@@ -444,7 +444,7 @@ R(id="amath.logs", subjects=["amath"], cues=r"\blog|\bln\b|\blg\b|e\^|exponentia
       step("Combine the logs", "Same base, so adding logs means multiplying inside.",
            W("e", r"\log_2 (x + 3) + \log_2 x = 2", "your equation"), W("a", r"\log_2 [x(x + 3)] = 2"), M("a", "x(x + 3)", 1, "add logs → multiply")),
       step("Undo the log", "Log base 2 of something equals 2 means that something is 2 squared, which is 4.",
-           W("b", r"x(x + 3) = 2^2 = 4"), L("a", "2", "b", "2^2", 2)),
+           W("b", r"x(x + 3) = 2^2 = 4"), L("a", "= 2", "b", "2^2", 2)),
       step("Solve and check", "x is 1 or minus 4. Minus 4 would put a negative inside the log, so reject it.",
            W("c", r"x^2 + 3x - 4 = 0 \Rightarrow (x + 4)(x - 1) = 0"), W("x", r"x = 1 \quad (x = -4 \text{ rejected})"),
            D("x", r"(x = -4 \text{ rejected})", "log of a negative"))],

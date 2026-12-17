@@ -161,10 +161,10 @@ export function Player({ lesson, onMood, onSave, autoPlay = true }: { lesson: Le
 type Msg = { id: number; role: "user" | "cyph"; text: string; lesson?: Lesson | null; chips?: string[]; subject?: string | null; fresh?: boolean };
 let nextId = 1;
 
-export interface AskProps { subject?: string; topic?: string; question?: string; seed?: string; suggest?: string[]; onClose?: () => void; title?: string }
+export interface AskProps { subject?: string; topic?: string; question?: string; seed?: string; suggest?: string[]; onClose?: () => void; title?: string; /** set on a question he can be taught on the full board */ onMethod?: () => void }
 
 /** Cyph as a tutor: his face, a short thread, lessons that play, chips for the next thing to ask. */
-export function AskCyph({ subject, topic, question, seed, suggest, onClose, title }: AskProps) {
+export function AskCyph({ subject, topic, question, seed, suggest, onClose, title, onMethod }: AskProps) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -207,7 +207,7 @@ export function AskCyph({ subject, topic, question, seed, suggest, onClose, titl
         {!msgs.length && (
           <div className="ip-col">
             <p className="ip-msg c">{question ? "Stuck, or just blank? Tell me, or tap one." : "Forgot something? Ask me and I'll show you, not just tell you."}</p>
-            <div className="ip-row2">{starters.map((s) => <button key={s} className="ip-chip sm" onClick={() => void send(s, "visual")}>{s}</button>)}</div>
+            <div className="ip-row2">{starters.map((s) => <button key={s} className="ip-chip sm" onClick={() => (onMethod && s === "Show me the method" ? onMethod() : void send(s, "visual"))}>{s}</button>)}</div>
           </div>
         )}
         {msgs.map((m) => (

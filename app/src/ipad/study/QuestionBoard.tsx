@@ -14,11 +14,12 @@ import { pageImage } from "../../lib/resources";
 import { useResource } from "../../lib/store";
 import { toast } from "../../lib/toast";
 import type { BoardItem } from "../../lib/types";
-import { workBounds, workScale } from "../../lib/working";
+import { workBounds, workScale, workText } from "../../lib/working";
 import { holdFullBoard, Icon } from "../kit";
 import { BoardCanvas, type BoardTool } from "./BoardCanvas";
 import { BoardPalette, ZoomPill } from "./BoardParts";
 import { ink } from "./Ink";
+import { useMethod } from "./method/useMethod";
 
 const AskCyph = lazy(() => import("./Lesson").then((m) => ({ default: m.AskCyph })));   // his chat loads when he asks
 
@@ -96,7 +97,7 @@ export interface QuestionBoardProps {
   busy?: boolean;
   lastWork?: string;
   /** left out where there is nothing to ask about yet (working written for the Tutor) */
-  ask?: { subject?: string; topic?: string; question: string };
+  ask?: { subject?: string; topic?: string; question: string; /** a stored question: "Show me the method" teaches it on the board */ id?: string };
   back?: string; label?: string;
   onBack: () => void;
   onType: () => void;
@@ -108,6 +109,8 @@ export function QuestionBoard({ items, setItems, title, children, done, busy = f
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const [hist, setHist] = useState(EMPTY);
+  const [seed, setSeed] = useState<string | undefined>();
+  const method = useMethod(ask?.id ? { id: ask.id, text: ask.question, subject: ask.subject, topic: ask.topic } : null, (c) => { setSeed(c); setPane("ask"); });
   const [tool, setTool] = useState<BoardTool>("pen");
   const [width, setWidth] = useState(3);
   const [color, setColor] = useState(COLORS[0]);
@@ -191,10 +194,11 @@ export function QuestionBoard({ items, setItems, title, children, done, busy = f
           : (
             <div className="qbf-askwrap">
               <button className="qbf-backq" onClick={() => setPane("q")}>‹ The question</button>
-              <Suspense fallback={<span className="ip-spin" />}><AskCyph subject={ask?.subject} topic={ask?.topic} question={ask?.question ?? ""} /></Suspense>
+              <Suspense fallback={<span className="ip-spin" />}><AskCyph key={seed ?? ""} seed={seed} subject={ask?.subject} topic={ask?.topic} question={ask?.question ?? ""} onMethod={method.open && (() => method.open!(workText(itemsRef.current)))} /></Suspense>
             </div>
           )}
       </aside>
+      {method.node}
     </div>
   );
   return root ? createPortal(view, root) : view;

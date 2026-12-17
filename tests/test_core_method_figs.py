@@ -114,3 +114,9 @@ def test_tree_branches_keep_the_fraction_as_written_and_can_differ_after_each_pi
     assert problems == []
     assert out["stages"][1][0][0]["p"] == "2/4"
     assert [o["p"] for o in out["outcomes"]] == ["3/10", "3/10", "3/10", "1/10"]
+
+
+def test_every_figure_kind_has_a_shape_line_for_ember():
+    from cyph.core.method_figs import FIG_SHAPES, KINDS
+    assert set(FIG_SHAPES) == set(KINDS)
+    assert all(len(v) > 20 for v in FIG_SHAPES.values())

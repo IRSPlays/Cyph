@@ -105,6 +105,14 @@ class CyphIn(BaseModel):
     want: str = "auto"
 
 
+class MethodIn(BaseModel):
+    question_id: Optional[str] = None
+    question: str = ""
+    subject: Optional[str] = None
+    topic: str = ""
+    attempt: str = ""
+
+
 class LessonCardsIn(BaseModel):
     subject: Optional[str] = None
     topic: str = ""
@@ -584,6 +592,10 @@ def add_study_routes(app, d, auth, changed):
     @app.post("/study/cyph")
     def cyph(body: CyphIn, dev: dict = Depends(auth)):
         return guard(lambda: svc().cyph(body.message, sid(body.subject), body.question, body.topic, body.history, body.want))
+
+    @app.post("/study/method")
+    def method(body: MethodIn, dev: dict = Depends(auth)):
+        return guard(lambda: svc().method(body.question_id, body.question, body.subject, body.topic, body.attempt))
 
     @app.post("/study/cyph/cards")
     def cyph_cards(body: LessonCardsIn, dev: dict = Depends(auth)):

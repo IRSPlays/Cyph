@@ -1,0 +1,10298 @@
+[
+ {
+  "id": "math.cross",
+  "question": "Solve 3x² + 5x − 2 = 0.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Split the ends",
+     "say": "Cross method. Split 3x squared into 3x and x, and minus 2 into minus 1 and plus 2.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "q",
+       "math": true,
+       "text": "3x^2 + 5x - 2 = 0",
+       "tag": "your equation"
+      },
+      {
+       "do": "mark",
+       "on": "q",
+       "part": "3x^2",
+       "style": "circle",
+       "colour": 1,
+       "note": "3x · x"
+      },
+      {
+       "do": "mark",
+       "on": "q",
+       "part": "- 2",
+       "style": "circle",
+       "colour": 2,
+       "note": "(−1)(+2)"
+      },
+      {
+       "do": "show",
+       "fig": "split"
+      }
+     ]
+    },
+    {
+     "name": "Check the middle",
+     "say": "Multiply along the diagonals: 3x times 2 is 6x, x times minus 1 is minus x. 6x minus x is 5x, so the split works.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "cross"
+      },
+      {
+       "do": "mark",
+       "on": "q",
+       "part": "5x",
+       "style": "underline",
+       "colour": 3,
+       "note": "6x − x ✓"
+      }
+     ]
+    },
+    {
+     "name": "Factorise and solve",
+     "say": "Read each bracket along a row, then set each bracket to zero.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "f",
+       "math": true,
+       "text": "(3x - 1)(x + 2) = 0",
+       "tag": "read along the rows"
+      },
+      {
+       "do": "show",
+       "fig": "factors"
+      },
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "x = \\tfrac{1}{3} \\quad\\text{or}\\quad x = -2"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "cross",
+    "title": "Cross method",
+    "expr": "3x² + 5x − 2",
+    "left": [
+     "3x",
+     "x"
+    ],
+    "right": [
+     "−1",
+     "+2"
+    ],
+    "products": [
+     "3x × (+2) = +6x",
+     "x × (−1) = −x"
+    ],
+    "sum": "6x − x = 5x ✓",
+    "factors": "(3x − 1)(x + 2)",
+    "parts": [
+     "split",
+     "cross",
+     "factors"
+    ]
+   },
+   "answer": {
+    "text": "x = \\tfrac{1}{3}\\ \\text{or}\\ x = -2",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.quadratic-formula",
+  "question": "Solve x² − 4x − 7 = 0, giving your answers to 2 decimal places.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Name a, b and c",
+     "say": "It won't factorise nicely, so use the formula. Read a, b and c off the equation, signs included.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "q",
+       "math": true,
+       "text": "x^2 - 4x - 7 = 0",
+       "tag": "your equation"
+      },
+      {
+       "do": "mark",
+       "on": "q",
+       "part": "x^2",
+       "style": "circle",
+       "colour": 1,
+       "note": "a = 1"
+      },
+      {
+       "do": "mark",
+       "on": "q",
+       "part": "- 4x",
+       "style": "circle",
+       "colour": 2,
+       "note": "b = −4"
+      },
+      {
+       "do": "mark",
+       "on": "q",
+       "part": "- 7",
+       "style": "circle",
+       "colour": 3,
+       "note": "c = −7"
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      }
+     ]
+    },
+    {
+     "name": "Into the formula",
+     "say": "Put them into the formula from your notes. Brackets around the negatives so the signs survive.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+       "tag": "from your notes"
+      },
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "x = \\frac{4 \\pm \\sqrt{(-4)^2 - 4(1)(-7)}}{2(1)}"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "4",
+       "style": "circle",
+       "colour": 2,
+       "note": "−b = 4"
+      }
+     ]
+    },
+    {
+     "name": "Work it out",
+     "say": "Under the root is 16 plus 28, which is 44. Then do the plus and the minus separately.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "d",
+       "math": true,
+       "text": "x = \\frac{4 \\pm \\sqrt{44}}{2}"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "\\sqrt{44}",
+       "style": "underline",
+       "colour": 2,
+       "note": "16 + 28"
+      },
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "x = 5.32 \\quad\\text{or}\\quad x = -1.32",
+       "tag": "2 d.p."
+      },
+      {
+       "do": "show",
+       "fig": "r1"
+      },
+      {
+       "do": "show",
+       "fig": "r2"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "y = x² − 4x − 7",
+    "x": [
+     -3.0,
+     7.0
+    ],
+    "y": [
+     -14.0,
+     17.0
+    ],
+    "unit": "rad",
+    "fns": [
+     {
+      "id": "f",
+      "expr": "x^2-4*x-7",
+      "label": "",
+      "points": [
+       [
+        -3.0,
+        14.0
+       ],
+       [
+        -2.9167,
+        13.1736
+       ],
+       [
+        -2.8333,
+        12.3611
+       ],
+       [
+        -2.75,
+        11.5625
+       ],
+       [
+        -2.6667,
+        10.7778
+       ],
+       [
+        -2.5833,
+        10.0069
+       ],
+       [
+        -2.5,
+        9.25
+       ],
+       [
+        -2.4167,
+        8.5069
+       ],
+       [
+        -2.3333,
+        7.7778
+       ],
+       [
+        -2.25,
+        7.0625
+       ],
+       [
+        -2.1667,
+        6.3611
+       ],
+       [
+        -2.0833,
+        5.6736
+       ],
+       [
+        -2.0,
+        5.0
+       ],
+       [
+        -1.9167,
+        4.3403
+       ],
+       [
+        -1.8333,
+        3.6944
+       ],
+       [
+        -1.75,
+        3.0625
+       ],
+       [
+        -1.6667,
+        2.4444
+       ],
+       [
+        -1.5833,
+        1.8403
+       ],
+       [
+        -1.5,
+        1.25
+       ],
+       [
+        -1.4167,
+        0.6736
+       ],
+       [
+        -1.3333,
+        0.1111
+       ],
+       [
+        -1.25,
+        -0.4375
+       ],
+       [
+        -1.1667,
+        -0.9722
+       ],
+       [
+        -1.0833,
+        -1.4931
+       ],
+       [
+        -1.0,
+        -2.0
+       ],
+       [
+        -0.9167,
+        -2.4931
+       ],
+       [
+        -0.8333,
+        -2.9722
+       ],
+       [
+        -0.75,
+        -3.4375
+       ],
+       [
+        -0.6667,
+        -3.8889
+       ],
+       [
+        -0.5833,
+        -4.3264
+       ],
+       [
+        -0.5,
+        -4.75
+       ],
+       [
+        -0.4167,
+        -5.1597
+       ],
+       [
+        -0.3333,
+        -5.5556
+       ],
+       [
+        -0.25,
+        -5.9375
+       ],
+       [
+        -0.1667,
+        -6.3056
+       ],
+       [
+        -0.0833,
+        -6.6597
+       ],
+       [
+        0.0,
+        -7.0
+       ],
+       [
+        0.0833,
+        -7.3264
+       ],
+       [
+        0.1667,
+        -7.6389
+       ],
+       [
+        0.25,
+        -7.9375
+       ],
+       [
+        0.3333,
+        -8.2222
+       ],
+       [
+        0.4167,
+        -8.4931
+       ],
+       [
+        0.5,
+        -8.75
+       ],
+       [
+        0.5833,
+        -8.9931
+       ],
+       [
+        0.6667,
+        -9.2222
+       ],
+       [
+        0.75,
+        -9.4375
+       ],
+       [
+        0.8333,
+        -9.6389
+       ],
+       [
+        0.9167,
+        -9.8264
+       ],
+       [
+        1.0,
+        -10.0
+       ],
+       [
+        1.0833,
+        -10.1597
+       ],
+       [
+        1.1667,
+        -10.3056
+       ],
+       [
+        1.25,
+        -10.4375
+       ],
+       [
+        1.3333,
+        -10.5556
+       ],
+       [
+        1.4167,
+        -10.6597
+       ],
+       [
+        1.5,
+        -10.75
+       ],
+       [
+        1.5833,
+        -10.8264
+       ],
+       [
+        1.6667,
+        -10.8889
+       ],
+       [
+        1.75,
+        -10.9375
+       ],
+       [
+        1.8333,
+        -10.9722
+       ],
+       [
+        1.9167,
+        -10.9931
+       ],
+       [
+        2.0,
+        -11.0
+       ],
+       [
+        2.0833,
+        -10.9931
+       ],
+       [
+        2.1667,
+        -10.9722
+       ],
+       [
+        2.25,
+        -10.9375
+       ],
+       [
+        2.3333,
+        -10.8889
+       ],
+       [
+        2.4167,
+        -10.8264
+       ],
+       [
+        2.5,
+        -10.75
+       ],
+       [
+        2.5833,
+        -10.6597
+       ],
+       [
+        2.6667,
+        -10.5556
+       ],
+       [
+        2.75,
+        -10.4375
+       ],
+       [
+        2.8333,
+        -10.3056
+       ],
+       [
+        2.9167,
+        -10.1597
+       ],
+       [
+        3.0,
+        -10.0
+       ],
+       [
+        3.0833,
+        -9.8264
+       ],
+       [
+        3.1667,
+        -9.6389
+       ],
+       [
+        3.25,
+        -9.4375
+       ],
+       [
+        3.3333,
+        -9.2222
+       ],
+       [
+        3.4167,
+        -8.9931
+       ],
+       [
+        3.5,
+        -8.75
+       ],
+       [
+        3.5833,
+        -8.4931
+       ],
+       [
+        3.6667,
+        -8.2222
+       ],
+       [
+        3.75,
+        -7.9375
+       ],
+       [
+        3.8333,
+        -7.6389
+       ],
+       [
+        3.9167,
+        -7.3264
+       ],
+       [
+        4.0,
+        -7.0
+       ],
+       [
+        4.0833,
+        -6.6597
+       ],
+       [
+        4.1667,
+        -6.3056
+       ],
+       [
+        4.25,
+        -5.9375
+       ],
+       [
+        4.3333,
+        -5.5556
+       ],
+       [
+        4.4167,
+        -5.1597
+       ],
+       [
+        4.5,
+        -4.75
+       ],
+       [
+        4.5833,
+        -4.3264
+       ],
+       [
+        4.6667,
+        -3.8889
+       ],
+       [
+        4.75,
+        -3.4375
+       ],
+       [
+        4.8333,
+        -2.9722
+       ],
+       [
+        4.9167,
+        -2.4931
+       ],
+       [
+        5.0,
+        -2.0
+       ],
+       [
+        5.0833,
+        -1.4931
+       ],
+       [
+        5.1667,
+        -0.9722
+       ],
+       [
+        5.25,
+        -0.4375
+       ],
+       [
+        5.3333,
+        0.1111
+       ],
+       [
+        5.4167,
+        0.6736
+       ],
+       [
+        5.5,
+        1.25
+       ],
+       [
+        5.5833,
+        1.8403
+       ],
+       [
+        5.6667,
+        2.4444
+       ],
+       [
+        5.75,
+        3.0625
+       ],
+       [
+        5.8333,
+        3.6944
+       ],
+       [
+        5.9167,
+        4.3403
+       ],
+       [
+        6.0,
+        5.0
+       ],
+       [
+        6.0833,
+        5.6736
+       ],
+       [
+        6.1667,
+        6.3611
+       ],
+       [
+        6.25,
+        7.0625
+       ],
+       [
+        6.3333,
+        7.7778
+       ],
+       [
+        6.4167,
+        8.5069
+       ],
+       [
+        6.5,
+        9.25
+       ],
+       [
+        6.5833,
+        10.0069
+       ],
+       [
+        6.6667,
+        10.7778
+       ],
+       [
+        6.75,
+        11.5625
+       ],
+       [
+        6.8333,
+        12.3611
+       ],
+       [
+        6.9167,
+        13.1736
+       ],
+       [
+        7.0,
+        14.0
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "r1",
+      "type": "point",
+      "label": "−1.32",
+      "x": -1.317,
+      "y": 0.0025,
+      "fn": "f"
+     },
+     {
+      "id": "r2",
+      "type": "point",
+      "label": "5.32",
+      "x": 5.317,
+      "y": 0.0025,
+      "fn": "f"
+     }
+    ],
+    "parts": [
+     "f",
+     "r1",
+     "r2"
+    ]
+   },
+   "answer": {
+    "text": "x = 5.32\\ \\text{or}\\ x = -1.32",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.graph-features",
+  "question": "State the coordinates of the turning point of y = (x − 2)² − 9.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Match the form",
+     "say": "This is completed-square form. Line it up with the form in your notes.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "y",
+       "math": true,
+       "text": "y = (x - 2)^2 - 9",
+       "tag": "your function"
+      },
+      {
+       "do": "write",
+       "id": "g",
+       "math": true,
+       "text": "y = (x - h)^2 + k",
+       "tag": "from your notes"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "y",
+        "part": "2"
+       },
+       "to": {
+        "on": "g",
+        "part": "h"
+       },
+       "colour": 1
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "y",
+        "part": "- 9"
+       },
+       "to": {
+        "on": "g",
+        "part": "+ k"
+       },
+       "colour": 2
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      }
+     ]
+    },
+    {
+     "name": "Read it off",
+     "say": "So h is 2 and k is minus 9. The turning point is 2, minus 9.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "t",
+       "math": true,
+       "text": "\\text{turning point} = (h,\\ k) = (2,\\ -9)"
+      },
+      {
+       "do": "show",
+       "fig": "tp"
+      }
+     ]
+    },
+    {
+     "name": "Max or min?",
+     "say": "The squared bracket is never negative, so the curve opens upwards and the turning point is a minimum.",
+     "pen": [
+      {
+       "do": "mark",
+       "on": "y",
+       "part": "^2",
+       "style": "circle",
+       "colour": 3,
+       "note": "never negative"
+      },
+      {
+       "do": "write",
+       "id": "m",
+       "math": true,
+       "text": "\\text{opens up} \\Rightarrow \\text{minimum point}"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "y = (x − 2)² − 9",
+    "x": [
+     -2.0,
+     6.0
+    ],
+    "y": [
+     -10.92,
+     8.92
+    ],
+    "unit": "rad",
+    "fns": [
+     {
+      "id": "f",
+      "expr": "(x-2)^2-9",
+      "label": "",
+      "points": [
+       [
+        -2.0,
+        7.0
+       ],
+       [
+        -1.9333,
+        6.4711
+       ],
+       [
+        -1.8667,
+        5.9511
+       ],
+       [
+        -1.8,
+        5.44
+       ],
+       [
+        -1.7333,
+        4.9378
+       ],
+       [
+        -1.6667,
+        4.4444
+       ],
+       [
+        -1.6,
+        3.96
+       ],
+       [
+        -1.5333,
+        3.4844
+       ],
+       [
+        -1.4667,
+        3.0178
+       ],
+       [
+        -1.4,
+        2.56
+       ],
+       [
+        -1.3333,
+        2.1111
+       ],
+       [
+        -1.2667,
+        1.6711
+       ],
+       [
+        -1.2,
+        1.24
+       ],
+       [
+        -1.1333,
+        0.8178
+       ],
+       [
+        -1.0667,
+        0.4044
+       ],
+       [
+        -1.0,
+        0.0
+       ],
+       [
+        -0.9333,
+        -0.3956
+       ],
+       [
+        -0.8667,
+        -0.7822
+       ],
+       [
+        -0.8,
+        -1.16
+       ],
+       [
+        -0.7333,
+        -1.5289
+       ],
+       [
+        -0.6667,
+        -1.8889
+       ],
+       [
+        -0.6,
+        -2.24
+       ],
+       [
+        -0.5333,
+        -2.5822
+       ],
+       [
+        -0.4667,
+        -2.9156
+       ],
+       [
+        -0.4,
+        -3.24
+       ],
+       [
+        -0.3333,
+        -3.5556
+       ],
+       [
+        -0.2667,
+        -3.8622
+       ],
+       [
+        -0.2,
+        -4.16
+       ],
+       [
+        -0.1333,
+        -4.4489
+       ],
+       [
+        -0.0667,
+        -4.7289
+       ],
+       [
+        0.0,
+        -5.0
+       ],
+       [
+        0.0667,
+        -5.2622
+       ],
+       [
+        0.1333,
+        -5.5156
+       ],
+       [
+        0.2,
+        -5.76
+       ],
+       [
+        0.2667,
+        -5.9956
+       ],
+       [
+        0.3333,
+        -6.2222
+       ],
+       [
+        0.4,
+        -6.44
+       ],
+       [
+        0.4667,
+        -6.6489
+       ],
+       [
+        0.5333,
+        -6.8489
+       ],
+       [
+        0.6,
+        -7.04
+       ],
+       [
+        0.6667,
+        -7.2222
+       ],
+       [
+        0.7333,
+        -7.3956
+       ],
+       [
+        0.8,
+        -7.56
+       ],
+       [
+        0.8667,
+        -7.7156
+       ],
+       [
+        0.9333,
+        -7.8622
+       ],
+       [
+        1.0,
+        -8.0
+       ],
+       [
+        1.0667,
+        -8.1289
+       ],
+       [
+        1.1333,
+        -8.2489
+       ],
+       [
+        1.2,
+        -8.36
+       ],
+       [
+        1.2667,
+        -8.4622
+       ],
+       [
+        1.3333,
+        -8.5556
+       ],
+       [
+        1.4,
+        -8.64
+       ],
+       [
+        1.4667,
+        -8.7156
+       ],
+       [
+        1.5333,
+        -8.7822
+       ],
+       [
+        1.6,
+        -8.84
+       ],
+       [
+        1.6667,
+        -8.8889
+       ],
+       [
+        1.7333,
+        -8.9289
+       ],
+       [
+        1.8,
+        -8.96
+       ],
+       [
+        1.8667,
+        -8.9822
+       ],
+       [
+        1.9333,
+        -8.9956
+       ],
+       [
+        2.0,
+        -9.0
+       ],
+       [
+        2.0667,
+        -8.9956
+       ],
+       [
+        2.1333,
+        -8.9822
+       ],
+       [
+        2.2,
+        -8.96
+       ],
+       [
+        2.2667,
+        -8.9289
+       ],
+       [
+        2.3333,
+        -8.8889
+       ],
+       [
+        2.4,
+        -8.84
+       ],
+       [
+        2.4667,
+        -8.7822
+       ],
+       [
+        2.5333,
+        -8.7156
+       ],
+       [
+        2.6,
+        -8.64
+       ],
+       [
+        2.6667,
+        -8.5556
+       ],
+       [
+        2.7333,
+        -8.4622
+       ],
+       [
+        2.8,
+        -8.36
+       ],
+       [
+        2.8667,
+        -8.2489
+       ],
+       [
+        2.9333,
+        -8.1289
+       ],
+       [
+        3.0,
+        -8.0
+       ],
+       [
+        3.0667,
+        -7.8622
+       ],
+       [
+        3.1333,
+        -7.7156
+       ],
+       [
+        3.2,
+        -7.56
+       ],
+       [
+        3.2667,
+        -7.3956
+       ],
+       [
+        3.3333,
+        -7.2222
+       ],
+       [
+        3.4,
+        -7.04
+       ],
+       [
+        3.4667,
+        -6.8489
+       ],
+       [
+        3.5333,
+        -6.6489
+       ],
+       [
+        3.6,
+        -6.44
+       ],
+       [
+        3.6667,
+        -6.2222
+       ],
+       [
+        3.7333,
+        -5.9956
+       ],
+       [
+        3.8,
+        -5.76
+       ],
+       [
+        3.8667,
+        -5.5156
+       ],
+       [
+        3.9333,
+        -5.2622
+       ],
+       [
+        4.0,
+        -5.0
+       ],
+       [
+        4.0667,
+        -4.7289
+       ],
+       [
+        4.1333,
+        -4.4489
+       ],
+       [
+        4.2,
+        -4.16
+       ],
+       [
+        4.2667,
+        -3.8622
+       ],
+       [
+        4.3333,
+        -3.5556
+       ],
+       [
+        4.4,
+        -3.24
+       ],
+       [
+        4.4667,
+        -2.9156
+       ],
+       [
+        4.5333,
+        -2.5822
+       ],
+       [
+        4.6,
+        -2.24
+       ],
+       [
+        4.6667,
+        -1.8889
+       ],
+       [
+        4.7333,
+        -1.5289
+       ],
+       [
+        4.8,
+        -1.16
+       ],
+       [
+        4.8667,
+        -0.7822
+       ],
+       [
+        4.9333,
+        -0.3956
+       ],
+       [
+        5.0,
+        0.0
+       ],
+       [
+        5.0667,
+        0.4044
+       ],
+       [
+        5.1333,
+        0.8178
+       ],
+       [
+        5.2,
+        1.24
+       ],
+       [
+        5.2667,
+        1.6711
+       ],
+       [
+        5.3333,
+        2.1111
+       ],
+       [
+        5.4,
+        2.56
+       ],
+       [
+        5.4667,
+        3.0178
+       ],
+       [
+        5.5333,
+        3.4844
+       ],
+       [
+        5.6,
+        3.96
+       ],
+       [
+        5.6667,
+        4.4444
+       ],
+       [
+        5.7333,
+        4.9378
+       ],
+       [
+        5.8,
+        5.44
+       ],
+       [
+        5.8667,
+        5.9511
+       ],
+       [
+        5.9333,
+        6.4711
+       ],
+       [
+        6.0,
+        7.0
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "tp",
+      "type": "point",
+      "label": "(2, −9)",
+      "x": 2.0,
+      "y": -9.0,
+      "fn": "f"
+     }
+    ],
+    "parts": [
+     "f",
+     "tp"
+    ]
+   },
+   "answer": {
+    "text": "(2,\\ -9)\\ \\text{(minimum)}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.inequality",
+  "question": "Solve 5 − 2x ≥ 11 and show it on a number line.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Collect x",
+     "say": "Take 5 from both sides, so minus 2x is at least 6.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "5 - 2x \\geq 11",
+       "tag": "your inequality"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "-2x \\geq 6"
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "6",
+       "style": "circle",
+       "colour": 1,
+       "note": "11 − 5"
+      }
+     ]
+    },
+    {
+     "name": "Divide by −2",
+     "say": "Divide both sides by minus 2. Dividing by a negative flips the sign.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "x \\leq -3"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "\\leq",
+       "style": "box",
+       "colour": 2,
+       "note": "sign flips"
+      }
+     ]
+    },
+    {
+     "name": "On the number line",
+     "say": "x is minus 3 or less: a filled dot at minus 3, because it can equal it, and an arrow to the left.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "m"
+      },
+      {
+       "do": "show",
+       "fig": "r"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "numberline",
+    "title": "x ≤ −3",
+    "min": -6.0,
+    "max": 2.0,
+    "marks": [
+     {
+      "id": "m",
+      "x": -3.0,
+      "label": "−3"
+     }
+    ],
+    "ranges": [
+     {
+      "id": "r",
+      "from": -6.0,
+      "to": -3.0,
+      "open_from": false,
+      "open_to": false,
+      "arrow_from": true,
+      "arrow_to": false
+     }
+    ],
+    "parts": [
+     "m",
+     "r"
+    ]
+   },
+   "answer": {
+    "text": "x \\leq -3",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.simultaneous",
+  "question": "Solve 2x + y = 7 and x − y = 2.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Line them up",
+     "say": "The y terms are plus y and minus y, so adding the equations gets rid of y.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "e1",
+       "math": true,
+       "text": "2x + y = 7",
+       "tag": "equation 1"
+      },
+      {
+       "do": "write",
+       "id": "e2",
+       "math": true,
+       "text": "x - y = 2",
+       "tag": "equation 2"
+      },
+      {
+       "do": "mark",
+       "on": "e1",
+       "part": "+ y",
+       "style": "circle",
+       "colour": 1,
+       "note": "opposite signs"
+      },
+      {
+       "do": "mark",
+       "on": "e2",
+       "part": "- y",
+       "style": "circle",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Add them",
+     "say": "Add left to left and right to right: 3x equals 9, so x is 3.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "3x = 9"
+      },
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "x = 3"
+      }
+     ]
+    },
+    {
+     "name": "Back-substitute",
+     "say": "Put x equals 3 back into equation 1 to find y.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "2(3) + y = 7"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "x",
+        "part": "3"
+       },
+       "to": {
+        "on": "b",
+        "part": "3"
+       },
+       "colour": 2
+      },
+      {
+       "do": "write",
+       "id": "y",
+       "math": true,
+       "text": "y = 1"
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "x = 3,\\ y = 1",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.algebra",
+  "question": "Make r the subject of V = ⅓πr²h.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Get r² alone",
+     "say": "Undo what's around r squared, one layer at a time. First times both sides by 3 to clear the third.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "v",
+       "math": true,
+       "text": "V = \\frac{1}{3}\\pi r^2 h",
+       "tag": "your formula"
+      },
+      {
+       "do": "mark",
+       "on": "v",
+       "part": "r^2",
+       "style": "box",
+       "colour": 1,
+       "note": "target"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "3V = \\pi r^2 h"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "3V",
+       "style": "circle",
+       "colour": 2,
+       "note": "× 3 both sides"
+      }
+     ]
+    },
+    {
+     "name": "Divide",
+     "say": "Then divide both sides by pi h.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "r^2 = \\frac{3V}{\\pi h}"
+      }
+     ]
+    },
+    {
+     "name": "Square root",
+     "say": "The last layer is the square, so square-root both sides.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "r = \\sqrt{\\frac{3V}{\\pi h}}"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "\\sqrt{\\frac{3V}{\\pi h}}",
+       "style": "underline",
+       "colour": 3,
+       "note": "undo the square"
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "r = \\sqrt{\\frac{3V}{\\pi h}}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.indices",
+  "question": "Simplify (2x³)² × 3x⁻⁴.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Bracket first",
+     "say": "The power outside the bracket hits everything inside: 2 squared is 4, and x cubed squared is x to the 6.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "(2x^3)^2 \\times 3x^{-4}",
+       "tag": "your expression"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "(2x^3)^2",
+       "style": "circle",
+       "colour": 1,
+       "note": "square both"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "4x^6 \\times 3x^{-4}"
+      }
+     ]
+    },
+    {
+     "name": "Multiply: add powers",
+     "say": "Numbers multiply, 4 times 3 is 12. Same base, so add the powers: 6 plus minus 4 is 2.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "a^m \\times a^n = a^{m+n}",
+       "tag": "from your notes"
+      },
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "12x^{6 + (-4)} = 12x^2"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "12",
+       "style": "underline",
+       "colour": 2,
+       "note": "4 × 3"
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "12x^2",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.word-problem",
+  "question": "A shirt costs $45 after a 25% discount. Find the original price.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "What $45 is",
+     "say": "A 25 percent discount means you pay 75 percent of the original price. So 45 dollars is 75 percent of it.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "price paid = 75% of the original",
+       "tag": "after a 25% discount"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "75%",
+       "style": "circle",
+       "colour": 1,
+       "note": "100% − 25%"
+      },
+      {
+       "do": "show",
+       "fig": "a"
+      }
+     ]
+    },
+    {
+     "name": "Set it up",
+     "say": "Call the original price P. 0.75 times P is 45.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "0.75 \\times P = 45"
+      },
+      {
+       "do": "show",
+       "fig": "b"
+      }
+     ]
+    },
+    {
+     "name": "Solve",
+     "say": "Divide both sides by 0.75. The original price was 60 dollars.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "P = \\frac{45}{0.75} = 60"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "60",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "flow",
+    "title": "What happened to the price",
+    "nodes": [
+     {
+      "id": "a",
+      "text": "Original price P",
+      "via": ""
+     },
+     {
+      "id": "b",
+      "text": "$45 paid",
+      "via": "× 0.75 (pay 75%)"
+     }
+    ],
+    "loop": false,
+    "parts": [
+     "a",
+     "b"
+    ]
+   },
+   "answer": {
+    "text": "$60",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "math.geometry-reasons",
+  "question": "O is the centre of the circle. Angle ACB = 35°. Find angle AOB.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Same arc",
+     "say": "Both angles open onto the same arc, AB. One sits at the circumference, one at the centre.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": false,
+       "text": "∠ACB and ∠AOB both stand on arc AB"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "arc AB",
+       "style": "underline",
+       "colour": 1
+      },
+      {
+       "do": "show",
+       "fig": "circ"
+      },
+      {
+       "do": "show",
+       "fig": "atC"
+      },
+      {
+       "do": "show",
+       "fig": "atO"
+      }
+     ]
+    },
+    {
+     "name": "The rule",
+     "say": "From your notes: the angle at the centre is twice the angle at the circumference.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "\\angle AOB = 2 \\times \\angle ACB",
+       "tag": "∠ at centre = 2 × ∠ at circumference"
+      }
+     ]
+    },
+    {
+     "name": "Work it out",
+     "say": "So it's 2 times 35, which is 70 degrees. Write the reason in words for the mark.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "w",
+       "math": true,
+       "text": "\\angle AOB = 2 \\times 35^\\circ = 70^\\circ"
+      },
+      {
+       "do": "mark",
+       "on": "w",
+       "part": "70^\\circ",
+       "style": "circle",
+       "colour": 2
+      },
+      {
+       "do": "write",
+       "id": "why",
+       "math": false,
+       "text": "(∠ at centre = 2 × ∠ at circumference)",
+       "tag": "the reason earns a mark"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "drawing",
+    "title": "Circle, centre O",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 300 260\"><circle id=\"circ\" cx=\"150\" cy=\"130\" r=\"100\" fill=\"none\" stroke=\"#93a284\" stroke-width=\"2\"></circle><polyline id=\"atC\" points=\"63,180 150,30 237,180\" fill=\"none\" stroke=\"#d9984a\" stroke-width=\"2\"></polyline><polyline id=\"atO\" points=\"63,180 150,130 237,180\" fill=\"none\" stroke=\"#86c7e3\" stroke-width=\"2\"></polyline><text x=\"45\" y=\"195\" fill=\"#e6efd8\">A</text><text x=\"243\" y=\"195\" fill=\"#e6efd8\">B</text><text x=\"145\" y=\"22\" fill=\"#e6efd8\">C</text><text x=\"156\" y=\"128\" fill=\"#e6efd8\">O</text></svg>",
+    "parts": [
+     "circ",
+     "atC",
+     "atO"
+    ]
+   },
+   "answer": {
+    "text": "70^\\circ",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.trig",
+  "question": "Triangle ABC has a right angle at B. AB = 8 cm and angle A = 35°. Find BC.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Label the sides",
+     "say": "Stand at angle A. BC is across from it, so it's the opposite. AB touches it, so it's the adjacent.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "A"
+      },
+      {
+       "do": "show",
+       "fig": "AB"
+      },
+      {
+       "do": "show",
+       "fig": "BC"
+      },
+      {
+       "do": "write",
+       "id": "l",
+       "math": false,
+       "text": "from angle A: BC is opposite, AB is adjacent"
+      },
+      {
+       "do": "mark",
+       "on": "l",
+       "part": "opposite",
+       "style": "circle",
+       "colour": 1
+      },
+      {
+       "do": "mark",
+       "on": "l",
+       "part": "adjacent",
+       "style": "circle",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Pick the ratio",
+     "say": "Opposite and adjacent together means TOA, the tan ratio.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "\\tan A = \\frac{\\text{opp}}{\\text{adj}}",
+       "tag": "TOA"
+      }
+     ]
+    },
+    {
+     "name": "Solve",
+     "say": "Multiply both sides by 8. BC is 5.60 centimetres, to 3 significant figures.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "\\tan 35^\\circ = \\frac{BC}{8}"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "BC = 8\\tan 35^\\circ = 5.60\\ \\text{cm}"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "5.60\\ \\text{cm}",
+       "style": "underline",
+       "colour": 3,
+       "note": "3 s.f."
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "triangle",
+    "title": "Triangle ABC",
+    "vertices": [
+     "A",
+     "B",
+     "C"
+    ],
+    "angles": {
+     "A": 35.0,
+     "B": 90.0,
+     "C": 55.0
+    },
+    "sides": {
+     "AB": "8 cm",
+     "BC": "?"
+    },
+    "right": "B",
+    "parts": [
+     "A",
+     "B",
+     "C",
+     "AB",
+     "BC"
+    ]
+   },
+   "answer": {
+    "text": "BC = 5.60\\ \\text{cm}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.similarity",
+  "question": "Two triangles are similar. Sides of 4 cm and 10 cm in the small one match 6 cm and x cm in the big one. Find x.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Match the sides",
+     "say": "Pair up the sides that sit in the same position. 4 matches 6, and 10 matches x.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "row1"
+      },
+      {
+       "do": "show",
+       "fig": "row2"
+      },
+      {
+       "do": "write",
+       "id": "m",
+       "math": false,
+       "text": "4 cm ↔ 6 cm  and  10 cm ↔ x",
+       "tag": "matching sides"
+      }
+     ]
+    },
+    {
+     "name": "Scale factor",
+     "say": "Big over small gives the scale factor: 6 over 4 is 1.5.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "k",
+       "math": true,
+       "text": "k = \\frac{6}{4} = 1.5"
+      }
+     ]
+    },
+    {
+     "name": "Apply it",
+     "say": "Every big side is 1.5 times its small side, so x is 15 centimetres.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "x = 10 \\times 1.5 = 15\\ \\text{cm}"
+      },
+      {
+       "do": "show",
+       "fig": "x"
+      },
+      {
+       "do": "mark",
+       "on": "x",
+       "part": "15",
+       "style": "circle",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "table",
+    "title": "Matching sides",
+    "head": [
+     "Small triangle",
+     "Big triangle"
+    ],
+    "rows": [
+     [
+      "4 cm",
+      "6 cm"
+     ],
+     [
+      "10 cm",
+      "x"
+     ]
+    ],
+    "highlight": [
+     {
+      "id": "x",
+      "row": 1,
+      "col": 1
+     }
+    ],
+    "parts": [
+     "x",
+     "row1",
+     "row2"
+    ]
+   },
+   "answer": {
+    "text": "x = 15\\ \\text{cm}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.mensuration",
+  "question": "Find the volume of a cylinder of radius 3 cm and height 10 cm.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "The formula",
+     "say": "Volume of a cylinder: pi r squared h.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "f",
+       "math": true,
+       "text": "V = \\pi r^2 h",
+       "tag": "from your notes"
+      }
+     ]
+    },
+    {
+     "name": "Substitute",
+     "say": "Radius is 3 and height is 10. Brackets keep the squaring on the radius only.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "V = \\pi (3)^2 (10)"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "(3)^2",
+       "style": "circle",
+       "colour": 1,
+       "note": "r = 3"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "(10)",
+       "style": "circle",
+       "colour": 2,
+       "note": "h = 10"
+      }
+     ]
+    },
+    {
+     "name": "Answer with units",
+     "say": "That's 90 pi, which is 283 cubic centimetres to 3 significant figures.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "V = 90\\pi = 283\\ \\text{cm}^3"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "\\text{cm}^3",
+       "style": "underline",
+       "colour": 3,
+       "note": "volume → cubed"
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "283\\ \\text{cm}^3",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.coord",
+  "question": "Find the equation of the line through (1, 3) and (4, 9).",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Gradient",
+     "say": "Rise over run between the two points: 9 minus 3 over 4 minus 1, which is 2.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "g",
+       "math": true,
+       "text": "m = \\frac{y_2 - y_1}{x_2 - x_1}",
+       "tag": "from your notes"
+      },
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "m = \\frac{9 - 3}{4 - 1} = 2"
+      },
+      {
+       "do": "show",
+       "fig": "P"
+      },
+      {
+       "do": "show",
+       "fig": "Q"
+      }
+     ]
+    },
+    {
+     "name": "Line through a point",
+     "say": "Use the point 1, 3 with gradient 2.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "e",
+       "math": true,
+       "text": "y - 3 = 2(x - 1)"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "s",
+        "part": "2"
+       },
+       "to": {
+        "on": "e",
+        "part": "2"
+       },
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Tidy up",
+     "say": "Expand and add 3 to both sides: y equals 2x plus 1.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "y",
+       "math": true,
+       "text": "y = 2x + 1"
+      },
+      {
+       "do": "show",
+       "fig": "l"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "The line through both points",
+    "x": [
+     -1.0,
+     5.0
+    ],
+    "y": [
+     -2.44,
+     12.44
+    ],
+    "unit": "rad",
+    "fns": [
+     {
+      "id": "l",
+      "expr": "2*x+1",
+      "label": "",
+      "points": [
+       [
+        -1.0,
+        -1.0
+       ],
+       [
+        -0.95,
+        -0.9
+       ],
+       [
+        -0.9,
+        -0.8
+       ],
+       [
+        -0.85,
+        -0.7
+       ],
+       [
+        -0.8,
+        -0.6
+       ],
+       [
+        -0.75,
+        -0.5
+       ],
+       [
+        -0.7,
+        -0.4
+       ],
+       [
+        -0.65,
+        -0.3
+       ],
+       [
+        -0.6,
+        -0.2
+       ],
+       [
+        -0.55,
+        -0.1
+       ],
+       [
+        -0.5,
+        0.0
+       ],
+       [
+        -0.45,
+        0.1
+       ],
+       [
+        -0.4,
+        0.2
+       ],
+       [
+        -0.35,
+        0.3
+       ],
+       [
+        -0.3,
+        0.4
+       ],
+       [
+        -0.25,
+        0.5
+       ],
+       [
+        -0.2,
+        0.6
+       ],
+       [
+        -0.15,
+        0.7
+       ],
+       [
+        -0.1,
+        0.8
+       ],
+       [
+        -0.05,
+        0.9
+       ],
+       [
+        0.0,
+        1.0
+       ],
+       [
+        0.05,
+        1.1
+       ],
+       [
+        0.1,
+        1.2
+       ],
+       [
+        0.15,
+        1.3
+       ],
+       [
+        0.2,
+        1.4
+       ],
+       [
+        0.25,
+        1.5
+       ],
+       [
+        0.3,
+        1.6
+       ],
+       [
+        0.35,
+        1.7
+       ],
+       [
+        0.4,
+        1.8
+       ],
+       [
+        0.45,
+        1.9
+       ],
+       [
+        0.5,
+        2.0
+       ],
+       [
+        0.55,
+        2.1
+       ],
+       [
+        0.6,
+        2.2
+       ],
+       [
+        0.65,
+        2.3
+       ],
+       [
+        0.7,
+        2.4
+       ],
+       [
+        0.75,
+        2.5
+       ],
+       [
+        0.8,
+        2.6
+       ],
+       [
+        0.85,
+        2.7
+       ],
+       [
+        0.9,
+        2.8
+       ],
+       [
+        0.95,
+        2.9
+       ],
+       [
+        1.0,
+        3.0
+       ],
+       [
+        1.05,
+        3.1
+       ],
+       [
+        1.1,
+        3.2
+       ],
+       [
+        1.15,
+        3.3
+       ],
+       [
+        1.2,
+        3.4
+       ],
+       [
+        1.25,
+        3.5
+       ],
+       [
+        1.3,
+        3.6
+       ],
+       [
+        1.35,
+        3.7
+       ],
+       [
+        1.4,
+        3.8
+       ],
+       [
+        1.45,
+        3.9
+       ],
+       [
+        1.5,
+        4.0
+       ],
+       [
+        1.55,
+        4.1
+       ],
+       [
+        1.6,
+        4.2
+       ],
+       [
+        1.65,
+        4.3
+       ],
+       [
+        1.7,
+        4.4
+       ],
+       [
+        1.75,
+        4.5
+       ],
+       [
+        1.8,
+        4.6
+       ],
+       [
+        1.85,
+        4.7
+       ],
+       [
+        1.9,
+        4.8
+       ],
+       [
+        1.95,
+        4.9
+       ],
+       [
+        2.0,
+        5.0
+       ],
+       [
+        2.05,
+        5.1
+       ],
+       [
+        2.1,
+        5.2
+       ],
+       [
+        2.15,
+        5.3
+       ],
+       [
+        2.2,
+        5.4
+       ],
+       [
+        2.25,
+        5.5
+       ],
+       [
+        2.3,
+        5.6
+       ],
+       [
+        2.35,
+        5.7
+       ],
+       [
+        2.4,
+        5.8
+       ],
+       [
+        2.45,
+        5.9
+       ],
+       [
+        2.5,
+        6.0
+       ],
+       [
+        2.55,
+        6.1
+       ],
+       [
+        2.6,
+        6.2
+       ],
+       [
+        2.65,
+        6.3
+       ],
+       [
+        2.7,
+        6.4
+       ],
+       [
+        2.75,
+        6.5
+       ],
+       [
+        2.8,
+        6.6
+       ],
+       [
+        2.85,
+        6.7
+       ],
+       [
+        2.9,
+        6.8
+       ],
+       [
+        2.95,
+        6.9
+       ],
+       [
+        3.0,
+        7.0
+       ],
+       [
+        3.05,
+        7.1
+       ],
+       [
+        3.1,
+        7.2
+       ],
+       [
+        3.15,
+        7.3
+       ],
+       [
+        3.2,
+        7.4
+       ],
+       [
+        3.25,
+        7.5
+       ],
+       [
+        3.3,
+        7.6
+       ],
+       [
+        3.35,
+        7.7
+       ],
+       [
+        3.4,
+        7.8
+       ],
+       [
+        3.45,
+        7.9
+       ],
+       [
+        3.5,
+        8.0
+       ],
+       [
+        3.55,
+        8.1
+       ],
+       [
+        3.6,
+        8.2
+       ],
+       [
+        3.65,
+        8.3
+       ],
+       [
+        3.7,
+        8.4
+       ],
+       [
+        3.75,
+        8.5
+       ],
+       [
+        3.8,
+        8.6
+       ],
+       [
+        3.85,
+        8.7
+       ],
+       [
+        3.9,
+        8.8
+       ],
+       [
+        3.95,
+        8.9
+       ],
+       [
+        4.0,
+        9.0
+       ],
+       [
+        4.05,
+        9.1
+       ],
+       [
+        4.1,
+        9.2
+       ],
+       [
+        4.15,
+        9.3
+       ],
+       [
+        4.2,
+        9.4
+       ],
+       [
+        4.25,
+        9.5
+       ],
+       [
+        4.3,
+        9.6
+       ],
+       [
+        4.35,
+        9.7
+       ],
+       [
+        4.4,
+        9.8
+       ],
+       [
+        4.45,
+        9.9
+       ],
+       [
+        4.5,
+        10.0
+       ],
+       [
+        4.55,
+        10.1
+       ],
+       [
+        4.6,
+        10.2
+       ],
+       [
+        4.65,
+        10.3
+       ],
+       [
+        4.7,
+        10.4
+       ],
+       [
+        4.75,
+        10.5
+       ],
+       [
+        4.8,
+        10.6
+       ],
+       [
+        4.85,
+        10.7
+       ],
+       [
+        4.9,
+        10.8
+       ],
+       [
+        4.95,
+        10.9
+       ],
+       [
+        5.0,
+        11.0
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "P",
+      "type": "point",
+      "label": "(1, 3)",
+      "x": 1.0,
+      "y": 3.0,
+      "fn": "l"
+     },
+     {
+      "id": "Q",
+      "type": "point",
+      "label": "(4, 9)",
+      "x": 4.0,
+      "y": 9.0,
+      "fn": "l"
+     }
+    ],
+    "parts": [
+     "l",
+     "P",
+     "Q"
+    ]
+   },
+   "answer": {
+    "text": "y = 2x + 1",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.probability",
+  "question": "A bag has 3 red and 2 blue balls. Two are taken without replacement. Find P(both red).",
+  "lesson": {
+   "steps": [
+    {
+     "name": "First pick",
+     "say": "3 of the 5 balls are red, so the first pick is red with probability 3 fifths.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "stage1"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "P(\\text{1st red}) = \\frac{3}{5}"
+      }
+     ]
+    },
+    {
+     "name": "Second pick",
+     "say": "It isn't put back, so now there are 4 balls and only 2 are red.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "stage2"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "P(\\text{2nd red} \\mid \\text{1st red}) = \\frac{2}{4}"
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "\\frac{2}{4}",
+       "style": "circle",
+       "colour": 2,
+       "note": "one red gone"
+      }
+     ]
+    },
+    {
+     "name": "Multiply along",
+     "say": "Along a branch you multiply: 3 fifths times 2 quarters is 3 tenths.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "P(RR) = \\frac{3}{5} \\times \\frac{2}{4} = \\frac{3}{10}"
+      },
+      {
+       "do": "show",
+       "fig": "outcomes"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "\\frac{3}{10}",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "tree",
+    "title": "Two picks, no replacement",
+    "stages": [
+     [
+      [
+       {
+        "label": "R",
+        "p": "3/5"
+       },
+       {
+        "label": "B",
+        "p": "2/5"
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "label": "R",
+        "p": "2/4"
+       },
+       {
+        "label": "B",
+        "p": "2/4"
+       }
+      ],
+      [
+       {
+        "label": "R",
+        "p": "3/4"
+       },
+       {
+        "label": "B",
+        "p": "1/4"
+       }
+      ]
+     ]
+    ],
+    "outcomes": [
+     {
+      "path": "R, R",
+      "p": "3/10"
+     },
+     {
+      "path": "R, B",
+      "p": "3/10"
+     },
+     {
+      "path": "B, R",
+      "p": "3/10"
+     },
+     {
+      "path": "B, B",
+      "p": "1/10"
+     }
+    ],
+    "parts": [
+     "stage1",
+     "stage2",
+     "outcomes"
+    ]
+   },
+   "answer": {
+    "text": "\\frac{3}{10}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.statistics",
+  "question": "Scores 1, 2, 3 have frequencies 4, 5, 1. Find the mean.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Add an fx column",
+     "say": "Multiply each score by how often it happens. That's the fx column.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "row1"
+      },
+      {
+       "do": "show",
+       "fig": "row2"
+      },
+      {
+       "do": "show",
+       "fig": "row3"
+      },
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "\\text{mean} = \\frac{\\sum fx}{\\sum f}",
+       "tag": "from your notes"
+      }
+     ]
+    },
+    {
+     "name": "Total both",
+     "say": "Add up the frequencies, 10, and the fx column, 17.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "row4"
+      },
+      {
+       "do": "show",
+       "fig": "n"
+      },
+      {
+       "do": "show",
+       "fig": "sum"
+      },
+      {
+       "do": "write",
+       "id": "t",
+       "math": true,
+       "text": "\\sum f = 10, \\quad \\sum fx = 17"
+      }
+     ]
+    },
+    {
+     "name": "Divide",
+     "say": "Total of fx over total frequency: 17 over 10 is 1.7.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "m",
+       "math": true,
+       "text": "\\text{mean} = \\frac{17}{10} = 1.7"
+      },
+      {
+       "do": "mark",
+       "on": "m",
+       "part": "1.7",
+       "style": "circle",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "table",
+    "title": "Frequency table",
+    "head": [
+     "Score x",
+     "Frequency f",
+     "fx"
+    ],
+    "rows": [
+     [
+      "1",
+      "4",
+      "4"
+     ],
+     [
+      "2",
+      "5",
+      "10"
+     ],
+     [
+      "3",
+      "1",
+      "3"
+     ],
+     [
+      "Total",
+      "10",
+      "17"
+     ]
+    ],
+    "highlight": [
+     {
+      "id": "n",
+      "row": 3,
+      "col": 1
+     },
+     {
+      "id": "sum",
+      "row": 3,
+      "col": 2
+     }
+    ],
+    "parts": [
+     "n",
+     "sum",
+     "row1",
+     "row2",
+     "row3",
+     "row4"
+    ]
+   },
+   "answer": {
+    "text": "1.7",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "math.diagram",
+  "question": "The bearing of B from A is 060°. Find the bearing of A from B.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "North lines",
+     "say": "Bearings are measured clockwise from north. At A, the line to B is 60 degrees round from north.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "nA"
+      },
+      {
+       "do": "show",
+       "fig": "ab"
+      },
+      {
+       "do": "show",
+       "fig": "angA"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "bearing of B from A = 060°"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "060°",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Turn around",
+     "say": "Going back from B to A is the opposite direction, which is half a turn: add 180 degrees.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "nB"
+      },
+      {
+       "do": "show",
+       "fig": "angB"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": false,
+       "text": "from B, A is in exactly the opposite direction"
+      }
+     ]
+    },
+    {
+     "name": "Add 180°",
+     "say": "60 plus 180 is 240. Always give bearings as three figures.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "060^\\circ + 180^\\circ = 240^\\circ"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "240^\\circ",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "drawing",
+    "title": "North at A and at B",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 300 220\"><line id=\"nA\" x1=\"80\" y1=\"170\" x2=\"80\" y2=\"60\" stroke=\"#93a284\" stroke-width=\"2\"></line><line id=\"ab\" x1=\"80\" y1=\"170\" x2=\"218\" y2=\"90\" stroke=\"#d9984a\" stroke-width=\"2.5\"></line><line id=\"nB\" x1=\"218\" y1=\"90\" x2=\"218\" y2=\"10\" stroke=\"#93a284\" stroke-width=\"2\"></line><path id=\"angA\" d=\"M80 130 A40 40 0 0 1 115 150\" fill=\"none\" stroke=\"#86c7e3\" stroke-width=\"2\"></path><path id=\"angB\" d=\"M218 60 A30 30 0 1 1 192 105\" fill=\"none\" stroke=\"#f08a73\" stroke-width=\"2\"></path><text x=\"66\" y=\"188\" fill=\"#e6efd8\">A</text><text x=\"226\" y=\"100\" fill=\"#e6efd8\">B</text><text x=\"74\" y=\"52\" fill=\"#e6efd8\">N</text><text x=\"212\" y=\"8\" fill=\"#e6efd8\">N</text></svg>",
+    "parts": [
+     "nA",
+     "ab",
+     "nB",
+     "angA",
+     "angB"
+    ]
+   },
+   "answer": {
+    "text": "240^\\circ",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.differentiate",
+  "question": "Differentiate y = (2x − 5)⁴ with respect to x.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Spot the inside",
+     "say": "A bracket to a power means the chain rule. The inside is 2x minus 5 and the power is 4.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "y",
+       "math": true,
+       "text": "y = (2x - 5)^4",
+       "tag": "your function"
+      },
+      {
+       "do": "mark",
+       "on": "y",
+       "part": "2x - 5",
+       "style": "box",
+       "colour": 1,
+       "note": "inside"
+      },
+      {
+       "do": "mark",
+       "on": "y",
+       "part": "4",
+       "style": "circle",
+       "colour": 2,
+       "note": "power"
+      }
+     ]
+    },
+    {
+     "name": "The rule",
+     "say": "Power down, power minus one, then times the derivative of the inside.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "\\frac{dy}{dx} = n(\\text{inside})^{n-1} \\times \\frac{d}{dx}(\\text{inside})",
+       "tag": "chain rule"
+      }
+     ]
+    },
+    {
+     "name": "Put it together",
+     "say": "The inside differentiates to 2. Multiply the 4 by the 2 to tidy up.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "d",
+       "math": true,
+       "text": "\\frac{dy}{dx} = 4(2x - 5)^3 \\times 2"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "y",
+        "part": "2x - 5"
+       },
+       "to": {
+        "on": "d",
+        "part": "\\times 2"
+       },
+       "colour": 1
+      },
+      {
+       "do": "write",
+       "id": "t",
+       "math": true,
+       "text": "\\frac{dy}{dx} = 8(2x - 5)^3"
+      },
+      {
+       "do": "mark",
+       "on": "t",
+       "part": "8",
+       "style": "circle",
+       "colour": 3,
+       "note": "4 × 2"
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "\\frac{dy}{dx} = 8(2x - 5)^3",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.stationary",
+  "question": "Find the stationary points of y = x³ − 3x² and their nature.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Differentiate",
+     "say": "Stationary points are where the gradient is zero, so differentiate first.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "y",
+       "math": true,
+       "text": "y = x^3 - 3x^2",
+       "tag": "your curve"
+      },
+      {
+       "do": "write",
+       "id": "d",
+       "math": true,
+       "text": "\\frac{dy}{dx} = 3x^2 - 6x"
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      }
+     ]
+    },
+    {
+     "name": "Set it to zero",
+     "say": "Factorise and solve. x is 0 or 2, so y is 0 or minus 4.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "z",
+       "math": true,
+       "text": "3x(x - 2) = 0"
+      },
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "x = 0 \\quad\\text{or}\\quad x = 2"
+      },
+      {
+       "do": "show",
+       "fig": "p0"
+      },
+      {
+       "do": "show",
+       "fig": "p2"
+      }
+     ]
+    },
+    {
+     "name": "Max or min",
+     "say": "Second derivative: negative means a maximum, positive means a minimum.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "\\frac{d^2y}{dx^2} = 6x - 6"
+      },
+      {
+       "do": "write",
+       "id": "n",
+       "math": false,
+       "text": "x = 0: −6 < 0, maximum    x = 2: 6 > 0, minimum"
+      },
+      {
+       "do": "mark",
+       "on": "n",
+       "part": "maximum",
+       "style": "circle",
+       "colour": 1
+      },
+      {
+       "do": "mark",
+       "on": "n",
+       "part": "minimum",
+       "style": "circle",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "y = x³ − 3x²",
+    "x": [
+     -1.5,
+     3.5
+    ],
+    "y": [
+     -12.075,
+     8.075
+    ],
+    "unit": "rad",
+    "fns": [
+     {
+      "id": "f",
+      "expr": "x^3-3*x^2",
+      "label": "",
+      "points": [
+       [
+        -1.5,
+        -10.125
+       ],
+       [
+        -1.4583,
+        -9.4817
+       ],
+       [
+        -1.4167,
+        -8.864
+       ],
+       [
+        -1.375,
+        -8.2715
+       ],
+       [
+        -1.3333,
+        -7.7037
+       ],
+       [
+        -1.2917,
+        -7.1602
+       ],
+       [
+        -1.25,
+        -6.6406
+       ],
+       [
+        -1.2083,
+        -6.1445
+       ],
+       [
+        -1.1667,
+        -5.6713
+       ],
+       [
+        -1.125,
+        -5.2207
+       ],
+       [
+        -1.0833,
+        -4.7922
+       ],
+       [
+        -1.0417,
+        -4.3855
+       ],
+       [
+        -1.0,
+        -4.0
+       ],
+       [
+        -0.9583,
+        -3.6353
+       ],
+       [
+        -0.9167,
+        -3.2911
+       ],
+       [
+        -0.875,
+        -2.9668
+       ],
+       [
+        -0.8333,
+        -2.662
+       ],
+       [
+        -0.7917,
+        -2.3764
+       ],
+       [
+        -0.75,
+        -2.1094
+       ],
+       [
+        -0.7083,
+        -1.8606
+       ],
+       [
+        -0.6667,
+        -1.6296
+       ],
+       [
+        -0.625,
+        -1.416
+       ],
+       [
+        -0.5833,
+        -1.2193
+       ],
+       [
+        -0.5417,
+        -1.0391
+       ],
+       [
+        -0.5,
+        -0.875
+       ],
+       [
+        -0.4583,
+        -0.7265
+       ],
+       [
+        -0.4167,
+        -0.5932
+       ],
+       [
+        -0.375,
+        -0.4746
+       ],
+       [
+        -0.3333,
+        -0.3704
+       ],
+       [
+        -0.2917,
+        -0.28
+       ],
+       [
+        -0.25,
+        -0.2031
+       ],
+       [
+        -0.2083,
+        -0.1393
+       ],
+       [
+        -0.1667,
+        -0.088
+       ],
+       [
+        -0.125,
+        -0.0488
+       ],
+       [
+        -0.0833,
+        -0.0214
+       ],
+       [
+        -0.0417,
+        -0.0053
+       ],
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.0417,
+        -0.0051
+       ],
+       [
+        0.0833,
+        -0.0203
+       ],
+       [
+        0.125,
+        -0.0449
+       ],
+       [
+        0.1667,
+        -0.0787
+       ],
+       [
+        0.2083,
+        -0.1212
+       ],
+       [
+        0.25,
+        -0.1719
+       ],
+       [
+        0.2917,
+        -0.2304
+       ],
+       [
+        0.3333,
+        -0.2963
+       ],
+       [
+        0.375,
+        -0.3691
+       ],
+       [
+        0.4167,
+        -0.4485
+       ],
+       [
+        0.4583,
+        -0.5339
+       ],
+       [
+        0.5,
+        -0.625
+       ],
+       [
+        0.5417,
+        -0.7213
+       ],
+       [
+        0.5833,
+        -0.8223
+       ],
+       [
+        0.625,
+        -0.9277
+       ],
+       [
+        0.6667,
+        -1.037
+       ],
+       [
+        0.7083,
+        -1.1498
+       ],
+       [
+        0.75,
+        -1.2656
+       ],
+       [
+        0.7917,
+        -1.384
+       ],
+       [
+        0.8333,
+        -1.5046
+       ],
+       [
+        0.875,
+        -1.627
+       ],
+       [
+        0.9167,
+        -1.7506
+       ],
+       [
+        0.9583,
+        -1.8751
+       ],
+       [
+        1.0,
+        -2.0
+       ],
+       [
+        1.0417,
+        -2.1249
+       ],
+       [
+        1.0833,
+        -2.2494
+       ],
+       [
+        1.125,
+        -2.373
+       ],
+       [
+        1.1667,
+        -2.4954
+       ],
+       [
+        1.2083,
+        -2.616
+       ],
+       [
+        1.25,
+        -2.7344
+       ],
+       [
+        1.2917,
+        -2.8502
+       ],
+       [
+        1.3333,
+        -2.963
+       ],
+       [
+        1.375,
+        -3.0723
+       ],
+       [
+        1.4167,
+        -3.1777
+       ],
+       [
+        1.4583,
+        -3.2787
+       ],
+       [
+        1.5,
+        -3.375
+       ],
+       [
+        1.5417,
+        -3.4661
+       ],
+       [
+        1.5833,
+        -3.5515
+       ],
+       [
+        1.625,
+        -3.6309
+       ],
+       [
+        1.6667,
+        -3.7037
+       ],
+       [
+        1.7083,
+        -3.7696
+       ],
+       [
+        1.75,
+        -3.8281
+       ],
+       [
+        1.7917,
+        -3.8788
+       ],
+       [
+        1.8333,
+        -3.9213
+       ],
+       [
+        1.875,
+        -3.9551
+       ],
+       [
+        1.9167,
+        -3.9797
+       ],
+       [
+        1.9583,
+        -3.9949
+       ],
+       [
+        2.0,
+        -4.0
+       ],
+       [
+        2.0417,
+        -3.9947
+       ],
+       [
+        2.0833,
+        -3.9786
+       ],
+       [
+        2.125,
+        -3.9512
+       ],
+       [
+        2.1667,
+        -3.912
+       ],
+       [
+        2.2083,
+        -3.8607
+       ],
+       [
+        2.25,
+        -3.7969
+       ],
+       [
+        2.2917,
+        -3.72
+       ],
+       [
+        2.3333,
+        -3.6296
+       ],
+       [
+        2.375,
+        -3.5254
+       ],
+       [
+        2.4167,
+        -3.4068
+       ],
+       [
+        2.4583,
+        -3.2735
+       ],
+       [
+        2.5,
+        -3.125
+       ],
+       [
+        2.5417,
+        -2.9609
+       ],
+       [
+        2.5833,
+        -2.7807
+       ],
+       [
+        2.625,
+        -2.584
+       ],
+       [
+        2.6667,
+        -2.3704
+       ],
+       [
+        2.7083,
+        -2.1394
+       ],
+       [
+        2.75,
+        -1.8906
+       ],
+       [
+        2.7917,
+        -1.6236
+       ],
+       [
+        2.8333,
+        -1.338
+       ],
+       [
+        2.875,
+        -1.0332
+       ],
+       [
+        2.9167,
+        -0.7089
+       ],
+       [
+        2.9583,
+        -0.3647
+       ],
+       [
+        3.0,
+        0.0
+       ],
+       [
+        3.0417,
+        0.3855
+       ],
+       [
+        3.0833,
+        0.7922
+       ],
+       [
+        3.125,
+        1.2207
+       ],
+       [
+        3.1667,
+        1.6713
+       ],
+       [
+        3.2083,
+        2.1445
+       ],
+       [
+        3.25,
+        2.6406
+       ],
+       [
+        3.2917,
+        3.1602
+       ],
+       [
+        3.3333,
+        3.7037
+       ],
+       [
+        3.375,
+        4.2715
+       ],
+       [
+        3.4167,
+        4.864
+       ],
+       [
+        3.4583,
+        5.4817
+       ],
+       [
+        3.5,
+        6.125
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "p0",
+      "type": "point",
+      "label": "max (0, 0)",
+      "x": 0.0,
+      "y": 0.0,
+      "fn": "f"
+     },
+     {
+      "id": "p2",
+      "type": "point",
+      "label": "min (2, −4)",
+      "x": 2.0,
+      "y": -4.0,
+      "fn": "f"
+     }
+    ],
+    "parts": [
+     "f",
+     "p0",
+     "p2"
+    ]
+   },
+   "answer": {
+    "text": "(0,\\ 0)\\ \\text{max},\\ (2,\\ -4)\\ \\text{min}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.integrate",
+  "question": "Find the area under y = x² + 1 from x = 0 to x = 2.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Set it up",
+     "say": "The area under the curve from 0 to 2 is the integral between those limits.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "i",
+       "math": true,
+       "text": "\\text{Area} = \\int_0^2 (x^2 + 1)\\,dx"
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      },
+      {
+       "do": "show",
+       "fig": "a"
+      },
+      {
+       "do": "show",
+       "fig": "b"
+      }
+     ]
+    },
+    {
+     "name": "Integrate",
+     "say": "Add one to each power and divide by the new power.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "j",
+       "math": true,
+       "text": "= \\left[\\frac{x^3}{3} + x\\right]_0^2"
+      },
+      {
+       "do": "mark",
+       "on": "j",
+       "part": "\\frac{x^3}{3}",
+       "style": "circle",
+       "colour": 1,
+       "note": "power up, ÷ new power"
+      }
+     ]
+    },
+    {
+     "name": "Top minus bottom",
+     "say": "Put in the top limit, subtract the bottom limit. That's 14 thirds square units.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "k",
+       "math": true,
+       "text": "= \\left(\\frac{8}{3} + 2\\right) - 0 = \\frac{14}{3}"
+      },
+      {
+       "do": "mark",
+       "on": "k",
+       "part": "\\frac{14}{3}",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "y = x² + 1",
+    "x": [
+     -0.5,
+     2.5
+    ],
+    "y": [
+     0.25,
+     8.0
+    ],
+    "unit": "rad",
+    "fns": [
+     {
+      "id": "f",
+      "expr": "x^2+1",
+      "label": "",
+      "points": [
+       [
+        -0.5,
+        1.25
+       ],
+       [
+        -0.475,
+        1.2256
+       ],
+       [
+        -0.45,
+        1.2025
+       ],
+       [
+        -0.425,
+        1.1806
+       ],
+       [
+        -0.4,
+        1.16
+       ],
+       [
+        -0.375,
+        1.1406
+       ],
+       [
+        -0.35,
+        1.1225
+       ],
+       [
+        -0.325,
+        1.1056
+       ],
+       [
+        -0.3,
+        1.09
+       ],
+       [
+        -0.275,
+        1.0756
+       ],
+       [
+        -0.25,
+        1.0625
+       ],
+       [
+        -0.225,
+        1.0506
+       ],
+       [
+        -0.2,
+        1.04
+       ],
+       [
+        -0.175,
+        1.0306
+       ],
+       [
+        -0.15,
+        1.0225
+       ],
+       [
+        -0.125,
+        1.0156
+       ],
+       [
+        -0.1,
+        1.01
+       ],
+       [
+        -0.075,
+        1.0056
+       ],
+       [
+        -0.05,
+        1.0025
+       ],
+       [
+        -0.025,
+        1.0006
+       ],
+       [
+        0.0,
+        1.0
+       ],
+       [
+        0.025,
+        1.0006
+       ],
+       [
+        0.05,
+        1.0025
+       ],
+       [
+        0.075,
+        1.0056
+       ],
+       [
+        0.1,
+        1.01
+       ],
+       [
+        0.125,
+        1.0156
+       ],
+       [
+        0.15,
+        1.0225
+       ],
+       [
+        0.175,
+        1.0306
+       ],
+       [
+        0.2,
+        1.04
+       ],
+       [
+        0.225,
+        1.0506
+       ],
+       [
+        0.25,
+        1.0625
+       ],
+       [
+        0.275,
+        1.0756
+       ],
+       [
+        0.3,
+        1.09
+       ],
+       [
+        0.325,
+        1.1056
+       ],
+       [
+        0.35,
+        1.1225
+       ],
+       [
+        0.375,
+        1.1406
+       ],
+       [
+        0.4,
+        1.16
+       ],
+       [
+        0.425,
+        1.1806
+       ],
+       [
+        0.45,
+        1.2025
+       ],
+       [
+        0.475,
+        1.2256
+       ],
+       [
+        0.5,
+        1.25
+       ],
+       [
+        0.525,
+        1.2756
+       ],
+       [
+        0.55,
+        1.3025
+       ],
+       [
+        0.575,
+        1.3306
+       ],
+       [
+        0.6,
+        1.36
+       ],
+       [
+        0.625,
+        1.3906
+       ],
+       [
+        0.65,
+        1.4225
+       ],
+       [
+        0.675,
+        1.4556
+       ],
+       [
+        0.7,
+        1.49
+       ],
+       [
+        0.725,
+        1.5256
+       ],
+       [
+        0.75,
+        1.5625
+       ],
+       [
+        0.775,
+        1.6006
+       ],
+       [
+        0.8,
+        1.64
+       ],
+       [
+        0.825,
+        1.6806
+       ],
+       [
+        0.85,
+        1.7225
+       ],
+       [
+        0.875,
+        1.7656
+       ],
+       [
+        0.9,
+        1.81
+       ],
+       [
+        0.925,
+        1.8556
+       ],
+       [
+        0.95,
+        1.9025
+       ],
+       [
+        0.975,
+        1.9506
+       ],
+       [
+        1.0,
+        2.0
+       ],
+       [
+        1.025,
+        2.0506
+       ],
+       [
+        1.05,
+        2.1025
+       ],
+       [
+        1.075,
+        2.1556
+       ],
+       [
+        1.1,
+        2.21
+       ],
+       [
+        1.125,
+        2.2656
+       ],
+       [
+        1.15,
+        2.3225
+       ],
+       [
+        1.175,
+        2.3806
+       ],
+       [
+        1.2,
+        2.44
+       ],
+       [
+        1.225,
+        2.5006
+       ],
+       [
+        1.25,
+        2.5625
+       ],
+       [
+        1.275,
+        2.6256
+       ],
+       [
+        1.3,
+        2.69
+       ],
+       [
+        1.325,
+        2.7556
+       ],
+       [
+        1.35,
+        2.8225
+       ],
+       [
+        1.375,
+        2.8906
+       ],
+       [
+        1.4,
+        2.96
+       ],
+       [
+        1.425,
+        3.0306
+       ],
+       [
+        1.45,
+        3.1025
+       ],
+       [
+        1.475,
+        3.1756
+       ],
+       [
+        1.5,
+        3.25
+       ],
+       [
+        1.525,
+        3.3256
+       ],
+       [
+        1.55,
+        3.4025
+       ],
+       [
+        1.575,
+        3.4806
+       ],
+       [
+        1.6,
+        3.56
+       ],
+       [
+        1.625,
+        3.6406
+       ],
+       [
+        1.65,
+        3.7225
+       ],
+       [
+        1.675,
+        3.8056
+       ],
+       [
+        1.7,
+        3.89
+       ],
+       [
+        1.725,
+        3.9756
+       ],
+       [
+        1.75,
+        4.0625
+       ],
+       [
+        1.775,
+        4.1506
+       ],
+       [
+        1.8,
+        4.24
+       ],
+       [
+        1.825,
+        4.3306
+       ],
+       [
+        1.85,
+        4.4225
+       ],
+       [
+        1.875,
+        4.5156
+       ],
+       [
+        1.9,
+        4.61
+       ],
+       [
+        1.925,
+        4.7056
+       ],
+       [
+        1.95,
+        4.8025
+       ],
+       [
+        1.975,
+        4.9006
+       ],
+       [
+        2.0,
+        5.0
+       ],
+       [
+        2.025,
+        5.1006
+       ],
+       [
+        2.05,
+        5.2025
+       ],
+       [
+        2.075,
+        5.3056
+       ],
+       [
+        2.1,
+        5.41
+       ],
+       [
+        2.125,
+        5.5156
+       ],
+       [
+        2.15,
+        5.6225
+       ],
+       [
+        2.175,
+        5.7306
+       ],
+       [
+        2.2,
+        5.84
+       ],
+       [
+        2.225,
+        5.9506
+       ],
+       [
+        2.25,
+        6.0625
+       ],
+       [
+        2.275,
+        6.1756
+       ],
+       [
+        2.3,
+        6.29
+       ],
+       [
+        2.325,
+        6.4056
+       ],
+       [
+        2.35,
+        6.5225
+       ],
+       [
+        2.375,
+        6.6406
+       ],
+       [
+        2.4,
+        6.76
+       ],
+       [
+        2.425,
+        6.8806
+       ],
+       [
+        2.45,
+        7.0025
+       ],
+       [
+        2.475,
+        7.1256
+       ],
+       [
+        2.5,
+        7.25
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "a",
+      "type": "vline",
+      "label": "x = 0",
+      "x": 0.0
+     },
+     {
+      "id": "b",
+      "type": "vline",
+      "label": "x = 2",
+      "x": 2.0
+     }
+    ],
+    "parts": [
+     "f",
+     "a",
+     "b"
+    ]
+   },
+   "answer": {
+    "text": "\\frac{14}{3}\\ \\text{units}^2",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.trig-graph",
+  "question": "State the period and the maximum value of y = 2 cos 3x − 1.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Match the form",
+     "say": "Line it up with the form in your notes: a is 2, b is 3 and c is minus 1.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "y",
+       "math": true,
+       "text": "y = 2\\cos 3x - 1",
+       "tag": "your function"
+      },
+      {
+       "do": "write",
+       "id": "g",
+       "math": true,
+       "text": "y = a\\cos bx + c",
+       "tag": "from your notes"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "y",
+        "part": "2"
+       },
+       "to": {
+        "on": "g",
+        "part": "a"
+       },
+       "colour": 1
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "y",
+        "part": "3x"
+       },
+       "to": {
+        "on": "g",
+        "part": "bx"
+       },
+       "colour": 2
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "y",
+        "part": "- 1"
+       },
+       "to": {
+        "on": "g",
+        "part": "+ c"
+       },
+       "colour": 3
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      }
+     ]
+    },
+    {
+     "name": "Period",
+     "say": "b squeezes the graph. The period is 360 degrees over b, which is 120 degrees.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "p",
+       "math": true,
+       "text": "\\text{period} = \\frac{360^\\circ}{b} = \\frac{360^\\circ}{3} = 120^\\circ"
+      },
+      {
+       "do": "show",
+       "fig": "v"
+      }
+     ]
+    },
+    {
+     "name": "Maximum",
+     "say": "The graph swings 2 above and below its midline at minus 1, so the maximum is 1.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "\\text{max} = c + |a| = -1 + 2 = 1"
+      },
+      {
+       "do": "show",
+       "fig": "m"
+      },
+      {
+       "do": "show",
+       "fig": "p"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "y = 2 cos 3x − 1",
+    "x": [
+     0.0,
+     360.0
+    ],
+    "y": [
+     -3.48,
+     1.48
+    ],
+    "unit": "deg",
+    "fns": [
+     {
+      "id": "f",
+      "expr": "2*cos(3*x)-1",
+      "label": "",
+      "points": [
+       [
+        0.0,
+        1.0
+       ],
+       [
+        3.0,
+        0.9754
+       ],
+       [
+        6.0,
+        0.9021
+       ],
+       [
+        9.0,
+        0.782
+       ],
+       [
+        12.0,
+        0.618
+       ],
+       [
+        15.0,
+        0.4142
+       ],
+       [
+        18.0,
+        0.1756
+       ],
+       [
+        21.0,
+        -0.092
+       ],
+       [
+        24.0,
+        -0.382
+       ],
+       [
+        27.0,
+        -0.6871
+       ],
+       [
+        30.0,
+        -1.0
+       ],
+       [
+        33.0,
+        -1.3129
+       ],
+       [
+        36.0,
+        -1.618
+       ],
+       [
+        39.0,
+        -1.908
+       ],
+       [
+        42.0,
+        -2.1756
+       ],
+       [
+        45.0,
+        -2.4142
+       ],
+       [
+        48.0,
+        -2.618
+       ],
+       [
+        51.0,
+        -2.782
+       ],
+       [
+        54.0,
+        -2.9021
+       ],
+       [
+        57.0,
+        -2.9754
+       ],
+       [
+        60.0,
+        -3.0
+       ],
+       [
+        63.0,
+        -2.9754
+       ],
+       [
+        66.0,
+        -2.9021
+       ],
+       [
+        69.0,
+        -2.782
+       ],
+       [
+        72.0,
+        -2.618
+       ],
+       [
+        75.0,
+        -2.4142
+       ],
+       [
+        78.0,
+        -2.1756
+       ],
+       [
+        81.0,
+        -1.908
+       ],
+       [
+        84.0,
+        -1.618
+       ],
+       [
+        87.0,
+        -1.3129
+       ],
+       [
+        90.0,
+        -1.0
+       ],
+       [
+        93.0,
+        -0.6871
+       ],
+       [
+        96.0,
+        -0.382
+       ],
+       [
+        99.0,
+        -0.092
+       ],
+       [
+        102.0,
+        0.1756
+       ],
+       [
+        105.0,
+        0.4142
+       ],
+       [
+        108.0,
+        0.618
+       ],
+       [
+        111.0,
+        0.782
+       ],
+       [
+        114.0,
+        0.9021
+       ],
+       [
+        117.0,
+        0.9754
+       ],
+       [
+        120.0,
+        1.0
+       ],
+       [
+        123.0,
+        0.9754
+       ],
+       [
+        126.0,
+        0.9021
+       ],
+       [
+        129.0,
+        0.782
+       ],
+       [
+        132.0,
+        0.618
+       ],
+       [
+        135.0,
+        0.4142
+       ],
+       [
+        138.0,
+        0.1756
+       ],
+       [
+        141.0,
+        -0.092
+       ],
+       [
+        144.0,
+        -0.382
+       ],
+       [
+        147.0,
+        -0.6871
+       ],
+       [
+        150.0,
+        -1.0
+       ],
+       [
+        153.0,
+        -1.3129
+       ],
+       [
+        156.0,
+        -1.618
+       ],
+       [
+        159.0,
+        -1.908
+       ],
+       [
+        162.0,
+        -2.1756
+       ],
+       [
+        165.0,
+        -2.4142
+       ],
+       [
+        168.0,
+        -2.618
+       ],
+       [
+        171.0,
+        -2.782
+       ],
+       [
+        174.0,
+        -2.9021
+       ],
+       [
+        177.0,
+        -2.9754
+       ],
+       [
+        180.0,
+        -3.0
+       ],
+       [
+        183.0,
+        -2.9754
+       ],
+       [
+        186.0,
+        -2.9021
+       ],
+       [
+        189.0,
+        -2.782
+       ],
+       [
+        192.0,
+        -2.618
+       ],
+       [
+        195.0,
+        -2.4142
+       ],
+       [
+        198.0,
+        -2.1756
+       ],
+       [
+        201.0,
+        -1.908
+       ],
+       [
+        204.0,
+        -1.618
+       ],
+       [
+        207.0,
+        -1.3129
+       ],
+       [
+        210.0,
+        -1.0
+       ],
+       [
+        213.0,
+        -0.6871
+       ],
+       [
+        216.0,
+        -0.382
+       ],
+       [
+        219.0,
+        -0.092
+       ],
+       [
+        222.0,
+        0.1756
+       ],
+       [
+        225.0,
+        0.4142
+       ],
+       [
+        228.0,
+        0.618
+       ],
+       [
+        231.0,
+        0.782
+       ],
+       [
+        234.0,
+        0.9021
+       ],
+       [
+        237.0,
+        0.9754
+       ],
+       [
+        240.0,
+        1.0
+       ],
+       [
+        243.0,
+        0.9754
+       ],
+       [
+        246.0,
+        0.9021
+       ],
+       [
+        249.0,
+        0.782
+       ],
+       [
+        252.0,
+        0.618
+       ],
+       [
+        255.0,
+        0.4142
+       ],
+       [
+        258.0,
+        0.1756
+       ],
+       [
+        261.0,
+        -0.092
+       ],
+       [
+        264.0,
+        -0.382
+       ],
+       [
+        267.0,
+        -0.6871
+       ],
+       [
+        270.0,
+        -1.0
+       ],
+       [
+        273.0,
+        -1.3129
+       ],
+       [
+        276.0,
+        -1.618
+       ],
+       [
+        279.0,
+        -1.908
+       ],
+       [
+        282.0,
+        -2.1756
+       ],
+       [
+        285.0,
+        -2.4142
+       ],
+       [
+        288.0,
+        -2.618
+       ],
+       [
+        291.0,
+        -2.782
+       ],
+       [
+        294.0,
+        -2.9021
+       ],
+       [
+        297.0,
+        -2.9754
+       ],
+       [
+        300.0,
+        -3.0
+       ],
+       [
+        303.0,
+        -2.9754
+       ],
+       [
+        306.0,
+        -2.9021
+       ],
+       [
+        309.0,
+        -2.782
+       ],
+       [
+        312.0,
+        -2.618
+       ],
+       [
+        315.0,
+        -2.4142
+       ],
+       [
+        318.0,
+        -2.1756
+       ],
+       [
+        321.0,
+        -1.908
+       ],
+       [
+        324.0,
+        -1.618
+       ],
+       [
+        327.0,
+        -1.3129
+       ],
+       [
+        330.0,
+        -1.0
+       ],
+       [
+        333.0,
+        -0.6871
+       ],
+       [
+        336.0,
+        -0.382
+       ],
+       [
+        339.0,
+        -0.092
+       ],
+       [
+        342.0,
+        0.1756
+       ],
+       [
+        345.0,
+        0.4142
+       ],
+       [
+        348.0,
+        0.618
+       ],
+       [
+        351.0,
+        0.782
+       ],
+       [
+        354.0,
+        0.9021
+       ],
+       [
+        357.0,
+        0.9754
+       ],
+       [
+        360.0,
+        1.0
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "m",
+      "type": "hline",
+      "label": "midline y = −1",
+      "y": -1.0
+     },
+     {
+      "id": "p",
+      "type": "point",
+      "label": "max 1",
+      "x": 0.0,
+      "y": 1.0,
+      "fn": "f"
+     },
+     {
+      "id": "v",
+      "type": "vline",
+      "label": "one period",
+      "x": 120.0
+     }
+    ],
+    "parts": [
+     "f",
+     "m",
+     "p",
+     "v"
+    ]
+   },
+   "answer": {
+    "text": "\\text{period} = 120^\\circ,\\ \\text{max} = 1",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.trig-equation",
+  "question": "Solve 2 sin x = 1 for 0° ≤ x ≤ 360°.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Get sin x alone",
+     "say": "Divide by 2 so sin x is on its own.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "e",
+       "math": true,
+       "text": "2\\sin x = 1"
+      },
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "\\sin x = 0.5"
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      },
+      {
+       "do": "show",
+       "fig": "h"
+      }
+     ]
+    },
+    {
+     "name": "Basic angle",
+     "say": "The basic angle is inverse sine of 0.5, which is 30 degrees.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "\\alpha = \\sin^{-1}(0.5) = 30^\\circ"
+      }
+     ]
+    },
+    {
+     "name": "Which quadrants",
+     "say": "Sine is positive in the first and second quadrants, so the answers are 30, and 180 minus 30, which is 150 degrees.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "q",
+       "math": false,
+       "text": "sin is positive in quadrants 1 and 2"
+      },
+      {
+       "do": "mark",
+       "on": "q",
+       "part": "1 and 2",
+       "style": "circle",
+       "colour": 1,
+       "note": "ASTC"
+      },
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "x = 30^\\circ,\\ 180^\\circ - 30^\\circ = 150^\\circ"
+      },
+      {
+       "do": "show",
+       "fig": "a"
+      },
+      {
+       "do": "show",
+       "fig": "b"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "y = sin x",
+    "x": [
+     0.0,
+     360.0
+    ],
+    "y": [
+     -1.24,
+     1.24
+    ],
+    "unit": "deg",
+    "fns": [
+     {
+      "id": "f",
+      "expr": "sin(x)",
+      "label": "",
+      "points": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.0,
+        0.0523
+       ],
+       [
+        6.0,
+        0.1045
+       ],
+       [
+        9.0,
+        0.1564
+       ],
+       [
+        12.0,
+        0.2079
+       ],
+       [
+        15.0,
+        0.2588
+       ],
+       [
+        18.0,
+        0.309
+       ],
+       [
+        21.0,
+        0.3584
+       ],
+       [
+        24.0,
+        0.4067
+       ],
+       [
+        27.0,
+        0.454
+       ],
+       [
+        30.0,
+        0.5
+       ],
+       [
+        33.0,
+        0.5446
+       ],
+       [
+        36.0,
+        0.5878
+       ],
+       [
+        39.0,
+        0.6293
+       ],
+       [
+        42.0,
+        0.6691
+       ],
+       [
+        45.0,
+        0.7071
+       ],
+       [
+        48.0,
+        0.7431
+       ],
+       [
+        51.0,
+        0.7771
+       ],
+       [
+        54.0,
+        0.809
+       ],
+       [
+        57.0,
+        0.8387
+       ],
+       [
+        60.0,
+        0.866
+       ],
+       [
+        63.0,
+        0.891
+       ],
+       [
+        66.0,
+        0.9135
+       ],
+       [
+        69.0,
+        0.9336
+       ],
+       [
+        72.0,
+        0.9511
+       ],
+       [
+        75.0,
+        0.9659
+       ],
+       [
+        78.0,
+        0.9781
+       ],
+       [
+        81.0,
+        0.9877
+       ],
+       [
+        84.0,
+        0.9945
+       ],
+       [
+        87.0,
+        0.9986
+       ],
+       [
+        90.0,
+        1.0
+       ],
+       [
+        93.0,
+        0.9986
+       ],
+       [
+        96.0,
+        0.9945
+       ],
+       [
+        99.0,
+        0.9877
+       ],
+       [
+        102.0,
+        0.9781
+       ],
+       [
+        105.0,
+        0.9659
+       ],
+       [
+        108.0,
+        0.9511
+       ],
+       [
+        111.0,
+        0.9336
+       ],
+       [
+        114.0,
+        0.9135
+       ],
+       [
+        117.0,
+        0.891
+       ],
+       [
+        120.0,
+        0.866
+       ],
+       [
+        123.0,
+        0.8387
+       ],
+       [
+        126.0,
+        0.809
+       ],
+       [
+        129.0,
+        0.7771
+       ],
+       [
+        132.0,
+        0.7431
+       ],
+       [
+        135.0,
+        0.7071
+       ],
+       [
+        138.0,
+        0.6691
+       ],
+       [
+        141.0,
+        0.6293
+       ],
+       [
+        144.0,
+        0.5878
+       ],
+       [
+        147.0,
+        0.5446
+       ],
+       [
+        150.0,
+        0.5
+       ],
+       [
+        153.0,
+        0.454
+       ],
+       [
+        156.0,
+        0.4067
+       ],
+       [
+        159.0,
+        0.3584
+       ],
+       [
+        162.0,
+        0.309
+       ],
+       [
+        165.0,
+        0.2588
+       ],
+       [
+        168.0,
+        0.2079
+       ],
+       [
+        171.0,
+        0.1564
+       ],
+       [
+        174.0,
+        0.1045
+       ],
+       [
+        177.0,
+        0.0523
+       ],
+       [
+        180.0,
+        0.0
+       ],
+       [
+        183.0,
+        -0.0523
+       ],
+       [
+        186.0,
+        -0.1045
+       ],
+       [
+        189.0,
+        -0.1564
+       ],
+       [
+        192.0,
+        -0.2079
+       ],
+       [
+        195.0,
+        -0.2588
+       ],
+       [
+        198.0,
+        -0.309
+       ],
+       [
+        201.0,
+        -0.3584
+       ],
+       [
+        204.0,
+        -0.4067
+       ],
+       [
+        207.0,
+        -0.454
+       ],
+       [
+        210.0,
+        -0.5
+       ],
+       [
+        213.0,
+        -0.5446
+       ],
+       [
+        216.0,
+        -0.5878
+       ],
+       [
+        219.0,
+        -0.6293
+       ],
+       [
+        222.0,
+        -0.6691
+       ],
+       [
+        225.0,
+        -0.7071
+       ],
+       [
+        228.0,
+        -0.7431
+       ],
+       [
+        231.0,
+        -0.7771
+       ],
+       [
+        234.0,
+        -0.809
+       ],
+       [
+        237.0,
+        -0.8387
+       ],
+       [
+        240.0,
+        -0.866
+       ],
+       [
+        243.0,
+        -0.891
+       ],
+       [
+        246.0,
+        -0.9135
+       ],
+       [
+        249.0,
+        -0.9336
+       ],
+       [
+        252.0,
+        -0.9511
+       ],
+       [
+        255.0,
+        -0.9659
+       ],
+       [
+        258.0,
+        -0.9781
+       ],
+       [
+        261.0,
+        -0.9877
+       ],
+       [
+        264.0,
+        -0.9945
+       ],
+       [
+        267.0,
+        -0.9986
+       ],
+       [
+        270.0,
+        -1.0
+       ],
+       [
+        273.0,
+        -0.9986
+       ],
+       [
+        276.0,
+        -0.9945
+       ],
+       [
+        279.0,
+        -0.9877
+       ],
+       [
+        282.0,
+        -0.9781
+       ],
+       [
+        285.0,
+        -0.9659
+       ],
+       [
+        288.0,
+        -0.9511
+       ],
+       [
+        291.0,
+        -0.9336
+       ],
+       [
+        294.0,
+        -0.9135
+       ],
+       [
+        297.0,
+        -0.891
+       ],
+       [
+        300.0,
+        -0.866
+       ],
+       [
+        303.0,
+        -0.8387
+       ],
+       [
+        306.0,
+        -0.809
+       ],
+       [
+        309.0,
+        -0.7771
+       ],
+       [
+        312.0,
+        -0.7431
+       ],
+       [
+        315.0,
+        -0.7071
+       ],
+       [
+        318.0,
+        -0.6691
+       ],
+       [
+        321.0,
+        -0.6293
+       ],
+       [
+        324.0,
+        -0.5878
+       ],
+       [
+        327.0,
+        -0.5446
+       ],
+       [
+        330.0,
+        -0.5
+       ],
+       [
+        333.0,
+        -0.454
+       ],
+       [
+        336.0,
+        -0.4067
+       ],
+       [
+        339.0,
+        -0.3584
+       ],
+       [
+        342.0,
+        -0.309
+       ],
+       [
+        345.0,
+        -0.2588
+       ],
+       [
+        348.0,
+        -0.2079
+       ],
+       [
+        351.0,
+        -0.1564
+       ],
+       [
+        354.0,
+        -0.1045
+       ],
+       [
+        357.0,
+        -0.0523
+       ],
+       [
+        360.0,
+        -0.0
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "h",
+      "type": "hline",
+      "label": "y = 0.5",
+      "y": 0.5
+     },
+     {
+      "id": "a",
+      "type": "point",
+      "label": "30°",
+      "x": 30.0,
+      "y": 0.5,
+      "fn": "f"
+     },
+     {
+      "id": "b",
+      "type": "point",
+      "label": "150°",
+      "x": 150.0,
+      "y": 0.5,
+      "fn": "f"
+     }
+    ],
+    "parts": [
+     "f",
+     "h",
+     "a",
+     "b"
+    ]
+   },
+   "answer": {
+    "text": "x = 30^\\circ\\ \\text{or}\\ 150^\\circ",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.identity-proof",
+  "question": "Prove that tan x + cot x = 1/(sin x cos x).",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Start from the harder side",
+     "say": "Start with the side that has more going on, and work towards the other side.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "l",
+       "math": true,
+       "text": "\\text{LHS} = \\tan x + \\cot x",
+       "tag": "start here"
+      }
+     ]
+    },
+    {
+     "name": "Sines and cosines",
+     "say": "Write everything in sine and cosine.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "= \\frac{\\sin x}{\\cos x} + \\frac{\\cos x}{\\sin x}"
+      }
+     ]
+    },
+    {
+     "name": "One fraction",
+     "say": "Common denominator sin x cos x. The top is sine squared plus cosine squared, which is 1.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "= \\frac{\\sin^2 x + \\cos^2 x}{\\sin x \\cos x}"
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "\\sin^2 x + \\cos^2 x",
+       "style": "underline",
+       "colour": 1,
+       "note": "= 1"
+      }
+     ]
+    },
+    {
+     "name": "Reach the other side",
+     "say": "That's the right-hand side, so the identity is proved.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "= \\frac{1}{\\sin x \\cos x} = \\text{RHS}"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "\\text{RHS}",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "\\text{LHS} = \\text{RHS}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.logs",
+  "question": "Solve log₂(x + 3) + log₂ x = 2.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Combine the logs",
+     "say": "Same base, so adding logs means multiplying inside.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "e",
+       "math": true,
+       "text": "\\log_2 (x + 3) + \\log_2 x = 2",
+       "tag": "your equation"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "\\log_2 [x(x + 3)] = 2"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "x(x + 3)",
+       "style": "circle",
+       "colour": 1,
+       "note": "add logs → multiply"
+      }
+     ]
+    },
+    {
+     "name": "Undo the log",
+     "say": "Log base 2 of something equals 2 means that something is 2 squared, which is 4.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "x(x + 3) = 2^2 = 4"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "a",
+        "part": "= 2"
+       },
+       "to": {
+        "on": "b",
+        "part": "2^2"
+       },
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Solve and check",
+     "say": "x is 1 or minus 4. Minus 4 would put a negative inside the log, so reject it.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "x^2 + 3x - 4 = 0 \\Rightarrow (x + 4)(x - 1) = 0"
+      },
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "x = 1 \\quad (x = -4 \\text{ rejected})"
+      },
+      {
+       "do": "dim",
+       "on": "x",
+       "part": "(x = -4 \\text{ rejected})",
+       "note": "log of a negative"
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "x = 1",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.surds",
+  "question": "Rationalise 6/(3 − √3).",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Pick the conjugate",
+     "say": "To clear a root from the bottom, multiply top and bottom by the same thing with the sign flipped: 3 plus root 3.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "q",
+       "math": true,
+       "text": "\\frac{6}{3 - \\sqrt{3}}",
+       "tag": "your expression"
+      },
+      {
+       "do": "mark",
+       "on": "q",
+       "part": "3 - \\sqrt{3}",
+       "style": "box",
+       "colour": 1,
+       "note": "flip the sign"
+      }
+     ]
+    },
+    {
+     "name": "Multiply out",
+     "say": "The bottom becomes 9 minus 3, because the middle terms cancel.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "= \\frac{6(3 + \\sqrt{3})}{(3 - \\sqrt{3})(3 + \\sqrt{3})} = \\frac{6(3 + \\sqrt{3})}{9 - 3}"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "9 - 3",
+       "style": "underline",
+       "colour": 2,
+       "note": "a² − b²"
+      }
+     ]
+    },
+    {
+     "name": "Simplify",
+     "say": "6 over 6 cancels, leaving 3 plus root 3.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "= \\frac{6(3 + \\sqrt{3})}{6}"
+      },
+      {
+       "do": "write",
+       "id": "c",
+       "math": true,
+       "text": "= 3 + \\sqrt{3}"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "3 + \\sqrt{3}",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "3 + \\sqrt{3}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.polynomials",
+  "question": "Find the remainder when x³ − 2x² + 4 is divided by x − 3.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Name the theorem",
+     "say": "No long division needed. The remainder theorem says dividing by x minus a leaves f of a.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "t",
+       "math": false,
+       "text": "remainder when f(x) is divided by (x − a) = f(a)",
+       "tag": "remainder theorem"
+      },
+      {
+       "do": "write",
+       "id": "f",
+       "math": true,
+       "text": "f(x) = x^3 - 2x^2 + 4"
+      }
+     ]
+    },
+    {
+     "name": "Find a",
+     "say": "Set the divisor to zero: x minus 3 is zero when x is 3.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "x - 3 = 0 \\Rightarrow a = 3"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "a = 3",
+       "style": "circle",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Substitute",
+     "say": "3 cubed is 27, 2 times 9 is 18, plus 4. The remainder is 13.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "f(3) = 27 - 18 + 4 = 13"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "13",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "13",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.binomial",
+  "question": "Find the term in x² in the expansion of (2 + x)⁵.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "General term",
+     "say": "For 2 plus x to the 5, a is 2, b is x and n is 5.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "g",
+       "math": true,
+       "text": "T_{r+1} = \\binom{n}{r} a^{n-r} b^{r}",
+       "tag": "from your notes"
+      },
+      {
+       "do": "write",
+       "id": "h",
+       "math": true,
+       "text": "T_{r+1} = \\binom{5}{r} 2^{5-r} x^{r}"
+      }
+     ]
+    },
+    {
+     "name": "Pick r",
+     "say": "We want x squared, so the power of x, r, must be 2.",
+     "pen": [
+      {
+       "do": "mark",
+       "on": "h",
+       "part": "x^{r}",
+       "style": "circle",
+       "colour": 1,
+       "note": "want x²"
+      },
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "r = 2"
+      }
+     ]
+    },
+    {
+     "name": "Work it out",
+     "say": "5 choose 2 is 10, and 2 cubed is 8. The term is 80 x squared.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "t",
+       "math": true,
+       "text": "\\binom{5}{2} \\cdot 2^{3} \\cdot x^2 = 10 \\times 8 \\times x^2 = 80x^2"
+      },
+      {
+       "do": "mark",
+       "on": "t",
+       "part": "80x^2",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "80x^2",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.discriminant",
+  "question": "Find the values of k for which x² + kx + 9 = 0 has equal roots.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Which condition",
+     "say": "Equal roots means the curve just touches the x-axis, so the discriminant is zero.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "equal roots ⇒ b² − 4ac = 0",
+       "tag": "from your notes"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "= 0",
+       "style": "circle",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Substitute",
+     "say": "a is 1, b is k and c is 9.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "q",
+       "math": true,
+       "text": "x^2 + kx + 9 = 0"
+      },
+      {
+       "do": "write",
+       "id": "d",
+       "math": true,
+       "text": "k^2 - 4(1)(9) = 0"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "q",
+        "part": "k"
+       },
+       "to": {
+        "on": "d",
+        "part": "k^2"
+       },
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Solve",
+     "say": "k squared is 36, so k is plus or minus 6. With k equal to 6 the curve touches the axis at minus 3.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "k^2 = 36 \\Rightarrow k = \\pm 6"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "\\pm 6",
+       "style": "box",
+       "colour": 3
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      },
+      {
+       "do": "show",
+       "fig": "t"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "k = 6: y = x² + 6x + 9",
+    "x": [
+     -7.0,
+     1.0
+    ],
+    "y": [
+     -1.92,
+     17.92
+    ],
+    "unit": "rad",
+    "fns": [
+     {
+      "id": "f",
+      "expr": "x^2+6*x+9",
+      "label": "",
+      "points": [
+       [
+        -7.0,
+        16.0
+       ],
+       [
+        -6.9333,
+        15.4711
+       ],
+       [
+        -6.8667,
+        14.9511
+       ],
+       [
+        -6.8,
+        14.44
+       ],
+       [
+        -6.7333,
+        13.9378
+       ],
+       [
+        -6.6667,
+        13.4444
+       ],
+       [
+        -6.6,
+        12.96
+       ],
+       [
+        -6.5333,
+        12.4844
+       ],
+       [
+        -6.4667,
+        12.0178
+       ],
+       [
+        -6.4,
+        11.56
+       ],
+       [
+        -6.3333,
+        11.1111
+       ],
+       [
+        -6.2667,
+        10.6711
+       ],
+       [
+        -6.2,
+        10.24
+       ],
+       [
+        -6.1333,
+        9.8178
+       ],
+       [
+        -6.0667,
+        9.4044
+       ],
+       [
+        -6.0,
+        9.0
+       ],
+       [
+        -5.9333,
+        8.6044
+       ],
+       [
+        -5.8667,
+        8.2178
+       ],
+       [
+        -5.8,
+        7.84
+       ],
+       [
+        -5.7333,
+        7.4711
+       ],
+       [
+        -5.6667,
+        7.1111
+       ],
+       [
+        -5.6,
+        6.76
+       ],
+       [
+        -5.5333,
+        6.4178
+       ],
+       [
+        -5.4667,
+        6.0844
+       ],
+       [
+        -5.4,
+        5.76
+       ],
+       [
+        -5.3333,
+        5.4444
+       ],
+       [
+        -5.2667,
+        5.1378
+       ],
+       [
+        -5.2,
+        4.84
+       ],
+       [
+        -5.1333,
+        4.5511
+       ],
+       [
+        -5.0667,
+        4.2711
+       ],
+       [
+        -5.0,
+        4.0
+       ],
+       [
+        -4.9333,
+        3.7378
+       ],
+       [
+        -4.8667,
+        3.4844
+       ],
+       [
+        -4.8,
+        3.24
+       ],
+       [
+        -4.7333,
+        3.0044
+       ],
+       [
+        -4.6667,
+        2.7778
+       ],
+       [
+        -4.6,
+        2.56
+       ],
+       [
+        -4.5333,
+        2.3511
+       ],
+       [
+        -4.4667,
+        2.1511
+       ],
+       [
+        -4.4,
+        1.96
+       ],
+       [
+        -4.3333,
+        1.7778
+       ],
+       [
+        -4.2667,
+        1.6044
+       ],
+       [
+        -4.2,
+        1.44
+       ],
+       [
+        -4.1333,
+        1.2844
+       ],
+       [
+        -4.0667,
+        1.1378
+       ],
+       [
+        -4.0,
+        1.0
+       ],
+       [
+        -3.9333,
+        0.8711
+       ],
+       [
+        -3.8667,
+        0.7511
+       ],
+       [
+        -3.8,
+        0.64
+       ],
+       [
+        -3.7333,
+        0.5378
+       ],
+       [
+        -3.6667,
+        0.4444
+       ],
+       [
+        -3.6,
+        0.36
+       ],
+       [
+        -3.5333,
+        0.2844
+       ],
+       [
+        -3.4667,
+        0.2178
+       ],
+       [
+        -3.4,
+        0.16
+       ],
+       [
+        -3.3333,
+        0.1111
+       ],
+       [
+        -3.2667,
+        0.0711
+       ],
+       [
+        -3.2,
+        0.04
+       ],
+       [
+        -3.1333,
+        0.0178
+       ],
+       [
+        -3.0667,
+        0.0044
+       ],
+       [
+        -3.0,
+        0.0
+       ],
+       [
+        -2.9333,
+        0.0044
+       ],
+       [
+        -2.8667,
+        0.0178
+       ],
+       [
+        -2.8,
+        0.04
+       ],
+       [
+        -2.7333,
+        0.0711
+       ],
+       [
+        -2.6667,
+        0.1111
+       ],
+       [
+        -2.6,
+        0.16
+       ],
+       [
+        -2.5333,
+        0.2178
+       ],
+       [
+        -2.4667,
+        0.2844
+       ],
+       [
+        -2.4,
+        0.36
+       ],
+       [
+        -2.3333,
+        0.4444
+       ],
+       [
+        -2.2667,
+        0.5378
+       ],
+       [
+        -2.2,
+        0.64
+       ],
+       [
+        -2.1333,
+        0.7511
+       ],
+       [
+        -2.0667,
+        0.8711
+       ],
+       [
+        -2.0,
+        1.0
+       ],
+       [
+        -1.9333,
+        1.1378
+       ],
+       [
+        -1.8667,
+        1.2844
+       ],
+       [
+        -1.8,
+        1.44
+       ],
+       [
+        -1.7333,
+        1.6044
+       ],
+       [
+        -1.6667,
+        1.7778
+       ],
+       [
+        -1.6,
+        1.96
+       ],
+       [
+        -1.5333,
+        2.1511
+       ],
+       [
+        -1.4667,
+        2.3511
+       ],
+       [
+        -1.4,
+        2.56
+       ],
+       [
+        -1.3333,
+        2.7778
+       ],
+       [
+        -1.2667,
+        3.0044
+       ],
+       [
+        -1.2,
+        3.24
+       ],
+       [
+        -1.1333,
+        3.4844
+       ],
+       [
+        -1.0667,
+        3.7378
+       ],
+       [
+        -1.0,
+        4.0
+       ],
+       [
+        -0.9333,
+        4.2711
+       ],
+       [
+        -0.8667,
+        4.5511
+       ],
+       [
+        -0.8,
+        4.84
+       ],
+       [
+        -0.7333,
+        5.1378
+       ],
+       [
+        -0.6667,
+        5.4444
+       ],
+       [
+        -0.6,
+        5.76
+       ],
+       [
+        -0.5333,
+        6.0844
+       ],
+       [
+        -0.4667,
+        6.4178
+       ],
+       [
+        -0.4,
+        6.76
+       ],
+       [
+        -0.3333,
+        7.1111
+       ],
+       [
+        -0.2667,
+        7.4711
+       ],
+       [
+        -0.2,
+        7.84
+       ],
+       [
+        -0.1333,
+        8.2178
+       ],
+       [
+        -0.0667,
+        8.6044
+       ],
+       [
+        0.0,
+        9.0
+       ],
+       [
+        0.0667,
+        9.4044
+       ],
+       [
+        0.1333,
+        9.8178
+       ],
+       [
+        0.2,
+        10.24
+       ],
+       [
+        0.2667,
+        10.6711
+       ],
+       [
+        0.3333,
+        11.1111
+       ],
+       [
+        0.4,
+        11.56
+       ],
+       [
+        0.4667,
+        12.0178
+       ],
+       [
+        0.5333,
+        12.4844
+       ],
+       [
+        0.6,
+        12.96
+       ],
+       [
+        0.6667,
+        13.4444
+       ],
+       [
+        0.7333,
+        13.9378
+       ],
+       [
+        0.8,
+        14.44
+       ],
+       [
+        0.8667,
+        14.9511
+       ],
+       [
+        0.9333,
+        15.4711
+       ],
+       [
+        1.0,
+        16.0
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "t",
+      "type": "point",
+      "label": "touches at x = −3",
+      "x": -3.0,
+      "y": 0.0,
+      "fn": "f"
+     }
+    ],
+    "parts": [
+     "f",
+     "t"
+    ]
+   },
+   "answer": {
+    "text": "k = \\pm 6",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.linear-law",
+  "question": "y = abˣ. A graph of lg y against x is a straight line with gradient 0.3 and intercept 0.5. Find a and b.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Take lg",
+     "say": "Take lg of both sides to turn the curve into a straight line.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "y",
+       "math": true,
+       "text": "y = ab^x",
+       "tag": "your model"
+      },
+      {
+       "do": "write",
+       "id": "l",
+       "math": true,
+       "text": "\\lg y = x\\lg b + \\lg a"
+      }
+     ]
+    },
+    {
+     "name": "Match Y = mX + c",
+     "say": "Y is lg y and X is x. The gradient is lg b and the intercept is lg a.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "m",
+       "math": true,
+       "text": "Y = mX + c"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "l",
+        "part": "\\lg b"
+       },
+       "to": {
+        "on": "m",
+        "part": "m"
+       },
+       "colour": 1
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "l",
+        "part": "\\lg a"
+       },
+       "to": {
+        "on": "m",
+        "part": "c"
+       },
+       "colour": 2
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      },
+      {
+       "do": "show",
+       "fig": "c"
+      }
+     ]
+    },
+    {
+     "name": "Undo the lg",
+     "say": "Undo lg by raising 10 to the power. b is 2.00 and a is 3.16.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "\\lg b = 0.3 \\Rightarrow b = 10^{0.3} = 2.00"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "\\lg a = 0.5 \\Rightarrow a = 10^{0.5} = 3.16"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "graph",
+    "title": "lg y against x",
+    "x": [
+     0.0,
+     5.0
+    ],
+    "y": [
+     0.32,
+     2.18
+    ],
+    "unit": "rad",
+    "fns": [
+     {
+      "id": "f",
+      "expr": "0.3*x+0.5",
+      "label": "",
+      "points": [
+       [
+        0.0,
+        0.5
+       ],
+       [
+        0.0417,
+        0.5125
+       ],
+       [
+        0.0833,
+        0.525
+       ],
+       [
+        0.125,
+        0.5375
+       ],
+       [
+        0.1667,
+        0.55
+       ],
+       [
+        0.2083,
+        0.5625
+       ],
+       [
+        0.25,
+        0.575
+       ],
+       [
+        0.2917,
+        0.5875
+       ],
+       [
+        0.3333,
+        0.6
+       ],
+       [
+        0.375,
+        0.6125
+       ],
+       [
+        0.4167,
+        0.625
+       ],
+       [
+        0.4583,
+        0.6375
+       ],
+       [
+        0.5,
+        0.65
+       ],
+       [
+        0.5417,
+        0.6625
+       ],
+       [
+        0.5833,
+        0.675
+       ],
+       [
+        0.625,
+        0.6875
+       ],
+       [
+        0.6667,
+        0.7
+       ],
+       [
+        0.7083,
+        0.7125
+       ],
+       [
+        0.75,
+        0.725
+       ],
+       [
+        0.7917,
+        0.7375
+       ],
+       [
+        0.8333,
+        0.75
+       ],
+       [
+        0.875,
+        0.7625
+       ],
+       [
+        0.9167,
+        0.775
+       ],
+       [
+        0.9583,
+        0.7875
+       ],
+       [
+        1.0,
+        0.8
+       ],
+       [
+        1.0417,
+        0.8125
+       ],
+       [
+        1.0833,
+        0.825
+       ],
+       [
+        1.125,
+        0.8375
+       ],
+       [
+        1.1667,
+        0.85
+       ],
+       [
+        1.2083,
+        0.8625
+       ],
+       [
+        1.25,
+        0.875
+       ],
+       [
+        1.2917,
+        0.8875
+       ],
+       [
+        1.3333,
+        0.9
+       ],
+       [
+        1.375,
+        0.9125
+       ],
+       [
+        1.4167,
+        0.925
+       ],
+       [
+        1.4583,
+        0.9375
+       ],
+       [
+        1.5,
+        0.95
+       ],
+       [
+        1.5417,
+        0.9625
+       ],
+       [
+        1.5833,
+        0.975
+       ],
+       [
+        1.625,
+        0.9875
+       ],
+       [
+        1.6667,
+        1.0
+       ],
+       [
+        1.7083,
+        1.0125
+       ],
+       [
+        1.75,
+        1.025
+       ],
+       [
+        1.7917,
+        1.0375
+       ],
+       [
+        1.8333,
+        1.05
+       ],
+       [
+        1.875,
+        1.0625
+       ],
+       [
+        1.9167,
+        1.075
+       ],
+       [
+        1.9583,
+        1.0875
+       ],
+       [
+        2.0,
+        1.1
+       ],
+       [
+        2.0417,
+        1.1125
+       ],
+       [
+        2.0833,
+        1.125
+       ],
+       [
+        2.125,
+        1.1375
+       ],
+       [
+        2.1667,
+        1.15
+       ],
+       [
+        2.2083,
+        1.1625
+       ],
+       [
+        2.25,
+        1.175
+       ],
+       [
+        2.2917,
+        1.1875
+       ],
+       [
+        2.3333,
+        1.2
+       ],
+       [
+        2.375,
+        1.2125
+       ],
+       [
+        2.4167,
+        1.225
+       ],
+       [
+        2.4583,
+        1.2375
+       ],
+       [
+        2.5,
+        1.25
+       ],
+       [
+        2.5417,
+        1.2625
+       ],
+       [
+        2.5833,
+        1.275
+       ],
+       [
+        2.625,
+        1.2875
+       ],
+       [
+        2.6667,
+        1.3
+       ],
+       [
+        2.7083,
+        1.3125
+       ],
+       [
+        2.75,
+        1.325
+       ],
+       [
+        2.7917,
+        1.3375
+       ],
+       [
+        2.8333,
+        1.35
+       ],
+       [
+        2.875,
+        1.3625
+       ],
+       [
+        2.9167,
+        1.375
+       ],
+       [
+        2.9583,
+        1.3875
+       ],
+       [
+        3.0,
+        1.4
+       ],
+       [
+        3.0417,
+        1.4125
+       ],
+       [
+        3.0833,
+        1.425
+       ],
+       [
+        3.125,
+        1.4375
+       ],
+       [
+        3.1667,
+        1.45
+       ],
+       [
+        3.2083,
+        1.4625
+       ],
+       [
+        3.25,
+        1.475
+       ],
+       [
+        3.2917,
+        1.4875
+       ],
+       [
+        3.3333,
+        1.5
+       ],
+       [
+        3.375,
+        1.5125
+       ],
+       [
+        3.4167,
+        1.525
+       ],
+       [
+        3.4583,
+        1.5375
+       ],
+       [
+        3.5,
+        1.55
+       ],
+       [
+        3.5417,
+        1.5625
+       ],
+       [
+        3.5833,
+        1.575
+       ],
+       [
+        3.625,
+        1.5875
+       ],
+       [
+        3.6667,
+        1.6
+       ],
+       [
+        3.7083,
+        1.6125
+       ],
+       [
+        3.75,
+        1.625
+       ],
+       [
+        3.7917,
+        1.6375
+       ],
+       [
+        3.8333,
+        1.65
+       ],
+       [
+        3.875,
+        1.6625
+       ],
+       [
+        3.9167,
+        1.675
+       ],
+       [
+        3.9583,
+        1.6875
+       ],
+       [
+        4.0,
+        1.7
+       ],
+       [
+        4.0417,
+        1.7125
+       ],
+       [
+        4.0833,
+        1.725
+       ],
+       [
+        4.125,
+        1.7375
+       ],
+       [
+        4.1667,
+        1.75
+       ],
+       [
+        4.2083,
+        1.7625
+       ],
+       [
+        4.25,
+        1.775
+       ],
+       [
+        4.2917,
+        1.7875
+       ],
+       [
+        4.3333,
+        1.8
+       ],
+       [
+        4.375,
+        1.8125
+       ],
+       [
+        4.4167,
+        1.825
+       ],
+       [
+        4.4583,
+        1.8375
+       ],
+       [
+        4.5,
+        1.85
+       ],
+       [
+        4.5417,
+        1.8625
+       ],
+       [
+        4.5833,
+        1.875
+       ],
+       [
+        4.625,
+        1.8875
+       ],
+       [
+        4.6667,
+        1.9
+       ],
+       [
+        4.7083,
+        1.9125
+       ],
+       [
+        4.75,
+        1.925
+       ],
+       [
+        4.7917,
+        1.9375
+       ],
+       [
+        4.8333,
+        1.95
+       ],
+       [
+        4.875,
+        1.9625
+       ],
+       [
+        4.9167,
+        1.975
+       ],
+       [
+        4.9583,
+        1.9875
+       ],
+       [
+        5.0,
+        2.0
+       ]
+      ]
+     }
+    ],
+    "features": [
+     {
+      "id": "c",
+      "type": "point",
+      "label": "intercept 0.5",
+      "x": 0.0,
+      "y": 0.5,
+      "fn": "f"
+     }
+    ],
+    "parts": [
+     "f",
+     "c"
+    ]
+   },
+   "answer": {
+    "text": "a = 3.16,\\ b = 2.00",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.kinematics",
+  "question": "v = 3t² − 12. Find the acceleration when t = 2 and when the particle is at rest.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Which way",
+     "say": "Differentiate to go down the chain from s to v to a. Integrate to go back up.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "s"
+      },
+      {
+       "do": "show",
+       "fig": "v"
+      },
+      {
+       "do": "show",
+       "fig": "a"
+      },
+      {
+       "do": "write",
+       "id": "n",
+       "math": false,
+       "text": "s → v → a: differentiate"
+      }
+     ]
+    },
+    {
+     "name": "Acceleration",
+     "say": "Differentiate v to get a equals 6t. At t equals 2 that's 12 metres per second squared.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "v",
+       "math": true,
+       "text": "v = 3t^2 - 12",
+       "tag": "given"
+      },
+      {
+       "do": "write",
+       "id": "x",
+       "math": true,
+       "text": "a = \\frac{dv}{dt} = 6t"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "t = 2: \\ a = 12\\ \\text{m/s}^2"
+      }
+     ]
+    },
+    {
+     "name": "At rest",
+     "say": "At rest means velocity is zero. 3t squared equals 12, so t is 2 seconds. Ignore the negative time.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "r",
+       "math": false,
+       "text": "at rest ⇒ v = 0"
+      },
+      {
+       "do": "mark",
+       "on": "r",
+       "part": "v = 0",
+       "style": "circle",
+       "colour": 1
+      },
+      {
+       "do": "write",
+       "id": "z",
+       "math": true,
+       "text": "3t^2 - 12 = 0 \\Rightarrow t = 2\\ \\text{s}"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "flow",
+    "title": "From your notes",
+    "nodes": [
+     {
+      "id": "s",
+      "text": "displacement s",
+      "via": ""
+     },
+     {
+      "id": "v",
+      "text": "velocity v",
+      "via": "differentiate"
+     },
+     {
+      "id": "a",
+      "text": "acceleration a",
+      "via": "differentiate"
+     }
+    ],
+    "loop": false,
+    "parts": [
+     "s",
+     "v",
+     "a"
+    ]
+   },
+   "answer": {
+    "text": "a = 12\\ \\text{m/s}^2,\\ t = 2\\ \\text{s}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "amath.geometry-proof",
+  "question": "ABCD is a parallelogram. Prove that triangle ABD is congruent to triangle CDB.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Pairs of sides",
+     "say": "List each pair of equal parts with its reason in brackets. Opposite sides of a parallelogram are equal.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "pgram"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "AB = CD (opposite sides of a parallelogram)"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": false,
+       "text": "AD = CB (opposite sides of a parallelogram)"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "(opposite sides of a parallelogram)",
+       "style": "underline",
+       "colour": 1,
+       "note": "reason"
+      }
+     ]
+    },
+    {
+     "name": "The shared side",
+     "say": "The diagonal BD belongs to both triangles, so it's a common side.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "bd"
+      },
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "BD = DB (common side)"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "(common side)",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Name the test",
+     "say": "Three pairs of equal sides: the triangles are congruent by SSS. Write the vertices in matching order.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "d",
+       "math": false,
+       "text": "△ABD ≡ △CDB (SSS)"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "(SSS)",
+       "style": "box",
+       "colour": 2,
+       "note": "3 sides"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "drawing",
+    "title": "Parallelogram ABCD",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 220\"><polygon id=\"pgram\" points=\"60,170 240,170 280,60 100,60\" fill=\"none\" stroke=\"#93a284\" stroke-width=\"2\"></polygon><line id=\"bd\" x1=\"240\" y1=\"170\" x2=\"100\" y2=\"60\" stroke=\"#d9984a\" stroke-width=\"2.5\"></line><text x=\"44\" y=\"188\" fill=\"#e6efd8\">A</text><text x=\"244\" y=\"188\" fill=\"#e6efd8\">B</text><text x=\"284\" y=\"56\" fill=\"#e6efd8\">C</text><text x=\"88\" y=\"56\" fill=\"#e6efd8\">D</text></svg>",
+    "parts": [
+     "pgram",
+     "bd"
+    ]
+   },
+   "answer": {
+    "text": "△ABD ≡ △CDB (SSS)",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "amath.perm-comb",
+  "question": "In how many ways can 5 people sit in a row if 2 of them must sit together?",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Glue the pair",
+     "say": "Treat the two who sit together as one block. Now there are 4 things to arrange.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "g",
+       "math": false,
+       "text": "pair = 1 block ⇒ 4 units"
+      },
+      {
+       "do": "mark",
+       "on": "g",
+       "part": "4 units",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Arrange the units",
+     "say": "4 units in a row can be arranged in 4 factorial ways.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "4! = 24"
+      }
+     ]
+    },
+    {
+     "name": "Swap inside the pair",
+     "say": "The two inside the block can swap, so times 2 factorial. That's 48.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": true,
+       "text": "4! \\times 2! = 24 \\times 2 = 48"
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "2!",
+       "style": "circle",
+       "colour": 2,
+       "note": "inside the block"
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "48",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "48",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "physics.formula",
+  "question": "A force of 600 N acts on an area of 0.03 m². Calculate the pressure.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "What you're given",
+     "say": "Write down what you know with units, and what you want: the pressure.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "row1"
+      },
+      {
+       "do": "show",
+       "fig": "row2"
+      },
+      {
+       "do": "show",
+       "fig": "row3"
+      },
+      {
+       "do": "write",
+       "id": "g",
+       "math": false,
+       "text": "given F and A, want p"
+      }
+     ]
+    },
+    {
+     "name": "The formula",
+     "say": "Pressure is force over area.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "f",
+       "math": true,
+       "text": "p = \\frac{F}{A}",
+       "tag": "from your notes"
+      }
+     ]
+    },
+    {
+     "name": "Substitute",
+     "say": "600 over 0.03 is 20 thousand pascals. The unit earns its own mark.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "p = \\frac{600}{0.03} = 20\\,000\\ \\text{Pa}"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "\\text{Pa}",
+       "style": "underline",
+       "colour": 2,
+       "note": "unit"
+      },
+      {
+       "do": "show",
+       "fig": "p"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "table",
+    "title": "What you know",
+    "head": [
+     "Quantity",
+     "Value"
+    ],
+    "rows": [
+     [
+      "F",
+      "600 N"
+     ],
+     [
+      "A",
+      "0.03 m²"
+     ],
+     [
+      "p",
+      "?"
+     ]
+    ],
+    "highlight": [
+     {
+      "id": "p",
+      "row": 2,
+      "col": 1
+     }
+    ],
+    "parts": [
+     "p",
+     "row1",
+     "row2",
+     "row3"
+    ]
+   },
+   "answer": {
+    "text": "20\\,000\\ \\text{Pa}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "physics.forces",
+  "question": "A 1200 kg car has a driving force of 3000 N and resistance of 600 N. Find its acceleration.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "The forces",
+     "say": "Weight and the normal force cancel. Along the road it's 3000 newtons forward against 600 newtons of resistance.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "w"
+      },
+      {
+       "do": "show",
+       "fig": "n"
+      },
+      {
+       "do": "show",
+       "fig": "d"
+      },
+      {
+       "do": "show",
+       "fig": "f"
+      }
+     ]
+    },
+    {
+     "name": "Resultant",
+     "say": "Opposite directions subtract: the resultant is 2400 newtons forward.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "F = 3000 - 600 = 2400\\ \\text{N}"
+      },
+      {
+       "do": "mark",
+       "on": "r",
+       "part": "3000",
+       "style": "circle",
+       "colour": 1
+      },
+      {
+       "do": "mark",
+       "on": "r",
+       "part": "600",
+       "style": "circle",
+       "colour": 2
+      },
+      {
+       "do": "show",
+       "fig": "r"
+      }
+     ]
+    },
+    {
+     "name": "F = ma",
+     "say": "Acceleration is resultant force over mass: 2400 over 1200 is 2 metres per second squared.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "m",
+       "math": true,
+       "text": "a = \\frac{F}{m} = \\frac{2400}{1200} = 2\\ \\text{m/s}^2"
+      },
+      {
+       "do": "mark",
+       "on": "m",
+       "part": "\\text{m/s}^2",
+       "style": "underline",
+       "colour": 3,
+       "note": "unit"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "forces",
+    "title": "Forces on the car",
+    "body": "1200 kg",
+    "forces": [
+     {
+      "id": "d",
+      "size": 3000.0,
+      "dir": 0.0,
+      "label": "3000 N",
+      "faint": false
+     },
+     {
+      "id": "f",
+      "size": 600.0,
+      "dir": 180.0,
+      "label": "600 N",
+      "faint": false
+     },
+     {
+      "id": "w",
+      "size": 12000.0,
+      "dir": 270.0,
+      "label": "weight",
+      "faint": true
+     },
+     {
+      "id": "n",
+      "size": 12000.0,
+      "dir": 90.0,
+      "label": "normal",
+      "faint": true
+     }
+    ],
+    "resultant": {
+     "id": "r",
+     "size": 2400.0,
+     "dir": 0.0,
+     "label": "2400 N"
+    },
+    "parts": [
+     "d",
+     "f",
+     "w",
+     "n",
+     "r"
+    ]
+   },
+   "answer": {
+    "text": "2\\ \\text{m/s}^2",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "physics.moments",
+  "question": "A uniform beam is pivoted at its centre. 30 N hangs 0.40 m to the left. Find the force F 0.60 m to the right that balances it.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Which way it turns",
+     "say": "Each force tries to turn the beam about the pivot. One turns it clockwise, the other anticlockwise.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "beam"
+      },
+      {
+       "do": "show",
+       "fig": "pivot"
+      },
+      {
+       "do": "show",
+       "fig": "left"
+      },
+      {
+       "do": "show",
+       "fig": "right"
+      },
+      {
+       "do": "write",
+       "id": "t",
+       "math": false,
+       "text": "F turns it clockwise, 30 N turns it anticlockwise"
+      },
+      {
+       "do": "mark",
+       "on": "t",
+       "part": "clockwise",
+       "style": "circle",
+       "colour": 1
+      },
+      {
+       "do": "mark",
+       "on": "t",
+       "part": "anticlockwise",
+       "style": "circle",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Principle of moments",
+     "say": "Balanced means the moments are equal. Moment is force times perpendicular distance from the pivot.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "p",
+       "math": true,
+       "text": "\\text{clockwise moment} = \\text{anticlockwise moment}",
+       "tag": "balanced"
+      },
+      {
+       "do": "write",
+       "id": "e",
+       "math": true,
+       "text": "F \\times 0.60 = 30 \\times 0.40"
+      }
+     ]
+    },
+    {
+     "name": "Solve",
+     "say": "30 times 0.4 is 12, and 12 over 0.6 is 20 newtons.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "F = \\frac{12}{0.60} = 20\\ \\text{N}"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "20\\ \\text{N}",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "drawing",
+    "title": "The beam",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 340 180\"><line id=\"beam\" x1=\"30\" y1=\"90\" x2=\"310\" y2=\"90\" stroke=\"#e6efd8\" stroke-width=\"6\"></line><polygon id=\"pivot\" points=\"170,94 155,124 185,124\" fill=\"#93a284\"></polygon><line id=\"left\" x1=\"90\" y1=\"94\" x2=\"90\" y2=\"150\" stroke=\"#d9984a\" stroke-width=\"3\"></line><line id=\"right\" x1=\"290\" y1=\"94\" x2=\"290\" y2=\"150\" stroke=\"#86c7e3\" stroke-width=\"3\"></line><text x=\"72\" y=\"170\" fill=\"#d9984a\">30 N</text><text x=\"284\" y=\"170\" fill=\"#86c7e3\">F</text><text x=\"108\" y=\"80\" fill=\"#e6efd8\">0.40 m</text><text x=\"210\" y=\"80\" fill=\"#e6efd8\">0.60 m</text></svg>",
+    "parts": [
+     "beam",
+     "pivot",
+     "left",
+     "right"
+    ]
+   },
+   "answer": {
+    "text": "F = 20\\ \\text{N}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "physics.motion-graph",
+  "question": "A car accelerates from rest to 10 m/s in 5 s, then moves at 10 m/s for 10 s. Find its acceleration and the total distance.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Read the graph",
+     "say": "For the first 5 seconds it speeds up from 0 to 10. Then it stays at 10 for 10 seconds.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "s1"
+      },
+      {
+       "do": "show",
+       "fig": "s2"
+      }
+     ]
+    },
+    {
+     "name": "Acceleration = gradient",
+     "say": "Acceleration is the gradient of the first part: 10 over 5 is 2.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": true,
+       "text": "a = \\frac{10 - 0}{5 - 0} = 2\\ \\text{m/s}^2"
+      }
+     ]
+    },
+    {
+     "name": "Distance = area",
+     "say": "Distance is the area under the graph: a triangle of 25 and a rectangle of 100, so 125 metres.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "d",
+       "math": true,
+       "text": "\\tfrac{1}{2}(5)(10) + (10)(10) = 25 + 100 = 125\\ \\text{m}"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "25",
+       "style": "circle",
+       "colour": 1,
+       "note": "triangle"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "100",
+       "style": "circle",
+       "colour": 2,
+       "note": "rectangle"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "motion",
+    "title": "Speed-time graph",
+    "graph": "v-t",
+    "segments": [
+     {
+      "id": "s1",
+      "t0": 0.0,
+      "t1": 5.0,
+      "v0": 0.0,
+      "v1": 10.0,
+      "gradient": 2.0,
+      "area": 25.0
+     },
+     {
+      "id": "s2",
+      "t0": 5.0,
+      "t1": 15.0,
+      "v0": 10.0,
+      "v1": 10.0,
+      "gradient": 0.0,
+      "area": 100.0
+     }
+    ],
+    "parts": [
+     "s1",
+     "s2"
+    ]
+   },
+   "answer": {
+    "text": "a = 2\\ \\text{m/s}^2,\\ 125\\ \\text{m}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "physics.circuits",
+  "question": "A 12 V battery is connected to 2 Ω and 4 Ω resistors in series. Find the voltage across the 4 Ω resistor.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Total resistance",
+     "say": "In series, resistances add: 2 plus 4 is 6 ohms.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "b"
+      },
+      {
+       "do": "show",
+       "fig": "r1"
+      },
+      {
+       "do": "show",
+       "fig": "r2"
+      },
+      {
+       "do": "show",
+       "fig": "am"
+      },
+      {
+       "do": "write",
+       "id": "r",
+       "math": true,
+       "text": "R = 2 + 4 = 6\\ \\Omega"
+      }
+     ]
+    },
+    {
+     "name": "Current",
+     "say": "The same current flows everywhere in series. 12 volts over 6 ohms is 2 amps.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "i",
+       "math": true,
+       "text": "I = \\frac{V}{R} = \\frac{12}{6} = 2\\ \\text{A}"
+      }
+     ]
+    },
+    {
+     "name": "Voltage across 4 Ω",
+     "say": "The voltage across the 4 ohm resistor is current times its resistance: 8 volts.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "v",
+       "math": true,
+       "text": "V = IR = 2 \\times 4 = 8\\ \\text{V}"
+      },
+      {
+       "do": "mark",
+       "on": "v",
+       "part": "4",
+       "style": "circle",
+       "colour": 2,
+       "note": "the 4 Ω one"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "circuit",
+    "title": "Series circuit",
+    "layout": "series",
+    "items": [
+     {
+      "id": "b",
+      "kind": "battery",
+      "label": "12 V",
+      "branch": 0
+     },
+     {
+      "id": "r1",
+      "kind": "resistor",
+      "label": "2 Ω",
+      "branch": 0
+     },
+     {
+      "id": "r2",
+      "kind": "resistor",
+      "label": "4 Ω",
+      "branch": 0
+     },
+     {
+      "id": "am",
+      "kind": "ammeter",
+      "label": "A",
+      "branch": 0
+     }
+    ],
+    "parts": [
+     "b",
+     "r1",
+     "r2",
+     "am"
+    ]
+   },
+   "answer": {
+    "text": "8\\ \\text{V}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "physics.light",
+  "question": "An object is 15 cm from a converging lens of focal length 10 cm. Describe the image.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Draw two rays",
+     "say": "From the top of the object: one ray parallel to the axis bends through F, one ray through the centre goes straight.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "object"
+      },
+      {
+       "do": "show",
+       "fig": "rays"
+      }
+     ]
+    },
+    {
+     "name": "Where they meet",
+     "say": "Where they cross is the top of the image.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "image"
+      },
+      {
+       "do": "show",
+       "fig": "focus"
+      },
+      {
+       "do": "write",
+       "id": "i",
+       "math": false,
+       "text": "the rays cross 30 cm behind the lens"
+      }
+     ]
+    },
+    {
+     "name": "Describe it",
+     "say": "It's on the other side so it's real, it's upside down, and it's bigger than the object.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "d",
+       "math": false,
+       "text": "real, inverted, magnified"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "real, inverted, magnified",
+       "style": "box",
+       "colour": 2,
+       "note": "3 marks"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "rays",
+    "title": "Converging lens",
+    "optic": "convex lens",
+    "f": 10.0,
+    "u": 15.0,
+    "h": 2.0,
+    "v": 30.0,
+    "image_h": -4.0,
+    "image": "real, inverted, magnified",
+    "parts": [
+     "object",
+     "rays",
+     "image",
+     "focus"
+    ]
+   },
+   "answer": {
+    "text": "real, inverted, magnified",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "physics.waves",
+  "question": "A wave has frequency 50 Hz and wavelength 0.40 m. Find its speed.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "What you know",
+     "say": "Frequency is 50 hertz, and one full wave is 0.4 metres long.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "wave"
+      },
+      {
+       "do": "show",
+       "fig": "wavelength"
+      },
+      {
+       "do": "write",
+       "id": "g",
+       "math": false,
+       "text": "f = 50 Hz, λ = 0.40 m"
+      }
+     ]
+    },
+    {
+     "name": "Wave equation",
+     "say": "Wave speed is frequency times wavelength.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "e",
+       "math": true,
+       "text": "v = f\\lambda",
+       "tag": "from your notes"
+      }
+     ]
+    },
+    {
+     "name": "Substitute",
+     "say": "50 times 0.4 is 20 metres per second.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": true,
+       "text": "v = 50 \\times 0.40 = 20\\ \\text{m/s}"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "20\\ \\text{m/s}",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "wave",
+    "title": "One wavelength",
+    "amplitude": 2.0,
+    "wavelength": 0.4,
+    "axis": "distance",
+    "parts": [
+     "wave",
+     "amplitude",
+     "wavelength"
+    ]
+   },
+   "answer": {
+    "text": "20\\ \\text{m/s}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "physics.explain",
+  "question": "Using the kinetic particle model, explain why the pressure of a gas in a sealed container rises when it is heated.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Start at the particles",
+     "say": "Start from what heating does to the particles: they gain kinetic energy and move faster.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "h"
+      },
+      {
+       "do": "show",
+       "fig": "k"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "heated → particles gain kinetic energy, move faster"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "move faster",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Link to collisions",
+     "say": "Faster particles hit the walls more often, and harder each time.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "c"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": false,
+       "text": "more frequent collisions with the walls, with greater force"
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "more frequent",
+       "style": "underline",
+       "colour": 2
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "greater force",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Finish with the quantity",
+     "say": "More force on the same area means a higher pressure. Each link is a mark, so don't skip one.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "p"
+      },
+      {
+       "do": "show",
+       "fig": "r"
+      },
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "greater force per unit area ⇒ higher pressure"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "higher pressure",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "flow",
+    "title": "The chain",
+    "nodes": [
+     {
+      "id": "h",
+      "text": "Gas is heated",
+      "via": ""
+     },
+     {
+      "id": "k",
+      "text": "Particles move faster (more KE)",
+      "via": ""
+     },
+     {
+      "id": "c",
+      "text": "Hit the walls more often and harder",
+      "via": ""
+     },
+     {
+      "id": "p",
+      "text": "Greater force per unit area",
+      "via": ""
+     },
+     {
+      "id": "r",
+      "text": "Pressure rises",
+      "via": ""
+     }
+    ],
+    "loop": false,
+    "parts": [
+     "h",
+     "k",
+     "c",
+     "p",
+     "r"
+    ]
+   },
+   "answer": {
+    "text": "Particles gain kinetic energy and move faster, so they hit the walls more frequently and with greater force; the force per unit area, the pressure, increases.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "chem.mole",
+  "question": "4 g of hydrogen burns: 2H₂ + O₂ → 2H₂O. Calculate the mass of water formed.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Mass to moles",
+     "say": "Turn the 4 grams of hydrogen into moles. Its Mr is 2, so that's 2 moles.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "a"
+      },
+      {
+       "do": "show",
+       "fig": "b"
+      },
+      {
+       "do": "write",
+       "id": "n",
+       "math": true,
+       "text": "n(\\mathrm{H_2}) = \\frac{4}{2} = 2\\ \\text{mol}",
+       "tag": "÷ Mr"
+      }
+     ]
+    },
+    {
+     "name": "Use the ratio",
+     "say": "The equation says 2 hydrogen makes 2 water. 2 to 2 is 1 to 1, so 2 moles of water.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "e",
+       "math": true,
+       "text": "\\mathrm{2H_2} + \\mathrm{O_2} \\rightarrow \\mathrm{2H_2O}",
+       "tag": "the equation"
+      },
+      {
+       "do": "mark",
+       "on": "e",
+       "part": "\\mathrm{2H_2}",
+       "style": "box",
+       "colour": 1,
+       "note": "2"
+      },
+      {
+       "do": "mark",
+       "on": "e",
+       "part": "\\mathrm{2H_2O}",
+       "style": "box",
+       "colour": 2,
+       "note": "2"
+      },
+      {
+       "do": "show",
+       "fig": "c"
+      }
+     ]
+    },
+    {
+     "name": "Moles to mass",
+     "say": "Multiply by the Mr of water, 18. That's 36 grams.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "m",
+       "math": true,
+       "text": "m = 2 \\times 18 = 36\\ \\text{g}"
+      },
+      {
+       "do": "mark",
+       "on": "m",
+       "part": "18",
+       "style": "circle",
+       "colour": 2,
+       "note": "Mr of H₂O"
+      },
+      {
+       "do": "show",
+       "fig": "d"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "route",
+    "title": "The route from your notes",
+    "nodes": [
+     {
+      "id": "a",
+      "value": 4.0,
+      "unit": "g H₂",
+      "text": "4 g H₂",
+      "via": ""
+     },
+     {
+      "id": "b",
+      "value": 2.0,
+      "unit": "mol H₂",
+      "text": "2 mol H₂",
+      "via": "÷ 2"
+     },
+     {
+      "id": "c",
+      "value": 2.0,
+      "unit": "mol H₂O",
+      "text": "2 mol H₂O",
+      "via": "ratio 2 : 2"
+     },
+     {
+      "id": "d",
+      "value": 36.0,
+      "unit": "g H₂O",
+      "text": "36 g H₂O",
+      "via": "× 18"
+     }
+    ],
+    "parts": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ]
+   },
+   "answer": {
+    "text": "36\\ \\text{g}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "chem.equations",
+  "question": "Write the ionic equation for the reaction between hydrochloric acid and sodium hydroxide.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Full equation",
+     "say": "Start with the full equation, state symbols included.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "f",
+       "math": true,
+       "text": "\\mathrm{HCl(aq)} + \\mathrm{NaOH(aq)} \\rightarrow \\mathrm{NaCl(aq)} + \\mathrm{H_2O(l)}",
+       "tag": "with state symbols"
+      }
+     ]
+    },
+    {
+     "name": "Split the aqueous ones",
+     "say": "Aqueous compounds split into their ions. Water is a liquid, so it stays together.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "i",
+       "math": true,
+       "text": "\\mathrm{H^+} + \\mathrm{Cl^-} + \\mathrm{Na^+} + \\mathrm{OH^-} \\rightarrow \\mathrm{Na^+} + \\mathrm{Cl^-} + \\mathrm{H_2O}"
+      }
+     ]
+    },
+    {
+     "name": "Cross out spectators",
+     "say": "Sodium and chloride ions are on both sides unchanged. Cross them out, and what's left is the ionic equation.",
+     "pen": [
+      {
+       "do": "dim",
+       "on": "i",
+       "part": "\\mathrm{Cl^-}",
+       "note": "on both sides"
+      },
+      {
+       "do": "dim",
+       "on": "i",
+       "part": "\\mathrm{Na^+}",
+       "note": "on both sides"
+      },
+      {
+       "do": "write",
+       "id": "n",
+       "math": true,
+       "text": "\\mathrm{H^+(aq)} + \\mathrm{OH^-(aq)} \\rightarrow \\mathrm{H_2O(l)}"
+      },
+      {
+       "do": "mark",
+       "on": "n",
+       "part": "\\mathrm{H_2O(l)}",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "\\mathrm{H^+(aq)} + \\mathrm{OH^-(aq)} \\rightarrow \\mathrm{H_2O(l)}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "chem.bonding",
+  "question": "Draw a dot-and-cross diagram for water, H₂O.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Outer electrons",
+     "say": "Oxygen is in Group 16, so 6 outer electrons. Each hydrogen has 1.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "o"
+      },
+      {
+       "do": "show",
+       "fig": "h1"
+      },
+      {
+       "do": "show",
+       "fig": "h2"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "O has 6 outer electrons, each H has 1"
+      }
+     ]
+    },
+    {
+     "name": "Share pairs",
+     "say": "Oxygen needs 2 more and each hydrogen needs 1 more, so oxygen shares one pair with each hydrogen.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "o-h1"
+      },
+      {
+       "do": "show",
+       "fig": "o-h2"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": false,
+       "text": "O shares one pair with each H"
+      }
+     ]
+    },
+    {
+     "name": "Check full shells",
+     "say": "Count again: oxygen ends with 8, each hydrogen with 2. Draw the two lone pairs on oxygen too.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "O: 6 + 2 = 8 ✓    H: 1 + 1 = 2 ✓"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "8",
+       "style": "circle",
+       "colour": 1
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "2 ✓",
+       "style": "circle",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "dotcross",
+    "title": "Water",
+    "atoms": [
+     {
+      "id": "o",
+      "symbol": "O",
+      "outer": 6,
+      "charge": "",
+      "mark": "cross"
+     },
+     {
+      "id": "h1",
+      "symbol": "H",
+      "outer": 1,
+      "charge": "",
+      "mark": "dot"
+     },
+     {
+      "id": "h2",
+      "symbol": "H",
+      "outer": 1,
+      "charge": "",
+      "mark": "dot"
+     }
+    ],
+    "bonds": [
+     {
+      "a": "o",
+      "b": "h1",
+      "shared": 1
+     },
+     {
+      "a": "o",
+      "b": "h2",
+      "shared": 1
+     }
+    ],
+    "parts": [
+     "o",
+     "h1",
+     "h2",
+     "o-h1",
+     "o-h2"
+    ]
+   },
+   "answer": {
+    "text": "Two O–H shared pairs, two lone pairs on O",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "chem.energetics",
+  "question": "Reactants have 200 kJ/mol, products 110 kJ/mol and the peak is 250 kJ/mol. Find ΔH and the activation energy.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Compare the levels",
+     "say": "The products sit 90 kilojoules below the reactants, so energy is given out.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "reactants"
+      },
+      {
+       "do": "show",
+       "fig": "products"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "products are lower than reactants"
+      }
+     ]
+    },
+    {
+     "name": "ΔH",
+     "say": "Enthalpy change is products minus reactants: minus 90. Negative means exothermic.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "d",
+       "math": true,
+       "text": "\\Delta H = 110 - 200 = -90\\ \\text{kJ/mol}"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "-90",
+       "style": "box",
+       "colour": 1,
+       "note": "negative ⇒ exothermic"
+      },
+      {
+       "do": "show",
+       "fig": "dH"
+      }
+     ]
+    },
+    {
+     "name": "Activation energy",
+     "say": "Activation energy is measured from the reactants up to the peak: 50 kilojoules.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "e",
+       "math": true,
+       "text": "E_a = 250 - 200 = 50\\ \\text{kJ/mol}"
+      },
+      {
+       "do": "show",
+       "fig": "peak"
+      },
+      {
+       "do": "show",
+       "fig": "ea"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "energy",
+    "title": "Energy profile",
+    "reactants": {
+     "label": "reactants",
+     "level": 200.0
+    },
+    "products": {
+     "label": "products",
+     "level": 110.0
+    },
+    "peak": 250.0,
+    "dH": -90.0,
+    "sign": "exothermic",
+    "ea": 50.0,
+    "parts": [
+     "reactants",
+     "products",
+     "peak",
+     "ea",
+     "dH"
+    ]
+   },
+   "answer": {
+    "text": "\\Delta H = -90\\ \\text{kJ/mol (exothermic)},\\ E_a = 50\\ \\text{kJ/mol}",
+    "math": true
+   }
+  }
+ },
+ {
+  "id": "chem.electrolysis",
+  "question": "Concentrated aqueous sodium chloride is electrolysed with inert electrodes. Name the products.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Which ions",
+     "say": "List every ion, including H plus and OH minus from the water.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "na"
+      },
+      {
+       "do": "show",
+       "fig": "h"
+      },
+      {
+       "do": "show",
+       "fig": "cl"
+      },
+      {
+       "do": "show",
+       "fig": "oh"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "ions: Na⁺, H⁺ (from water), Cl⁻, OH⁻ (from water)"
+      }
+     ]
+    },
+    {
+     "name": "Cathode",
+     "say": "Positive ions go to the cathode. Hydrogen is lower in the reactivity series than sodium, so H plus is discharged: hydrogen gas.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "cathode"
+      },
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "cathode: H⁺ discharged (less reactive than Na)"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "H⁺ discharged",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Anode",
+     "say": "At the anode, chloride is concentrated, so it's discharged instead of hydroxide: chlorine gas.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "anode"
+      },
+      {
+       "do": "write",
+       "id": "d",
+       "math": false,
+       "text": "anode: Cl⁻ discharged (concentrated)"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "Cl⁻ discharged",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "electrolysis",
+    "title": "Electrolysis of concentrated NaCl(aq)",
+    "electrolyte": "concentrated NaCl(aq)",
+    "electrodes": "inert (carbon)",
+    "ions": [
+     {
+      "id": "na",
+      "symbol": "Na⁺",
+      "to": "cathode",
+      "discharged": false
+     },
+     {
+      "id": "h",
+      "symbol": "H⁺",
+      "to": "cathode",
+      "discharged": true
+     },
+     {
+      "id": "cl",
+      "symbol": "Cl⁻",
+      "to": "anode",
+      "discharged": true
+     },
+     {
+      "id": "oh",
+      "symbol": "OH⁻",
+      "to": "anode",
+      "discharged": false
+     }
+    ],
+    "products": {
+     "cathode": "hydrogen gas",
+     "anode": "chlorine gas"
+    },
+    "parts": [
+     "anode",
+     "cathode",
+     "na",
+     "h",
+     "cl",
+     "oh"
+    ]
+   },
+   "answer": {
+    "text": "Cathode: hydrogen gas; anode: chlorine gas",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "chem.qa",
+  "question": "Aqueous sodium hydroxide gives a green precipitate, insoluble in excess. Identify the cation.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Read the observation",
+     "say": "Two clues: the colour of the precipitate, and what happens in excess.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "o",
+       "math": false,
+       "text": "green precipitate, insoluble in excess"
+      },
+      {
+       "do": "mark",
+       "on": "o",
+       "part": "green precipitate",
+       "style": "underline",
+       "colour": 1
+      },
+      {
+       "do": "mark",
+       "on": "o",
+       "part": "insoluble in excess",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Match the table",
+     "say": "In the table from your notes, only one cation gives a green precipitate.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "row1"
+      },
+      {
+       "do": "show",
+       "fig": "row2"
+      },
+      {
+       "do": "show",
+       "fig": "row3"
+      },
+      {
+       "do": "show",
+       "fig": "row4"
+      },
+      {
+       "do": "show",
+       "fig": "hit"
+      }
+     ]
+    },
+    {
+     "name": "Conclude",
+     "say": "So it's iron two. Write the name and the formula to be safe.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "cation: Fe²⁺ (iron(II))"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "Fe²⁺",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "table",
+    "title": "With aqueous sodium hydroxide",
+    "head": [
+     "Cation",
+     "with NaOH(aq)",
+     "in excess"
+    ],
+    "rows": [
+     [
+      "Cu²⁺",
+      "light blue ppt",
+      "insoluble"
+     ],
+     [
+      "Fe²⁺",
+      "green ppt",
+      "insoluble"
+     ],
+     [
+      "Fe³⁺",
+      "red-brown ppt",
+      "insoluble"
+     ],
+     [
+      "Zn²⁺",
+      "white ppt",
+      "soluble"
+     ]
+    ],
+    "highlight": [
+     {
+      "id": "hit",
+      "row": 1,
+      "col": 1
+     }
+    ],
+    "parts": [
+     "hit",
+     "row1",
+     "row2",
+     "row3",
+     "row4"
+    ]
+   },
+   "answer": {
+    "text": "Fe²⁺ (iron(II) ion)",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "chem.explain",
+  "question": "Explain why powdered calcium carbonate reacts faster with hydrochloric acid than lumps do.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "What changed",
+     "say": "Name what changed first: powder has a much larger surface area.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "p"
+      },
+      {
+       "do": "show",
+       "fig": "s"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "powder has a larger surface area than lumps"
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "larger surface area",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Link to particles",
+     "say": "More acid particles can reach the solid at once, so there are more effective collisions per second.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "e"
+      },
+      {
+       "do": "show",
+       "fig": "c"
+      },
+      {
+       "do": "write",
+       "id": "b",
+       "math": false,
+       "text": "more particles exposed ⇒ more frequent effective collisions"
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "more frequent effective collisions",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Finish",
+     "say": "Finish on the rate. Every link earns its own mark.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "r"
+      },
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "so the rate of reaction is higher"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "rate of reaction is higher",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "flow",
+    "title": "The chain",
+    "nodes": [
+     {
+      "id": "p",
+      "text": "Powder instead of lumps",
+      "via": ""
+     },
+     {
+      "id": "s",
+      "text": "Larger surface area",
+      "via": ""
+     },
+     {
+      "id": "e",
+      "text": "More particles exposed",
+      "via": ""
+     },
+     {
+      "id": "c",
+      "text": "More frequent effective collisions",
+      "via": ""
+     },
+     {
+      "id": "r",
+      "text": "Faster rate",
+      "via": ""
+     }
+    ],
+    "loop": false,
+    "parts": [
+     "p",
+     "s",
+     "e",
+     "c",
+     "r"
+    ]
+   },
+   "answer": {
+    "text": "Larger surface area, so more particles are exposed and there are more frequent effective collisions, so the rate is faster.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "chem.redox",
+  "question": "In Zn + Cu²⁺ → Zn²⁺ + Cu, which species is oxidised and which is reduced?",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Oxidation states",
+     "say": "Write the oxidation state of each element before and after.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "e",
+       "math": true,
+       "text": "\\mathrm{Zn} + \\mathrm{Cu^{2+}} \\rightarrow \\mathrm{Zn^{2+}} + \\mathrm{Cu}",
+       "tag": "the equation"
+      },
+      {
+       "do": "show",
+       "fig": "row1"
+      },
+      {
+       "do": "show",
+       "fig": "row2"
+      }
+     ]
+    },
+    {
+     "name": "Which went up",
+     "say": "Zinc goes from 0 to plus 2. Up means oxidised: it lost electrons.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "zn"
+      },
+      {
+       "do": "mark",
+       "on": "e",
+       "part": "\\mathrm{Zn}",
+       "style": "circle",
+       "colour": 1,
+       "note": "0 → +2"
+      }
+     ]
+    },
+    {
+     "name": "Which went down",
+     "say": "Copper goes from plus 2 to 0. Down means reduced: it gained electrons.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "cu"
+      },
+      {
+       "do": "mark",
+       "on": "e",
+       "part": "\\mathrm{Cu^{2+}}",
+       "style": "circle",
+       "colour": 2,
+       "note": "+2 → 0"
+      },
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "Zn is oxidised, Cu²⁺ is reduced"
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "table",
+    "title": "Oxidation states",
+    "head": [
+     "Species",
+     "Before",
+     "After",
+     "Change"
+    ],
+    "rows": [
+     [
+      "Zn",
+      "0",
+      "+2",
+      "oxidised"
+     ],
+     [
+      "Cu",
+      "+2",
+      "0",
+      "reduced"
+     ]
+    ],
+    "highlight": [
+     {
+      "id": "zn",
+      "row": 0,
+      "col": 3
+     },
+     {
+      "id": "cu",
+      "row": 1,
+      "col": 3
+     }
+    ],
+    "parts": [
+     "zn",
+     "cu",
+     "row1",
+     "row2"
+    ]
+   },
+   "answer": {
+    "text": "Zn is oxidised; Cu²⁺ is reduced",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "english.impression",
+  "question": "From the line below, what impression do you get of Mr Tan? (2 marks)",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Find the evidence",
+     "say": "Look for the words that show how he acts. Barked and eyes narrowing are the strongest.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "p",
+       "math": false,
+       "text": "Mr Tan barked orders at the new recruits, his eyes narrowing whenever anyone dared to slouch.",
+       "tag": "the line"
+      },
+      {
+       "do": "mark",
+       "on": "p",
+       "part": "barked orders",
+       "style": "underline",
+       "colour": 1,
+       "note": "harsh, like a dog"
+      },
+      {
+       "do": "mark",
+       "on": "p",
+       "part": "eyes narrowing",
+       "style": "underline",
+       "colour": 2,
+       "note": "watching for faults"
+      }
+     ]
+    },
+    {
+     "name": "Name the impression",
+     "say": "Both point the same way: he's strict and intimidating.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "i",
+       "math": false,
+       "text": "strict and intimidating"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "p",
+        "part": "barked orders"
+       },
+       "to": {
+        "on": "i",
+        "part": "strict and intimidating"
+       },
+       "colour": 1
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "p",
+        "part": "eyes narrowing"
+       },
+       "to": {
+        "on": "i",
+        "part": "strict and intimidating"
+       },
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Build the answer",
+     "say": "Give the impression first, then the evidence in quotation marks. One impression, two details, two marks.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "Mr Tan is strict and intimidating: he 'barked orders' and his eyes narrowed whenever anyone 'dared to slouch'."
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "strict and intimidating",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "Mr Tan is strict and intimidating: he 'barked orders' and his eyes narrowed whenever anyone 'dared to slouch'.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "english.language",
+  "question": "Explain what the word 'crawled' suggests about the traffic.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Literal meaning",
+     "say": "First, what the word means on the surface: moving very slowly.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": false,
+       "text": "The traffic crawled along Orchard Road.",
+       "tag": "the line"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "crawled",
+       "style": "underline",
+       "colour": 1
+      },
+      {
+       "do": "write",
+       "id": "l",
+       "math": false,
+       "text": "literally: moved very slowly"
+      }
+     ]
+    },
+    {
+     "name": "What it suggests",
+     "say": "Then what it suggests. Crawling is slow and effortful, so the jam feels painfully slow.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "like an insect or a baby: slow, effortful, frustrating"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "frustrating",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Effect on the reader",
+     "say": "Answer with the word, what it suggests, and its effect on the reader.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "'Crawled' suggests the traffic was painfully slow, making the reader feel the drivers' frustration."
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "painfully slow",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "'Crawled' suggests the traffic was painfully slow, making the reader feel the drivers' frustration.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "english.summary",
+  "question": "Summarise the reasons people volunteer, in your own words.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Pick the points",
+     "say": "Go through the paragraphs and pull out each reason. Skip examples and repeated ideas.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "row1"
+      },
+      {
+       "do": "show",
+       "fig": "row2"
+      },
+      {
+       "do": "show",
+       "fig": "row3"
+      },
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "find each reason, ignore examples and repetition"
+      }
+     ]
+    },
+    {
+     "name": "Own words",
+     "say": "Rewrite each point with your own words for the key words. Copying whole phrases loses language marks.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "b",
+       "math": false,
+       "text": "change key words, keep the meaning"
+      },
+      {
+       "do": "mark",
+       "on": "b",
+       "part": "change key words",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Join them up",
+     "say": "Join the points into fluent sentences, within the word limit.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "People volunteer because it makes their lives feel meaningful, lets them make friends with shared interests and helps their careers."
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "makes their lives feel meaningful",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "table",
+    "title": "Text to own words",
+    "head": [
+     "From the text",
+     "In my own words"
+    ],
+    "rows": [
+     [
+      "gives them a sense of purpose",
+      "feel their lives have meaning"
+     ],
+     [
+      "meet like-minded people",
+      "make friends with shared interests"
+     ],
+     [
+      "gain skills for future jobs",
+      "learn things that help their careers"
+     ]
+    ],
+    "highlight": [],
+    "parts": [
+     "row1",
+     "row2",
+     "row3"
+    ]
+   },
+   "answer": {
+    "text": "People volunteer because it makes their lives feel meaningful, lets them make friends with shared interests and helps their careers.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "english.situational",
+  "question": "Write an email to your principal proposing a school recycling drive. How should you plan it?",
+  "lesson": {
+   "steps": [
+    {
+     "name": "PAC first",
+     "say": "Before writing, pin down purpose, audience and context. They decide everything else.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "row1"
+      },
+      {
+       "do": "write",
+       "id": "p",
+       "math": false,
+       "text": "purpose: propose; audience: the principal; context: cutting waste"
+      }
+     ]
+    },
+    {
+     "name": "Tone",
+     "say": "Writing to the principal means a formal, respectful tone, and proposing means you must persuade.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "t",
+       "math": false,
+       "text": "formal, respectful and persuasive"
+      },
+      {
+       "do": "mark",
+       "on": "t",
+       "part": "formal, respectful and persuasive",
+       "style": "box",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Structure",
+     "say": "Plan the paragraphs: why you're writing, the proposal and its benefits, then a clear request.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "s",
+       "math": false,
+       "text": "subject line → reason for writing → proposal and benefits → call to action"
+      },
+      {
+       "do": "mark",
+       "on": "s",
+       "part": "call to action",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "table",
+    "title": "PAC",
+    "head": [
+     "Purpose",
+     "Audience",
+     "Context"
+    ],
+    "rows": [
+     [
+      "propose a recycling drive",
+      "the principal",
+      "school wants to cut waste"
+     ]
+    ],
+    "highlight": [],
+    "parts": [
+     "row1"
+    ]
+   },
+   "answer": {
+    "text": "A formal, persuasive email to the principal: state the purpose, explain the drive and its benefits, end with a clear request.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "english.visual",
+  "question": "How does the poster's headline attract the reader's attention? (2 marks)",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Name the feature",
+     "say": "Name exactly what you see: the size, the boldness and the colour of the headline.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "f",
+       "math": false,
+       "text": "headline in huge bold red letters: 'LAST CHANCE!'",
+       "tag": "the feature"
+      },
+      {
+       "do": "mark",
+       "on": "f",
+       "part": "huge bold red letters",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Its purpose",
+     "say": "Then say what it's for. 'Last chance' in loud red creates urgency.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "p",
+       "math": false,
+       "text": "creates urgency"
+      },
+      {
+       "do": "link",
+       "from": {
+        "on": "f",
+        "part": "'LAST CHANCE!'"
+       },
+       "to": {
+        "on": "p",
+        "part": "creates urgency"
+       },
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Effect on the reader",
+     "say": "Feature, purpose, effect on the reader. That's the full answer.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "The huge bold red headline 'LAST CHANCE!' creates urgency, pushing readers to act before the offer ends."
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "creates urgency",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": null,
+   "answer": {
+    "text": "The huge bold red headline 'LAST CHANCE!' creates urgency, pushing readers to act before the offer ends.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "hum.inference",
+  "question": "Study Source A. What is the message of the cartoonist?",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Read the details",
+     "say": "Start with what you can see: people of different races sharing one umbrella labelled Singapore.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "label"
+      },
+      {
+       "do": "show",
+       "fig": "provenance"
+      },
+      {
+       "do": "show",
+       "fig": "text"
+      },
+      {
+       "do": "write",
+       "id": "d",
+       "math": false,
+       "text": "different races share one umbrella labelled 'Singapore'"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "share one umbrella",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Infer the message",
+     "say": "Ask what the cartoonist wants you to think. The rain is hard times; the shared umbrella is unity.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "m",
+       "math": false,
+       "text": "message: unity protects Singaporeans in hard times"
+      },
+      {
+       "do": "mark",
+       "on": "m",
+       "part": "unity protects Singaporeans",
+       "style": "box",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Prove it",
+     "say": "State the message, then prove it with a detail from the source.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "a",
+       "math": false,
+       "text": "The cartoonist suggests unity protects Singaporeans in hard times, shown by different races sheltering under one 'Singapore' umbrella in the rain."
+      },
+      {
+       "do": "mark",
+       "on": "a",
+       "part": "shown by",
+       "style": "underline",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "source",
+    "title": "Source A",
+    "label": "Source A",
+    "provenance": "A cartoon published in a Singapore newspaper, 2015",
+    "text": "People of different races hold one big umbrella labelled 'Singapore' in heavy rain.",
+    "parts": [
+     "label",
+     "provenance",
+     "text"
+    ]
+   },
+   "answer": {
+    "text": "Unity protects Singaporeans in hard times, shown by different races sheltering under one 'Singapore' umbrella in the rain.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "hum.reliability",
+  "question": "Study Source B. How reliable is it?",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Who, when, why",
+     "say": "Look at the provenance first: who made it, when, and why.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "provenance"
+      },
+      {
+       "do": "write",
+       "id": "w",
+       "math": false,
+       "text": "who: a minister; when: 2010; why: to win public support"
+      },
+      {
+       "do": "mark",
+       "on": "w",
+       "part": "to win public support",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Cross-reference",
+     "say": "Then test the claim against another source or what you know.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "text"
+      },
+      {
+       "do": "write",
+       "id": "c",
+       "math": false,
+       "text": "check against another source or your own knowledge"
+      },
+      {
+       "do": "mark",
+       "on": "c",
+       "part": "another source",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Judge",
+     "say": "End with a judgement and the reason for it.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "j",
+       "math": false,
+       "text": "Not fully reliable: a minister praising his own policies may exaggerate, so check other sources."
+      },
+      {
+       "do": "mark",
+       "on": "j",
+       "part": "Not fully reliable",
+       "style": "box",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "source",
+    "title": "Source B",
+    "label": "Source B",
+    "provenance": "A speech by a government minister at a National Day rally, 2010",
+    "text": "Our policies have made every community feel included.",
+    "parts": [
+     "label",
+     "provenance",
+     "text"
+    ]
+   },
+   "answer": {
+    "text": "Not fully reliable: a minister praising his own government's policies at a rally may exaggerate, so it must be checked against other sources.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "hum.explain",
+  "question": "Explain why managing diversity can be a challenge.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Point",
+     "say": "Start with a clear point that answers the question directly.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "point"
+      },
+      {
+       "do": "write",
+       "id": "p",
+       "math": false,
+       "text": "Different religious practices can cause tension."
+      }
+     ]
+    },
+    {
+     "name": "Evidence",
+     "say": "Back it with a specific example, not a general statement.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "evidence"
+      },
+      {
+       "do": "write",
+       "id": "e",
+       "math": false,
+       "text": "e.g. disagreements over noise from places of worship"
+      },
+      {
+       "do": "mark",
+       "on": "e",
+       "part": "places of worship",
+       "style": "underline",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Explain and link",
+     "say": "Explain how the example proves your point, then link back to the question.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "explain"
+      },
+      {
+       "do": "show",
+       "fig": "link"
+      },
+      {
+       "do": "write",
+       "id": "x",
+       "math": false,
+       "text": "Misunderstandings can grow into conflict, so diversity makes social cohesion harder to keep."
+      },
+      {
+       "do": "mark",
+       "on": "x",
+       "part": "social cohesion",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "peel",
+    "title": "One PEEL paragraph",
+    "point": "Different religious practices can cause tension",
+    "evidence": "e.g. disagreements over noise from places of worship",
+    "explain": "Misunderstandings can grow into conflict if not managed",
+    "link": "So diversity creates challenges for social cohesion",
+    "parts": [
+     "point",
+     "evidence",
+     "explain",
+     "link"
+    ]
+   },
+   "answer": {
+    "text": "Different religious practices can cause tension, for example over noise from places of worship; if misunderstood this can grow into conflict, so managing diversity is a challenge.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "geog.data",
+  "question": "Describe the trend in tourist arrivals shown in the table.",
+  "lesson": {
+   "steps": [
+    {
+     "name": "Overall trend",
+     "say": "Start with the overall trend: arrivals went up.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "row1"
+      },
+      {
+       "do": "show",
+       "fig": "row2"
+      },
+      {
+       "do": "show",
+       "fig": "row3"
+      },
+      {
+       "do": "show",
+       "fig": "row4"
+      },
+      {
+       "do": "write",
+       "id": "t",
+       "math": false,
+       "text": "overall trend: increased"
+      },
+      {
+       "do": "mark",
+       "on": "t",
+       "part": "increased",
+       "style": "box",
+       "colour": 1
+      }
+     ]
+    },
+    {
+     "name": "Quote the data",
+     "say": "Prove it with figures and years, start and end.",
+     "pen": [
+      {
+       "do": "show",
+       "fig": "lo"
+      },
+      {
+       "do": "show",
+       "fig": "hi"
+      },
+      {
+       "do": "write",
+       "id": "d",
+       "math": false,
+       "text": "from 11.6 million (2010) to 19.1 million (2019)"
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "11.6 million (2010)",
+       "style": "underline",
+       "colour": 2
+      },
+      {
+       "do": "mark",
+       "on": "d",
+       "part": "19.1 million (2019)",
+       "style": "underline",
+       "colour": 2
+      }
+     ]
+    },
+    {
+     "name": "Rate of change",
+     "say": "Then say where it changed fastest. Data with units earns the marks.",
+     "pen": [
+      {
+       "do": "write",
+       "id": "r",
+       "math": false,
+       "text": "fastest rise 2010–2013 (+4.0 million)"
+      },
+      {
+       "do": "mark",
+       "on": "r",
+       "part": "+4.0 million",
+       "style": "underline",
+       "colour": 3
+      }
+     ]
+    }
+   ],
+   "figure": {
+    "kind": "table",
+    "title": "Tourist arrivals",
+    "head": [
+     "Year",
+     "Arrivals (million)"
+    ],
+    "rows": [
+     [
+      "2010",
+      "11.6"
+     ],
+     [
+      "2013",
+      "15.6"
+     ],
+     [
+      "2016",
+      "16.4"
+     ],
+     [
+      "2019",
+      "19.1"
+     ]
+    ],
+    "highlight": [
+     {
+      "id": "lo",
+      "row": 0,
+      "col": 1
+     },
+     {
+      "id": "hi",
+      "row": 3,
+      "col": 1
+     }
+    ],
+    "parts": [
+     "lo",
+     "hi",
+     "row1",
+     "row2",
+     "row3",
+     "row4"
+    ]
+   },
+   "answer": {
+    "text": "Arrivals increased from 11.6 million in 2010 to 19.1 million in 2019, rising fastest between 2010 and 2013.",
+    "math": false
+   }
+  }
+ },
+ {
+  "id": "figure.timeline",
+  "question": "",
+  "lesson": {
+   "steps": [],
+   "figure": {
+    "kind": "timeline",
+    "title": "Road to independence",
+    "events": [
+     {
+      "id": "e1",
+      "when": "1963",
+      "label": "Merger with Malaysia"
+     },
+     {
+      "id": "e2",
+      "when": "1965",
+      "label": "Independence"
+     }
+    ],
+    "parts": [
+     "e1",
+     "e2"
+    ]
+   },
+   "answer": null
+  }
+ },
+ {
+  "id": "figure.particles",
+  "question": "",
+  "lesson": {
+   "steps": [],
+   "figure": {
+    "kind": "particles",
+    "title": "Melting",
+    "states": [
+     "solid",
+     "liquid"
+    ],
+    "change": "melting",
+    "parts": [
+     "solid",
+     "liquid"
+    ]
+   },
+   "answer": null
+  }
+ }
+]

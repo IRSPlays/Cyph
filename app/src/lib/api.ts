@@ -2,6 +2,7 @@
  *  here and then let the sync feed (or an explicit refresh) bring the new truth back. */
 import { ipc } from "./ipc";
 import type { CyphReply, Lesson } from "./lesson";
+import type { MethodReply } from "../ipad/study/method/model";
 import type {
   CardMerge,
   Chapter,
@@ -112,6 +113,8 @@ export const api = {
   studyStuckHelp: (id: string) => ipc.api<StuckCard>("POST", `/study/stuck/${id}/help`),
   studyStuckSettle: (id: string, simpler: boolean) => ipc.api<{ ok: boolean }>("POST", `/study/stuck/${id}/settle`, { simpler }),
   studyStats: (subject?: string) => ipc.api<StudyStats>("GET", `/study/stats${subject ? "?" + q({ subject }) : ""}`),
+  /** Cyph teaches the method of one question on the full-screen board. */
+  studyMethod: (b: { question_id?: string; question: string; subject?: string; topic?: string; attempt?: string }) => ipc.api<MethodReply>("POST", "/study/method", b),
   studyCyph: (b: { message: string; subject?: string; question?: string; topic?: string; history?: { role: string; text: string }[]; want?: "auto" | "visual" }) => ipc.api<CyphReply>("POST", "/study/cyph", b),
   studyLessonCards: (b: { subject?: string; topic?: string; cards: { front: string; back: string }[] }) => ipc.api<{ saved: number }>("POST", "/study/cyph/cards", b),
   studyTutor: (question: string, subject: string | undefined, step: number, history = "", images: { mime: string; data: string }[] = []) => ipc.api<StudyHint>("POST", "/study/tutor", { question, subject, step, history, images }),
