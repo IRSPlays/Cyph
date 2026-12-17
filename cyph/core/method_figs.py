@@ -253,16 +253,16 @@ def _tree(f: dict, problems: list[str]):
             return None
         nxt, clean = [], []
         for (path, p), g in zip(paths, groups):
-            br = [(_s(b.get("label"), 12), _frac(b.get("p"))) for b in g if isinstance(b, dict)]
-            if not br or any(x is None or not 0 <= x <= 1 for _, x in br):
+            br = [(_s(b.get("label"), 12), _frac(b.get("p")), _s(b.get("p"), 8)) for b in g if isinstance(b, dict)]
+            if not br or any(x is None or not 0 <= x <= 1 for _, x, _ in br):
                 problems.append(f"Stage {si} has a branch whose probability isn't a number between 0 and 1.")
                 return None
-            tot = sum(x for _, x in br)
+            tot = sum(x for _, x, _ in br)
             if tot != 1:
                 after = f" after {', '.join(path)}" if path and len(groups) > 1 else ""
                 problems.append(f"The branches of stage {si}{after} add up to {_n(tot)}, not 1.")
-            clean.append([{"label": lab, "p": _n(x)} for lab, x in br])
-            nxt += [(path + [lab], p * x) for lab, x in br]
+            clean.append([{"label": lab, "p": shown} for lab, _, shown in br])
+            nxt += [(path + [lab], p * x) for lab, x, _ in br]
         stages.append(clean)
         paths = nxt
     if problems or not stages:

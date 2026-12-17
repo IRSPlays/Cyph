@@ -106,3 +106,11 @@ def test_an_unknown_kind_is_dropped_with_a_reason():
 def test_every_kind_cleans_a_good_figure_without_complaint(kind, kw):
     out, problems = fig(kind, **kw)
     assert out is not None and problems == [] and out["kind"] == kind and out["parts"]
+
+
+def test_tree_branches_keep_the_fraction_as_written_and_can_differ_after_each_pick():
+    out, problems = fig("tree", stages=[[{"label": "R", "p": "3/5"}, {"label": "B", "p": "2/5"}],
+                                        [[{"label": "R", "p": "2/4"}, {"label": "B", "p": "2/4"}], [{"label": "R", "p": "3/4"}, {"label": "B", "p": "1/4"}]]])
+    assert problems == []
+    assert out["stages"][1][0][0]["p"] == "2/4"
+    assert [o["p"] for o in out["outcomes"]] == ["3/10", "3/10", "3/10", "1/10"]
