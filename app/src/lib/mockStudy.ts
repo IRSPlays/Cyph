@@ -7,7 +7,7 @@ import { inkBoxes } from "./notesCheck";
 import { mockCyph } from "./mockLesson";
 import { mockDissect, mockMistakeLesson, mockPatterns } from "./mockMistakes";
 import { createMockTutor } from "./mockTutor";
-import type { BoardItem, CheckLine, InkStroke, Look, LookAsk, NotesPage, PageCheck, StudyCard } from "./types";
+import type { BoardItem, CheckLine, InkStroke, Look, LookAsk, NotesPage, PageCheck, PictureFix, StudyCard } from "./types";
 
 type Rec = Record<string, unknown>;
 const NOT_HANDLED = Symbol("not handled");
@@ -190,6 +190,12 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
   addCard(chem, "Unit of molar mass?", "$\\text{g mol}^{-1}$", "approved", "Mole concept", seed.id as string);
   addCard(chem, "Mass of 2 mol of $\\ce{H2O}$?", "36 g", "draft", "Mole concept", seed.id as string);
   addCard("s0", "Gradient of $y=3x+2$?", "3", "approved", "Linear graphs");
+  // picture check: one card cut from a slide, with its new drawing-only picture waiting
+  const picCard = addCard(chem, "In the diagram on page 4, what is the apparatus used to collect a gas over water?", "Gas jar over a beehive shelf", "approved", "Mole concept", seed.id as string);
+  picCard.image_id = "img-old";
+  const picFixes: PictureFix[] = [{ id: "x1", card_id: picCard.id, image_id: "img-new", old_image_id: "img-old", verdict: "keep", why: "the apparatus",
+    front: "What is the apparatus in the diagram used to collect a gas over water?", back: picCard.back, old_front: picCard.front, old_back: picCard.back,
+    problems: [], rewrote: false, status: "waiting", subject: "Chemistry", created: "" }];
   // six drafts waiting for his swipe, from slides he filed earlier (plan A drafts)
   const slides = { id: "rslides", subject_id: chem, title: "Chem L4 slides", kind: "pdf", file_id: null, status: "ready", error: "", created: today() + "T15:10:00", reviewed: 1 };
   for (const [f, k] of [["What is an ionic bond?", "The electrostatic attraction between oppositely charged ions."], ["Which electrons move when sodium bonds with chlorine?", "Sodium's one outer electron moves to chlorine."],
@@ -396,6 +402,24 @@ export function createMockStudy(changed: (what: string) => void, today: () => st
       }
       changed("study");
       return { ...c, topic: topicName(c.topic_id) };
+    }
+    if (route === "/study/picture-check" || route === "/study/picture-check/run") {
+      const waiting = picFixes.filter((f) => f.status === "waiting");
+      return { fixes: waiting, waiting: waiting.length, left: 0, running: false, made: 0 };
+    }
+    if ((m = route.match(/^\/study\/picture-check\/([^/]+)$/)) && method === "POST") {
+      const f = picFixes.find((x) => x.id === m![1]);
+      if (!f) return fail(404, "no such picture check");
+      if (f.status !== "waiting") return fail(409, "that picture check is already done");
+      const c = cards.find((x) => x.id === f.card_id);
+      const a = String(b?.action ?? "");
+      if (a === "use" && c) { c.image_id = f.image_id; c.front = f.front; c.back = f.back; f.status = "used"; }
+      else if (a === "keep") f.status = "kept";
+      else if (a === "bin" && c) { c.state = "suspended"; f.status = "binned"; }
+      else if (a === "retry") f.status = "waiting";
+      else return fail(422, "action must be use, keep, bin or retry");
+      changed("study");
+      return f;
     }
     if (route === "/study/due") return { cards: due(sid).slice(0, Number(qs.get("limit") ?? 30)).map((c) => ({ ...c, topic: topicName(c.topic_id), next: preview(c) })) };
     if (route === "/study/drafts") { const rows = cards.filter((c) => c.state === "draft" && (!sid || c.subject_id === sid)).reverse().map((c) => ({ ...c, topic: topicName(c.topic_id), source_title: (sources.find((s) => s.id === (c as unknown as Rec).source_id)?.title as string) ?? "Cyph" })); return { cards: rows, count: rows.length }; }

@@ -94,6 +94,9 @@ class PictureCards:
             self.st.run("INSERT OR REPLACE INTO kv(k, v) VALUES(?,?)", ("pictures:last", json.dumps({"made": made, "sources": sources})))
             if made:
                 self.svc.changed("study")
+                check = getattr(self.svc, "picture_check", None)
+                if check and self.svc.background:
+                    check.start()                         # the new pictures are cut down to just the drawing, for him to approve
             return {"sources": sources, "made": made}
         finally:
             self.running = False

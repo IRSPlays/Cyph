@@ -4,7 +4,7 @@
    stacked into one column; they share its server calls and behave the same. */
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { studyChecks, studyDrafts, studyDue, studyNow, studyToday } from "../lib/resources";
+import { pictureCheck, studyChecks, studyDrafts, studyDue, studyNow, studyToday } from "../lib/resources";
 import { invalidate, useResource } from "../lib/store";
 import { checkLine, localDay, QUIET, shelf } from "../lib/notesCheck";
 import { comeBack, missionCopy, phoneNowAndLater, phoneStartKind } from "../lib/study3";
@@ -16,6 +16,7 @@ import { InboxCard } from "../study3/InboxCard";
 import { MissionPath } from "../study3/MissionPath";
 import { StuckCards } from "../study3/StuckCards";
 import { Triage } from "../study3/Triage";
+import { PictureCheck } from "../study3/PictureCheck";
 import { Unfiled } from "../study3/Unfiled";
 import { Mistakes } from "../study3/Mistakes";
 import { RootBox } from "../study3/RootBox";
@@ -64,6 +65,8 @@ export function Study() {
   const [sess, setSess] = useState<SessionView | null>(openSession);
   const [starting, setStarting] = useState(false);
   const [sorting, setSorting] = useState(false);
+  const [picCheck, setPicCheck] = useState(false);
+  const pics = useResource(pictureCheck());
   useEffect(() => { openSession = sess; }, [sess]);
   const subjects = today.data?.subjects ?? [];
   const tool = (k: ToolK, subject?: string) => push({ k: "tool", tool: k, subject });
@@ -160,13 +163,16 @@ export function Study() {
           <button className="p3-more" onClick={() => tool("ask")}>Teach me a topic instead<I k="chev" s={16} /></button>
         </>}
 
-        {place === "notes" && (sorting
+        {place === "notes" && (picCheck
+          ? <div className="p3-sort"><PictureCheck onDone={() => { setPicCheck(false); void pics.refresh(); }} /></div>
+          : sorting
           ? <div className="p3-sort"><Triage onDone={() => { setSorting(false); void drafts.refresh(); }} /></div>
           : <div className="p3-notes">
               {quiet ? (todayPages.length > 0 && <p className="p3-quiet">{QUIET}</p>)
                 : gapPages.map((p) => <PageGaps key={p.page_id} p={p} onTest={(topic) => void start("topic", topic)} />)}
               <InboxCard showCyph={false} />
               {nDrafts > 0 && <button className="pbtn go wide" onClick={() => setSorting(true)}>Sort the {nDrafts} draft card{nDrafts === 1 ? "" : "s"}</button>}
+              {(pics.data?.waiting ?? 0) > 0 && <button className="pbtn go wide" onClick={() => setPicCheck(true)}>Check {pics.data!.waiting} card picture{pics.data!.waiting === 1 ? "" : "s"}</button>}
               <Tools rows={NOTE_TOOLS} onOpen={tool} />
               <div className="plbl">Needs a topic</div>
               <Unfiled />

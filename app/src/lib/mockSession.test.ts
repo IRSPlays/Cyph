@@ -87,6 +87,17 @@ describe("mock v3 routes", () => {
     expect((await api("POST", `/study/cards/${due.cards[0].id}/review`, { rating: 4 })).reps).toBe(1);
     await expect(api("POST", `/study/cards/${due.cards[0].id}/review`, { rating: 5 })).rejects.toMatchObject({ status: 422 });
   });
+  it("picture check: one card waits, Use new swaps its picture and words, then none wait", async () => {
+    const api = make();
+    const r = await api("GET", "/study/picture-check");
+    expect(r.waiting).toBe(1);
+    const [f] = r.fixes;
+    expect(f.image_id).not.toBe(f.old_image_id);
+    const used = await api("POST", `/study/picture-check/${f.id}`, { action: "use" });
+    expect(used.status).toBe("used");
+    expect((await api("GET", "/study/picture-check")).waiting).toBe(0);
+    await expect(api("POST", `/study/picture-check/${f.id}`, { action: "use" })).rejects.toMatchObject({ status: 409 });
+  });
   it("files an unfiled group and maps a free topic", async () => {
     const api = make();
     const u = (await api("GET", "/study/syllabus/unfiled")).unfiled;

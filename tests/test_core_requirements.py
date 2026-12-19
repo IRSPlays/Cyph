@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # import name -> the pip package that provides it
-PACKAGE = {"pptx": "python-pptx", "PIL": "pillow", "google": "google-genai", "anthropic": "anthropic"}
+PACKAGE = {"pptx": "python-pptx", "PIL": "pillow", "google": "google-genai", "anthropic": "anthropic", "rapidocr_onnxruntime": "rapidocr-onnxruntime"}
 PROVIDED_BY = {"google.oauth2": "anthropic",          # google-auth comes with anthropic[vertex]
                "pydantic": "fastapi", "starlette.responses": "fastapi"}
 

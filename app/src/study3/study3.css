@@ -360,3 +360,21 @@
 .s3-stuck-why { line-height: 1.5; }
 .s3-stuck-new { display: grid; gap: 4px; padding: 12px; border-radius: 14px; border: 1px solid var(--s3-ln2); }
 .s3-stuck .s3-btn { min-height: 44px; }
+
+/* Picture check: the picture now beside the new one, then the words, then the four choices */
+.s3-pc { display: flex; flex-direction: column; gap: 14px; max-width: 980px; }
+.s3-pc-pics { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.s3-pc-pics figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--s3-ln); border-radius: var(--s3-r); background: var(--s3-pn); }
+.s3-pc-pics figcaption { font-size: 12.5px; color: var(--s3-dim); }
+.s3-pc-pics figure:nth-child(2) { border-color: rgba(93, 255, 122, .35); }
+.s3-pc-pics .s3-cimg { width: 100%; }
+.s3-pc-pics .s3-cimg img { max-height: 46vh; width: 100%; object-fit: contain; background: #fff; border-radius: 8px; }
+.s3-pc-bin { justify-content: center; }
+.s3-pc-bin p { color: var(--s3-cr); }
+.s3-pc-tag { color: var(--s3-ne); font-size: 13.5px; }
+.s3-pc-words { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.s3-pc-words > div { display: flex; flex-direction: column; gap: 6px; }
+.s3-pc-words s { opacity: .7; }
+.s3-pc-warn { margin: 0; padding: 10px 14px 10px 28px; border-radius: 12px; border: 1px solid rgba(255, 180, 80, .4); color: #ffcf8a; font-size: 13.5px; }
+.s3-pc-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 640px) { .s3-pc-pics, .s3-pc-words { grid-template-columns: 1fr; } }

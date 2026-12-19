@@ -361,6 +361,8 @@ export interface StudyOutputs { clean_notes?: string; summary?: string; key_term
 export interface StudyNoteRow { id: string; subject_id: string; source_id: string | null; title: string; kind: string; updated: string; topic_id: string | null; topic: string | null; preview: string }
 export interface StudyNote extends StudyNoteRow { body: string }
 export interface StudyCard { id: string; subject_id: string; topic_id: string | null; topic: string | null; note_id: string | null; front: string; back: string; image_id: string | null; state: "draft" | "approved" | "suspended"; due: string; interval: number; ease: number; reps: number; lapses: number }
+/** Picture check: a picture card's picture cut again to just the drawing, waiting for him to choose. */
+export interface PictureFix { id: string; card_id: string; image_id: string | null; old_image_id: string | null; verdict: "keep" | "bin"; why: string; front: string; back: string; old_front: string; old_back: string; problems: string[]; rewrote: boolean; status: string; subject: string | null; created: string }
 export interface StudyTopic { id: string; subject_id: string; name: string; cards: number; notes: number; weakness: number }
 export interface StudyTest { id: string; subject_id: string; title: string; date: string; plan_event_id: string | null; topics: string[]; blocks: { id: string; date: string }[] }
 export interface StudyHit { note_id: string; title: string; text: string; score: number }

@@ -10,3 +10,4 @@ sympy
 numpy
 pypdfium2==4.30.0
 websockets
+rapidocr-onnxruntime==1.2.3

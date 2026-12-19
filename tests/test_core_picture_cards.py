@@ -299,3 +299,14 @@ def test_an_old_picture_of_part_of_a_diagram_becomes_the_whole_diagram(tmp_path)
     svc.pictures._recut()
     w = Image.open(io.BytesIO(st.get_file(st.one("SELECT image_id FROM cards WHERE id=?", (old["id"],))["image_id"])[1])).width
     assert 0 <= w - 340 / 720 * Image.open(io.BytesIO(page)).width < 40
+
+
+def test_new_picture_cards_go_on_to_the_picture_check(tmp_path):
+    st, chem, svc, ai, src, note = setup(tmp_path)
+    started = []
+    svc.picture_check.start = lambda: started.append(1)
+    svc.background = True                                       # as in the app (the pass itself is still run here directly)
+    svc.pictures.run()
+    assert started == [1]
+    svc.pictures.run()                                         # nothing new: no second check
+    assert started == [1]

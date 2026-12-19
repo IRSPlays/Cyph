@@ -1694,6 +1694,8 @@ class StudyService:
         self.chapters = ChapterNotes(self)              # Cyph's notes: one per chapter, from everything imported for it
         from .picture_cards import PictureCards
         self.pictures = PictureCards(self)              # a pass over every PDF, as pictures, for cards that need a diagram
+        from .picture_fix import PictureFixer
+        self.picture_check = PictureFixer(self)         # each picture cut again to just the drawing, answer words wiped; he approves each
         if background:
             self.backup.start()
             self.merger.start()

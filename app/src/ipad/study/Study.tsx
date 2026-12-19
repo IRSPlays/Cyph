@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { firstPage, localDay, rowLabel, shelf } from "../../lib/notesCheck";
-import { studyChecks, studyDrafts, studyNow, studyToday } from "../../lib/resources";
+import { pictureCheck, studyChecks, studyDrafts, studyNow, studyToday } from "../../lib/resources";
 import { invalidate, useResource } from "../../lib/store";
 import { tabDir } from "../../lib/shelf";
 import { budgetLine, missionCopy } from "../../lib/study3";
@@ -15,6 +15,7 @@ import { InboxCard } from "../../study3/InboxCard";
 import { MissionPath } from "../../study3/MissionPath";
 import { TopicMatches } from "../../study3/TopicMatches";
 import { Triage } from "../../study3/Triage";
+import { PictureCheck } from "../../study3/PictureCheck";
 import { Unfiled } from "../../study3/Unfiled";
 import { Mistakes } from "../../study3/Mistakes";
 import { RootBox } from "../../study3/RootBox";
@@ -92,6 +93,8 @@ export function Study() {
   const [note, setNote] = useState<string | undefined>(undefined);
   const [adding, setAdding] = useState(false);
   const [sorting, setSorting] = useState(false);
+  const [picCheck, setPicCheck] = useState(false);
+  const pics = useResource(pictureCheck());
   const [blurt, setBlurt] = useState<{ topic?: string } | null>(null);
   const [askSeed, setAskSeed] = useState<string | undefined>(undefined);
   const setView = (v: View) => { setSorting(false); if (v !== "ask") setAskSeed(undefined); if (v !== "boards") setBoardId(undefined); setViewRaw(v); try { localStorage.setItem("cyph.ipad.studytab", v); } catch { /* private mode */ } };
@@ -224,12 +227,15 @@ export function Study() {
         </div></div>
       ) : null;
       case "tutor": return <TutorPad id={chat} subjects={subjects} onOpen={setChat} onAsk={() => setView("ask")} onOpenNote={(id) => { setNote(id); setSubj(undefined); setView("pages"); }} />;
-      case "notes": return sorting
+      case "notes": return picCheck
+        ? <PictureCheck onDone={() => { setPicCheck(false); void pics.refresh(); }} />
+        : sorting
         ? <Triage onDone={() => { setSorting(false); void drafts.refresh(); }} />
         : <div className="ip-col" style={{ gap: 14 }}>
             <NotebookPages onBlurt={() => setBlurt({})} onAll={() => setView("notebooks")} />
             <InboxCard showCyph={false} onOpenNotebook={(id) => openNotebook({ notebookId: id })} onOpenBoard={(id) => { setBoardId(id); setView("boards"); }} />
             {nDrafts > 0 && <button className="ip-chip go" style={{ alignSelf: "flex-start" }} onClick={() => setSorting(true)}>Sort the {nDrafts} draft card{nDrafts === 1 ? "" : "s"}</button>}
+            {(pics.data?.waiting ?? 0) > 0 && <button className="ip-chip go" style={{ alignSelf: "flex-start" }} onClick={() => setPicCheck(true)}>Check {pics.data!.waiting} card picture{pics.data!.waiting === 1 ? "" : "s"}</button>}
             <h3 className="ip-lbl">Needs a topic</h3><Unfiled />
             <TopicMatches />
           </div>;
@@ -281,7 +287,7 @@ export function Study() {
       {!pinned && line.text && <div style={{ marginBottom: 14 }}><CyphSays layout="panel" mood={line.mood} text={line.text} replies={line.replies} /></div>}
       </>}
       {down && <div className="s3-fail" style={{ marginBottom: 14 }}>Cyph's server could not be reached. <button className="s3-btn" onClick={retry}>Retry</button></div>}
-      <div className={"ip-sbody in-" + dir.current} key={view + (sorting ? ":s" : "")}>{body}</div>
+      <div className={"ip-sbody in-" + dir.current} key={view + (sorting ? ":s" : "") + (picCheck ? ":p" : "")}>{body}</div>
       {blurt && <BlurtStart subject={subj} topic={blurt.topic} onClose={() => setBlurt(null)} onGo={(p, b, m) => { setBlurt(null); openNotebook({ notebookId: b, pageId: p, timer: m }); }} />}
       {adding && <AddSubject onClose={() => setAdding(false)} onMade={(id) => { setAdding(false); void today.refresh(); setSubj(id); }} />}
     </div>

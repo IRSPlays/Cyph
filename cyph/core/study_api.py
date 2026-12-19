@@ -12,6 +12,10 @@ from pydantic import BaseModel, Field
 from .study import RATINGS, StudyError
 
 
+class PictureDecision(BaseModel):
+    action: str
+
+
 class ChapterIn(BaseModel):
     body: str = Field(max_length=200000)
 
@@ -1017,6 +1021,19 @@ def add_study_routes(app, d, auth, changed):
     @app.get("/study/cards/pictures")
     def pictures_status(dev: dict = Depends(auth)):
         return guard(lambda: svc().pictures.status())
+
+    # ---- picture check: each picture card's picture cut again to just the drawing; nothing changes until he taps -----
+    @app.get("/study/picture-check")
+    def picture_check_list(dev: dict = Depends(auth)):
+        return guard(lambda: {"fixes": svc().picture_check.pending(), **svc().picture_check.status()})
+
+    @app.post("/study/picture-check/run")
+    def picture_check_run(dev: dict = Depends(auth)):
+        return guard(lambda: svc().picture_check.start())
+
+    @app.post("/study/picture-check/{pid}")
+    def picture_check_decide(pid: str, body: PictureDecision, dev: dict = Depends(auth)):
+        return guard(lambda: svc().picture_check.decide(pid, body.action))
 
     # ---- Cyph's notes: one per chapter, written from his imports; he can edit them -------------------------
     @app.get("/study/chapters")

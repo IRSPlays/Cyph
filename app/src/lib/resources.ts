@@ -34,6 +34,8 @@ export const studyAttempts = (subject?: string) => resource(`study:attempts:${su
 export const studyNotebooks = () => resource("study:notebooks", ["study"], async () => (await api.studyNotebooks()).notebooks);
 export const studyBoards = () => resource("study:boards", ["study"], async () => (await api.studyBoards()).boards);
 export const studyNow = (device: string, minutes?: number) => resource(`study:now:${device}:${minutes ?? ""}`, ["study", "plan"], () => api.studyNow(device, minutes));
+/** How many picture cards wait in the picture check, and how many are not looked at yet. */
+export const pictureCheck = () => resource("study:picture-check", ["study"], async () => { const r = await api.pictureCheck(); return { waiting: r.waiting, left: r.left, running: r.running }; });
 export const studyDrafts = (subject?: string) => resource(`study:drafts:${subject ?? ""}`, ["study"], async () => (await api.studyDrafts(subject)).cards);
 export const inboxCurrent = () => resource("study:inbox:current", ["study"], () => api.inboxCurrent());
 export const studyUnfiled = () => resource("study:unfiled", ["study"], async () => (await api.studyUnfiled()).unfiled);
