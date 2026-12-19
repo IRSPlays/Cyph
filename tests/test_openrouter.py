@@ -133,5 +133,42 @@ check(g("curate") == '{"ops": []}', "generate returns the text")
 check("response_format" in bodies[0] and "response_format" not in bodies[1], "retries without JSON mode when refused")
 check(bodies[0]["model"] == O.LIGHT_MODELS[0], "background jobs use the light list")
 
+# a picture: Nemotron only (Gemma skipped); when NVIDIA's picture screening is down, paid Ember reads it instead
+reset()
+pic = [{"role": "user", "content": [{"type": "text", "text": "is this nice?"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}]
+DOWN = json.dumps({"error": {"message": "Provider returned error", "code": 503, "metadata": {"raw": json.dumps(
+    {"error": {"message": "content safety screening is temporarily unavailable"}}), "provider_name": "Nvidia"}}})
+check(not isinstance(O._error_for(503, DOWN), O.Refused), "screening being down is an outage, not a refusal")
+check(isinstance(O._error_for(400, '{"error": {"message": "blocked by content safety"}}'), O.Refused), "a real safety refusal still is one")
+bodies = []
+
+
+def ember_after_down(req):
+    b = json.loads(req.content)
+    bodies.append(b)
+    if b["model"] == O.FAST_MODEL:
+        return httpx.Response(200, text=sse({"model": O.FAST_MODEL, "choices": [{"delta": {"content": "Bold, and it works."}, "finish_reason": None}]}),
+                              headers={"content-type": "text/event-stream"})
+    return httpx.Response(503, text=DOWN)
+
+
+c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(ember_after_down))
+out = asyncio.run(run(c, pic))
+check("".join(v for k, v in out if k == "text") == "Bold, and it works.", "Ember answers the picture when Nemotron can't")
+check(bodies[0]["model"] == O.CHAT_MODELS[0] and "models" not in bodies[0], "a picture goes to Nemotron alone, no Gemma")
+check(bodies[1]["model"] == O.FAST_MODEL and bodies[1].get("provider") == O.FAST_PROVIDER and "models" not in bodies[1], "then to Ember on Meta")
+check(c.tried == ["Nemotron 3.5 VL", "Muse Ember"], "it remembers who it asked")
+bodies.clear()
+c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(lambda r: bodies.append(json.loads(r.content)) or httpx.Response(503, text=DOWN)))
+try:
+    asyncio.run(run(c, pic))
+    check(False, "both down raises")
+except RuntimeError:
+    check(c.tried == ["Nemotron 3.5 VL", "Muse Ember"], "both down raises, naming both")
+bodies.clear()
+c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(handler_for(sse(delta(content="hi")))))
+asyncio.run(run(c, [{"role": "user", "content": "hi"}]))
+check(seen["body"].get("models") == O.CHAT_MODELS, "words only: Nemotron then Gemma, as before")
+
 print("\nALL OPENROUTER TESTS PASSED" if not fails else f"\n{fails} FAILURES")
 sys.exit(1 if fails else 0)

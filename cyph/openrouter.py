@@ -59,7 +59,7 @@ BLOCKED = ("[confused] The model's filter refused that message, so I have no ans
 
 
 SHORT_NAMES = {"nvidia/nemotron-3.5-super-vl": "Nemotron 3.5 VL", "google/gemma-4-31b-it": "Gemma 4 31B",
-               "google/gemma-4-26b-a4b-it": "Gemma 4 26B"}
+               "google/gemma-4-26b-a4b-it": "Gemma 4 26B", "meta/muse-ember-1.1": "Muse Ember"}
 
 
 def short_name(model_id: str) -> str:
@@ -157,10 +157,24 @@ def _raise_for(r, body_text: str = "", free: bool = True):
         daily = "per-day" in body_text or "per day" in body_text or "free-models-per-day" in body_text
         LIMIT.hit(r.headers.get("X-RateLimit-Reset"), daily)
         raise OutOfRequests(f"openrouter 429 ({'daily' if daily else 'per-minute'} limit)")
-    if "content safety" in body_text and (r.status_code != 200 or '"choices"' not in body_text):
-        raise Refused("openrouter: refused by the provider's safety filter")
-    if r.status_code != 200:
-        raise RuntimeError(f"openrouter HTTP {r.status_code}")
+    e = _error_for(r.status_code, body_text)
+    if e:
+        raise e
+
+
+def _error_for(status: int, body_text: str):
+    """What a reply that is not an answer means. NVIDIA's picture screening being down ("content safety screening is
+    temporarily unavailable", 503) is an outage to retry elsewhere, not the filter turning the message down."""
+    if "content safety" in body_text and "unavailable" not in body_text and (status != 200 or '"choices"' not in body_text):
+        return Refused("openrouter: refused by the provider's safety filter")
+    if status != 200:
+        return RuntimeError(f"openrouter HTTP {status}")
+    return None
+
+
+def _has_picture(messages) -> bool:
+    return any(isinstance(m.get("content"), list) and any(p.get("type") == "image_url" for p in m["content"] if isinstance(p, dict))
+               for m in messages)
 
 
 class OpenRouterClient:
@@ -176,6 +190,7 @@ class OpenRouterClient:
         self.sigs: dict = {}                       # unused; GeminiClient callers read it
         self.last_blocked = ""
         self.last_model = ""
+        self.tried: list[str] = []                  # who this answer was asked of, for an honest "X failed" line
 
     def key(self) -> str:
         return self._key or load_key()
@@ -194,20 +209,36 @@ class OpenRouterClient:
         return b
 
     async def stream(self, messages, tools):
-        """One answer. If the thinking used up the room or the time before a word came, ask again for just the answer."""
-        lost: list = []
-        async for piece in self._stream(messages, tools, self.reasoning, lost):
-            yield piece
-        if lost:
-            async for piece in self._stream(messages, tools, False, []):
-                yield piece
+        """One answer. If the thinking used up the room or the time before a word came, ask again for just the answer.
+        A picture goes to the first model alone (no Gemma), and if it cannot answer, to paid Muse Ember on Meta (his
+        choice, 19 Dec 2026: NVIDIA's picture screening went down and Gemma was rate-limited)."""
+        routes = [{"model": self.models[0]}, {"model": FAST_MODEL, "provider": FAST_PROVIDER}] if _has_picture(messages) else [None]
+        self.tried = []
+        for i, route in enumerate(routes):
+            self.tried += [short_name(route["model"])] if route else [short_name(m) for m in self.models]
+            said = False
+            try:
+                lost: list = []
+                async for piece in self._stream(messages, tools, self.reasoning, lost, route):
+                    said = said or piece[0] == "text"
+                    yield piece
+                if lost:
+                    async for piece in self._stream(messages, tools, False, [], route):
+                        yield piece
+                return
+            except Exception:
+                if said or i == len(routes) - 1:
+                    raise
 
-    async def _stream(self, messages, tools, think: bool, lost: list):
+    async def _stream(self, messages, tools, think: bool, lost: list, route: dict | None = None):
         import httpx
         key = self.key()
         if not key:
             raise RuntimeError("no OPENROUTER_API_KEY (environment or cyph/.env)")
-        if LIMIT.blocked() and LIMIT.daily:
+        paid = bool(route) and route["model"] == FAST_MODEL
+        if LIMIT.blocked() and LIMIT.daily and not paid:
+            if route:                                  # a picture: Ember can still read it
+                raise OutOfRequests("openrouter: today's free limit")
             yield "text", OUT_OF_REQUESTS
             yield "tools", []
             return
@@ -215,6 +246,9 @@ class OpenRouterClient:
         said, finish, end, late = False, "", time.monotonic() + CHAT_THINK_S, False
         body = self.body(messages, tools)
         body["reasoning"] = reasoning(think)
+        if route:
+            body.pop("models", None)
+            body.update(route)
         kw = {"transport": self.transport} if self.transport else {}
         async with httpx.AsyncClient(timeout=httpx.Timeout(ASK_TIMEOUT_S, connect=8.0), **kw) as cl:
             async with cl.stream("POST", URL + "/chat/completions", json=body,
@@ -222,9 +256,9 @@ class OpenRouterClient:
                 if r.status_code != 200:
                     text = (await r.aread()).decode("utf-8", "replace")
                     try:
-                        _raise_for(r, text)
+                        _raise_for(r, text, free=not paid)
                     except OutOfRequests:
-                        if not LIMIT.daily:        # a per-minute limit: let the caller retry or fall back
+                        if not LIMIT.daily or route:   # a per-minute limit, or a picture Ember can read: let the caller go on
                             raise
                         yield "text", OUT_OF_REQUESTS
                         yield "tools", []

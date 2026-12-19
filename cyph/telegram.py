@@ -365,9 +365,11 @@ class Brain:
                 self.last_big_ok = True
                 return out
             except Exception as e:
-                self.log("warn", f"router: Gemini failed ({type(e).__name__})")
+                names = list(getattr(client or self.big, "tried", None) or []) or ["The model"]
+                who = " and ".join(names)
+                self.log("warn", f"router: {who} failed ({type(e).__name__})")
                 if out or needs_gemini or toolbox:
-                    return out or "Gemini failed just now, so I could not read that. Try again in a moment."
+                    return out or f"{who} {'both ' if len(names) == 2 else ''}failed just now, so I could not read that. Try again in a moment."
                 self._ensure()
         self.last_big_ok = False
         async for kind, val in self.llm.stream(messages, None):

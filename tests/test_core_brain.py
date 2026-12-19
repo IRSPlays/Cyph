@@ -51,6 +51,17 @@ class TestAppChannel(unittest.TestCase):
                      mode=BrainMode(Path(self.tmp.name) / "mode.json"),
                      toolbox=ToolBox(self.planner, now=lambda: NOW), **kw)
 
+    def test_a_failed_answer_names_the_models_that_failed_not_gemini(self):
+        class Down(FakeGemini):
+            tried = ["Nemotron 3.5 VL", "Muse Ember"]
+
+            async def stream(self, messages, tools):
+                raise RuntimeError("openrouter HTTP 503")
+                yield
+        out = self.brain(Down([])).reply("is this nice?", channel="app")
+        self.assertIn("Nemotron 3.5 VL and Muse Ember both failed just now", out)
+        self.assertNotIn("Gemini", out)
+
     def test_app_reply_uses_plan_tools_streams_and_keeps_mood_tags(self):
         call = {"id": "c1", "name": "plan_add",
                 "arguments": json.dumps({"title": "Maths", "date": "tomorrow", "time": "09:00", "duration_min": 120})}
