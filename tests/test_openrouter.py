@@ -62,7 +62,7 @@ out = asyncio.run(run(c, [{"role": "user", "content": "hi"}],
 check("".join(v for k, v in out if k == "text") == "Hello", "text streams")
 check(out[-1] == ("tools", [{"id": "c1", "name": "add_task", "arguments": '{"title": "x"}'}]), "a tool call is put back together")
 check(seen["auth"] == "Bearer k", "the key goes in the Authorization header")
-check(seen["body"]["model"] == O.CHAT_MODELS[0] and seen["body"]["models"] == O.CHAT_MODELS, "free model first, with OpenRouter's fallback list")
+check(seen["body"]["model"] == O.CHAT_MODELS[0] and "models" not in seen["body"], "free Nemotron first, no Gemma")
 check(seen["body"]["reasoning"] == {"enabled": False} and seen["body"]["tools"], "reasoning off, tools sent")
 on = O.OpenRouterClient(key="k", reasoning=True, max_tokens=2500).body([{"role": "user", "content": "hi"}], [])
 check(on["reasoning"] == {"effort": "medium", "exclude": True} and on["max_tokens"] == 2500 + O.REASONING_EXTRA_TOKENS,
@@ -76,34 +76,36 @@ parts = msgs[0]["content"]
 check(parts[1] == {"type": "file", "file": {"filename": "file.pdf", "file_data": "data:application/pdf;base64,QUJD"}}
       and parts[2]["type"] == "image_url", "PDF parts become OpenRouter files, images are unchanged")
 
-# the daily free limit: a clear answer, and no more requests until the reset
-reset()
-calls = {"n": 0}
-
-
-def limited(req):
-    calls["n"] += 1
+# the free daily limit or a per-minute limit: paid Ember answers typed chat (his choice, 22 Dec 2026)
+def ember_text(req):
+    b = json.loads(req.content)
+    asked.append(b)
+    if b["model"] == O.FAST_MODEL:
+        return httpx.Response(200, text=sse({"model": O.FAST_MODEL, "choices": [{"delta": {"content": "Ember here."}, "finish_reason": None}]}),
+                              headers={"content-type": "text/event-stream"})
     return httpx.Response(429, json={"error": {"message": "Rate limit exceeded: free-models-per-day"}},
                           headers={"X-RateLimit-Reset": str(int((time.time() + 3600) * 1000))})
 
 
-c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(limited))
-out = asyncio.run(run(c, [{"role": "user", "content": "hi"}]))
-check([v for k, v in out if k == "text"] == [O.OUT_OF_REQUESTS], "out of free requests: says so")
-check(not c.available(), "not available until the reset")
-asyncio.run(run(c, [{"role": "user", "content": "again"}]))
-check(calls["n"] == 1, "no request is sent while the limit is hit")
-
-# a per-minute limit is raised so the caller can retry (not a whole-day lockout)
+hi = [{"role": "user", "content": "hi"}]
 reset()
+asked = []
+c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(ember_text))
+out = asyncio.run(run(c, hi))
+check([v for k, v in out if k == "text"] == ["Ember here."], "out of free requests: Ember answers")
+check(c.available(), "still available: Ember is paid, the free limit does not stop it")
+asked.clear()
+asyncio.run(run(c, hi))
+check([b["model"] for b in asked] == [O.FAST_MODEL], "no free request is sent while the daily limit is hit")
+
+reset()
+asked = []
 c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(
-    lambda r: httpx.Response(429, json={"error": {"message": "Rate limit exceeded: free-models-per-min"}})))
-try:
-    asyncio.run(run(c, [{"role": "user", "content": "hi"}]))
-    check(False, "a per-minute 429 raises")
-except O.OutOfRequests:
-    check(True, "a per-minute 429 raises")
-check(O.LIMIT.until - time.time() < 60, "and only pauses briefly")
+    lambda r: ember_text(r) if json.loads(r.content)["model"] == O.FAST_MODEL else
+    httpx.Response(429, json={"error": {"message": "Rate limit exceeded: free-models-per-min"}})))
+out = asyncio.run(run(c, hi))
+check([v for k, v in out if k == "text"] == ["Ember here."], "a per-minute limit: Ember answers")
+check(O.LIMIT.until - time.time() < 60, "and the free model only pauses briefly")
 
 # a filtered answer explains itself
 reset()
@@ -165,10 +167,15 @@ try:
     check(False, "both down raises")
 except RuntimeError:
     check(c.tried == ["Nemotron 3.5 VL", "Muse Ember"], "both down raises, naming both")
+# words only: the same two, and why the first one failed is kept for the log
 bodies.clear()
-c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(handler_for(sse(delta(content="hi")))))
-asyncio.run(run(c, [{"role": "user", "content": "hi"}]))
-check(seen["body"].get("models") == O.CHAT_MODELS, "words only: Nemotron then Gemma, as before")
+c = O.OpenRouterClient(key="k", transport=httpx.MockTransport(ember_after_down))
+out = asyncio.run(run(c, [{"role": "user", "content": "hi"}]))
+check("".join(v for k, v in out if k == "text") == "Bold, and it works.", "Ember answers typed chat when Nemotron can't")
+check([b["model"] for b in bodies] == [O.CHAT_MODELS[0], O.FAST_MODEL], "Nemotron then Ember, never Gemma")
+check(c.tried == ["Nemotron 3.5 VL", "Muse Ember"] and c.failed == ["Nemotron 3.5 VL: openrouter HTTP 503"],
+      f"the error code is kept: {c.failed}")
+check(not any("gemma" in m for m in O.CHAT_MODELS), "Gemma is out of chat")
 
 print("\nALL OPENROUTER TESTS PASSED" if not fails else f"\n{fails} FAILURES")
 sys.exit(1 if fails else 0)

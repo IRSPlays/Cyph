@@ -77,7 +77,13 @@ check(h[1]["content"] == replies[0], "the input is not changed")
 long = "First sentence here. " + " ".join(f"Then part {i} of a long story goes on." for i in range(30))
 q2 = C.quiet_echo([{"role": "assistant", "content": long}] + [{"role": "assistant", "content": f"new {i}."} for i in range(6)],
                   keep_full=6, trim=120)
-check(len(q2[0]["content"]) <= 125 and q2[0]["content"].endswith("…"), f"an old long reply is cut short: {len(q2[0]['content'])}")
+check(len(q2[0]["content"]) <= 125 and q2[0]["content"].endswith("."), f"an old long reply is cut short: {len(q2[0]['content'])}")
+check("…" not in q2[0]["content"], "no dots on a shortened reply: he copies them and stops early")
+same = C.quiet_echo([{"role": "assistant", "content": apology}, {"role": "assistant", "content": apology}])
+check(same[0]["content"].strip() and "…" not in same[0]["content"], "an emptied reply has no dots either")
+check(C.drop_dots("impossible to ignore.…") == "impossible to ignore.", "dots copied after a full stop go")
+check(C.drop_dots("Really?... ") == "Really?", "three plain dots too")
+check(C.drop_dots("hmm…") == "hmm…" and C.drop_dots("well... ok.") == "well... ok.", "a real trailing off stays")
 
 users = [{"role": "user", "content": "same thing"}, {"role": "user", "content": "same thing"}]
 check(C.quiet_echo(users) == users, "his messages are never touched")

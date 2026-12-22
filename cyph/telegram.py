@@ -273,9 +273,10 @@ class Brain:
         if chat == "lfm3":
             model, short = PC_LABEL, PC_LABEL.split(" ")[0]
         elif cloud:
-            from .openrouter import short_name
+            from .openrouter import FAST_MODEL, short_name
             used = getattr(self.big, "last_model", "") or cloud[0]
-            model, short = f"{short_name(used)} (free, OpenRouter)", short_name(used).split(" ")[0]
+            price = "paid" if used.startswith(FAST_MODEL) else "free"
+            model, short = f"{short_name(used)} ({price}, OpenRouter)", short_name(used).split(" ")[0]
         else:
             model = getattr(self, "big_label", BIG_LABEL)
             short = "Gemini"
@@ -341,6 +342,16 @@ class Brain:
                 messages.append({"role": "tool", "tool_call_id": c["id"], "content": json.dumps(res)[:60000]})
         return out + "\n(I stopped after several steps.)"
 
+    @staticmethod
+    def _why(client) -> str:
+        """The failures the client noted during this turn ("who: error code"), taken off its list."""
+        failed = getattr(client, "failed", None)
+        if not failed:
+            return ""
+        out = "; ".join(failed)
+        failed.clear()
+        return out
+
     async def _collect(self, messages, use_big: bool = False, needs_gemini: bool = False,
                        toolbox=None, on_text=None, on_event=None, client=None, plain: bool = False) -> str:
         out = ""
@@ -363,18 +374,27 @@ class Brain:
                             if on_text:
                                 on_text(val)
                 self.last_big_ok = True
+                failed = self._why(client or self.big)
+                if failed:
+                    self.log("warn", f"router: the backup answered ({failed})")
                 return out
             except Exception as e:
                 names = list(getattr(client or self.big, "tried", None) or []) or ["The model"]
                 who = " and ".join(names)
-                self.log("warn", f"router: {who} failed ({type(e).__name__})")
+                self.log("warn", f"router: {who} failed ({self._why(client or self.big) or type(e).__name__})")
                 if out or needs_gemini or toolbox:
-                    return out or f"{who} {'both ' if len(names) == 2 else ''}failed just now, so I could not read that. Try again in a moment."
+                    did = "read that" if needs_gemini else "answer"
+                    return out or f"{who} {'both ' if len(names) == 2 else ''}failed just now, so I could not {did}. Try again in a moment."
                 self._ensure()
         self.last_big_ok = False
-        async for kind, val in self.llm.stream(messages, None):
-            if kind == "text":
-                out += val
+        try:
+            async for kind, val in self.llm.stream(messages, None):
+                if kind == "text":
+                    out += val
+        finally:
+            failed = self._why(self.llm)
+            if failed:
+                self.log("warn", f"router: the first model failed ({failed})")
         return out
 
     def reply(self, text: str, attachments=(), channel: str = "tg", on_text=None, on_event=None, mode: str = "", subject: str = "") -> str:
@@ -474,6 +494,8 @@ class Brain:
             else:
                 from .clock import unstamp
                 raw = unstamp(raw)
+            from .context import drop_dots
+            raw = drop_dots(raw)
             out = tidy(raw) or "..."
             if app:
                 self.last_via = "lfm3" if use_pc and self.pc_chat.last == "pc" else "cloud"

@@ -103,7 +103,7 @@ def _cut(text: str, limit: int) -> str:
         if len(nxt) > limit - 1:
             break
         got = nxt
-    return (got or text[: limit - 1].rstrip()) + "…"
+    return got or text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:")          # no "…": he copies it and stops early
 
 
 # "Tuesday 2:46pm, " / "7:50am on Tuesday, " inside his replies: the time-announcing habit, which he copies from himself
@@ -120,6 +120,14 @@ def unannounce(text: str) -> str:
     t = re.sub(r"(^|[.!?]\s+|\n)[,\s]*([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
     t = re.sub(r"(^|\n)\s*[,.]\s*", r"\1", t)
     return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+
+_COPIED_DOTS = re.compile(r"(?<=[.!?])\s*(?:…|\.\.\.)\s*$")
+
+
+def drop_dots(text: str) -> str:
+    """Cyph's reply without "…" after a finished sentence (copied from shortened history). "hmm…" stays."""
+    return _COPIED_DOTS.sub("", text)
 
 
 def quiet_echo(history: list[dict], keep_full: int = KEEP_FULL, trim: int = TRIM) -> list[dict]:
@@ -144,7 +152,7 @@ def quiet_echo(history: list[dict], keep_full: int = KEEP_FULL, trim: int = TRIM
                 keep.append(s)
             paras.append(keep)
         text = _join(paras)
-        out[i]["content"] = text or "…"
+        out[i]["content"] = text or "Mm."
     for i in mine[:-keep_full] if keep_full else mine:
         out[i]["content"] = _cut(out[i]["content"], trim)
     return out

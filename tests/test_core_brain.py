@@ -62,6 +62,38 @@ class TestAppChannel(unittest.TestCase):
         self.assertIn("Nemotron 3.5 VL and Muse Ember both failed just now", out)
         self.assertNotIn("Gemini", out)
 
+    def test_a_failed_typed_message_says_answer_and_logs_the_error_code(self):
+        class Down(FakeGemini):
+            tried = ["Nemotron 3.5 VL", "Muse Ember"]
+
+            def __init__(self, script):
+                super().__init__(script)
+                self.failed = []
+
+            async def stream(self, messages, tools):
+                self.failed += ["Nemotron 3.5 VL: openrouter HTTP 503"]
+                raise RuntimeError("openrouter 429 on a paid model")
+                yield
+        logs = []
+        out = self.brain(Down([]), log=lambda level, m: logs.append(m)).reply("hello", channel="app")
+        self.assertIn("so I could not answer", out)
+        self.assertNotIn("read that", out)
+        self.assertIn("openrouter HTTP 503", " ".join(logs))
+
+    def test_the_light_route_logs_why_the_backup_was_needed(self):
+        fake = FakeGemini([{"text": ["ok"]}])
+        fake.failed = ["Nemotron 3.5 VL: openrouter HTTP 503"]
+        logs = []
+        brain = self.brain(fake, log=lambda level, m: logs.append(m))
+        self.assertEqual(asyncio.run(brain._collect([], False)), "ok")
+        self.assertIn("openrouter HTTP 503", " ".join(logs))
+        self.assertEqual(fake.failed, [])
+
+    def test_copied_dots_are_taken_off_a_reply(self):
+        out = self.brain(FakeGemini([{"text": ["[sad] Impossible to ignore.…"]}])).reply("it itches", channel="app")
+        self.assertEqual(out, "[sad] Impossible to ignore.")
+        self.assertEqual(self.shared.load(2)[-1]["content"], "Impossible to ignore.")
+
     def test_app_reply_uses_plan_tools_streams_and_keeps_mood_tags(self):
         call = {"id": "c1", "name": "plan_add",
                 "arguments": json.dumps({"title": "Maths", "date": "tomorrow", "time": "09:00", "duration_min": 120})}
