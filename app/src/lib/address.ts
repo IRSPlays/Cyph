@@ -24,4 +24,7 @@ export function usePublicAddress(): string {
 export const pairHost = (conn: Settings | null, pub: string) => pub || conn?.host || "";
 
 /** this device is on another address than the internet one (the LAN), and the server has an internet one */
-export const offPublic = (conn: Settings | null, pub: string) => !!(conn?.paired && pub && conn.host && conn.host !== pub && "__TAURI_INTERNALS__" in window);
+export const offPublic = (conn: Settings | null, pub: string) => !!(conn?.paired && !(conn.lan && conn.public) && pub && conn.host && conn.host !== pub && "__TAURI_INTERNALS__" in window);
+
+/** how the app is connected once it knows both addresses (it picks by itself), else "" */
+export const via = (conn: Settings | null) => (!conn?.using || !conn.lan ? "" : conn.using === conn.lan ? "home Wi-Fi" : "internet");

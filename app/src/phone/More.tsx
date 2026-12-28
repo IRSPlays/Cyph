@@ -6,7 +6,7 @@ import { useArm } from "../lib/armStore";
 import { useBrain } from "../lib/brain";
 import { useClock } from "../lib/clock";
 import { fmtMin, toMin } from "../lib/dates";
-import { offPublic, usePublicAddress, pairHost } from "../lib/address";
+import { offPublic, usePublicAddress, pairHost, via } from "../lib/address";
 import { ipc } from "../lib/ipc";
 import { native, notifyNow } from "../lib/native";
 import { setPrefs, usePrefs } from "../lib/prefs";
@@ -220,7 +220,7 @@ function Devices({ onUnpaired }: { onUnpaired: () => void }) {
       <PairBox conn={conn} />
       <div className="plbl">This phone</div>
       <div className="card list">
-        <div className="it"><div><b>Server</b><small>{conn?.host ?? "…"} · {sync.connected ? "synced" : "offline, retrying"}{offPublic(conn, pub) ? " · home Wi-Fi only" : ""}</small></div>{offPublic(conn, pub) && <button className="pbtn sm go" onClick={async () => { try { await ipc.setHost(pub); location.reload(); } catch (e) { say(errText(e)); } }}>Use internet</button>}</div>
+        <div className="it"><div><b>Server</b><small>{conn?.using || conn?.host || "…"} · {sync.connected ? "synced" : "offline, retrying"}{via(conn) ? ` · ${via(conn)}` : ""}{offPublic(conn, pub) ? " · home Wi-Fi only" : ""}</small></div>{offPublic(conn, pub) && <button className="pbtn sm go" onClick={async () => { try { await ipc.setHost(pub); location.reload(); } catch (e) { say(errText(e)); } }}>Use internet</button>}</div>
         <div className="it"><div><b>Forget this phone</b><small>Coming back needs a new code from another device</small></div><button className={"pbtn sm bad"} onClick={() => twice("forget", () => void forget())}>{armed === "forget" ? "Sure?" : "Forget"}</button></div>
       </div>
     </>

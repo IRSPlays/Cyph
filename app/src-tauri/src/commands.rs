@@ -1,4 +1,6 @@
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,6 +11,7 @@ use tokio::sync::{mpsc, watch, Mutex};
 use crate::chat;
 use crate::link;
 use crate::net::{self, ApiError, Server};
+use crate::route::Route;
 use crate::settings::{Public, Settings};
 
 pub struct ChatHandle {
@@ -19,6 +22,8 @@ pub struct ChatHandle {
 pub struct AppState {
     pub settings: Mutex<Settings>,
     pub path: PathBuf,
+    /// which of the server's addresses is in use (home network or internet)
+    pub route: Route,
     pub chat: Mutex<Option<ChatHandle>>,
     pub events: Mutex<Option<ChatHandle>>,
     /// whether the chat / change-feed sockets are up right now: a second window that starts late missed their `ready`
@@ -32,7 +37,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(path: PathBuf) -> Self {
-        AppState { settings: Mutex::new(Settings::load(&path)), path, chat: Mutex::new(None), events: Mutex::new(None), chat_live: AtomicBool::new(false), events_live: AtomicBool::new(false), say_from: std::sync::Mutex::new("main".into()), arm_watch: Mutex::new((0, None)) }
+        AppState { settings: Mutex::new(Settings::load(&path)), path, chat: Mutex::new(None), events: Mutex::new(None), chat_live: AtomicBool::new(false), events_live: AtomicBool::new(false), say_from: std::sync::Mutex::new("main".into()), arm_watch: Mutex::new((0, None)), route: Route::default() }
     }
 }
 
@@ -49,11 +54,47 @@ fn fail(detail: &str) -> ApiError {
     ApiError { status: 0, detail: detail.to_string() }
 }
 
+/// How long an address gets to answer /health before the other one is used.
+const PROBE: std::time::Duration = std::time::Duration::from_millis(1500);
+
 async fn creds(state: &AppState) -> Result<(Server, String), ApiError> {
-    let s = state.settings.lock().await;
-    match (&s.token, s.paired()) {
-        (Some(token), true) => Ok((Server { host: s.host.clone(), fp: s.fp.clone() }, token.clone())),
-        _ => Err(fail("not paired")),
+    let (mut s, token) = {
+        let s = state.settings.lock().await;
+        match (&s.token, s.paired()) {
+            (Some(token), true) => (s.clone(), token.clone()),
+            _ => return Err(fail("not paired")),
+        }
+    };
+    let fp = s.fp.clone();
+    let (host, learned) = state
+        .route
+        .choose(&mut s, |host| {
+            let server = Server { host, fp: fp.clone() };
+            async move { tokio::time::timeout(PROBE, net::request(&server, "GET", "/health", None, None)).await.ok()?.ok() }
+        })
+        .await;
+    if learned {
+        let mut live = state.settings.lock().await;
+        if live.fp == s.fp {
+            live.lan = s.lan.clone();
+            live.public = s.public.clone();
+            let _ = live.save(&state.path);
+        }
+    }
+    Ok((Server { host, fp: s.fp }, token))
+}
+
+/// For the sockets: the address to connect to now; after a lost connection it is looked up afresh.
+fn picker(app: AppHandle) -> impl Fn(bool) -> Pin<Box<dyn Future<Output = Option<(Server, String)>> + Send>> {
+    move |lost| {
+        let app = app.clone();
+        Box::pin(async move {
+            let state = app.state::<AppState>();
+            if lost {
+                state.route.forget().await;
+            }
+            creds(&state).await.ok()
+        })
     }
 }
 
@@ -65,7 +106,9 @@ pub async fn health(host: String, fp: String) -> Result<Value, ApiError> {
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<Public, ApiError> {
-    Ok(state.settings.lock().await.public())
+    let mut p = state.settings.lock().await.public();
+    p.using = state.route.current().await;
+    Ok(p)
 }
 
 #[tauri::command]
@@ -77,7 +120,8 @@ pub async fn pair(state: State<'_, AppState>, link: String, name: String) -> Res
     let token = res["token"].as_str().ok_or_else(|| fail("the server sent no token"))?.to_string();
     let device_id = res["device_id"].as_str().unwrap_or_default().to_string();
     let mut s = state.settings.lock().await;
-    *s = Settings { host: l.host, fp: l.fp, token: Some(token), device_name: name, device_id };
+    *s = Settings { host: l.host, fp: l.fp, token: Some(token), device_name: name, device_id, ..Default::default() };
+    state.route.forget().await;
     s.save(&state.path).map_err(|e| fail(&e))?;
     Ok(s.public())
 }
@@ -101,6 +145,7 @@ pub async fn set_host(state: State<'_, AppState>, host: String) -> Result<Public
     state.events_live.store(false, Ordering::SeqCst);
     let mut s = state.settings.lock().await;
     s.host = host;
+    state.route.forget().await;
     s.save(&state.path).map_err(|e| fail(&e))?;
     Ok(s.public())
 }
@@ -137,7 +182,11 @@ pub async fn api(state: State<'_, AppState>, method: String, path: String, body:
         return Err(fail("bad request"));
     }
     let (server, token) = creds(&state).await?;
-    net::request(&server, &method, &path, Some(&token), body).await
+    let res = net::request(&server, &method, &path, Some(&token), body).await;
+    if matches!(&res, Err(e) if e.status == 0) {
+        state.route.forget().await;                  // nothing came back: maybe he left home or came back
+    }
+    res
 }
 
 /// Speech audio, streamed: each chunk of the reply goes to the page through `on_chunk` as it arrives. POST only, and only
@@ -157,10 +206,10 @@ pub async fn chat_connect(app: AppHandle, state: State<'_, AppState>) -> Result<
     if slot.is_some() {
         return Ok(());
     }
-    let (server, token) = creds(&state).await?;
+    creds(&state).await?;                            // not paired: say so now
     let (tx, rx) = mpsc::unbounded_channel::<String>();
     let (stop, stop_rx) = watch::channel(false);
-    tauri::async_runtime::spawn(chat::supervise(server, token, "/chat", rx, stop_rx, move |v| {
+    tauri::async_runtime::spawn(chat::supervise(picker(app.clone()), "/chat", rx, stop_rx, move |v| {
         let st = app.state::<AppState>();
         track(&st.chat_live, &v);
         if v["type"] == "busy" {
@@ -253,10 +302,10 @@ pub async fn events_connect(app: AppHandle, state: State<'_, AppState>) -> Resul
     if slot.is_some() {
         return Ok(());
     }
-    let (server, token) = creds(&state).await?;
+    creds(&state).await?;                            // not paired: say so now
     let (tx, rx) = mpsc::unbounded_channel::<String>();
     let (stop, stop_rx) = watch::channel(false);
-    tauri::async_runtime::spawn(chat::supervise(server, token, "/events", rx, stop_rx, move |v| {
+    tauri::async_runtime::spawn(chat::supervise(picker(app.clone()), "/events", rx, stop_rx, move |v| {
         track(&app.state::<AppState>().events_live, &v);
         let _ = app.emit("sync", v);
     }));

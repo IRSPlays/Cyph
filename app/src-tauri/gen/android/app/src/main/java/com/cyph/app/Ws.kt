@@ -19,14 +19,18 @@ import javax.net.ssl.X509TrustManager
 
 /** Where the server is and how to talk to it: the file the app's Rust side saves when the phone is paired. The token is
  *  read only to authenticate and is never logged. */
-class Server(val host: String, val fp: String, val token: String, val deviceId: String) {
+class Server(val host: String, val fp: String, val token: String, val deviceId: String, val lan: String = "", val public: String = "") {
+    /** Where to try, in order: the home network, the internet address, the one paired with. The certificate pin makes
+     *  trying any of them safe: nothing is sent to a server that does not have it. */
+    fun addresses(): List<String> = listOf(lan, public, host).filter { it.isNotBlank() }.distinct()
+
     companion object {
         fun load(ctx: Context): Server? = try {
             val f = listOf(File(ctx.dataDir, "settings.json"), File(ctx.filesDir, "settings.json")).first { it.exists() }
             val o = JSONObject(f.readText())
             val t = o.optString("token")
             if (t.isBlank() || o.optString("host").isBlank() || o.optString("fp").isBlank()) null
-            else Server(o.getString("host"), o.getString("fp"), t, o.optString("device_id"))
+            else Server(o.getString("host"), o.getString("fp"), t, o.optString("device_id"), o.optString("lan"), o.optString("public"))
         } catch (_: Exception) { null }
     }
 }
@@ -51,19 +55,38 @@ class Ws(private val server: Server) : AutoCloseable {
         }
     }
 
+    /** The first address that answers as our server. The home one gets a short wait, so being away costs little. */
     fun connect(path: String) {
-        val (h, p) = server.host.substringBeforeLast(":") to server.host.substringAfterLast(":").toInt()
+        var failed: Exception? = null
+        for (address in server.addresses()) {
+            try {
+                open(address, path, if (address == server.lan) 1_500 else 10_000)
+                return
+            } catch (e: Exception) {
+                failed = e
+            }
+        }
+        throw failed ?: java.io.IOException("no server address")
+    }
+
+    private fun open(address: String, path: String, wait: Int) {
+        val (h, p) = address.substringBeforeLast(":") to address.substringAfterLast(":").toInt()
         val ctx = SSLContext.getInstance("TLS")
         ctx.init(null, arrayOf(pinned()), rnd)
         val raw = Socket()
-        raw.connect(InetSocketAddress(h, p), 10_000)
-        sock = ctx.socketFactory.createSocket(raw, h, p, true) as SSLSocket
-        sock.soTimeout = 10_000
-        sock.startHandshake()
+        try {
+            raw.connect(InetSocketAddress(h, p), wait)
+            sock = ctx.socketFactory.createSocket(raw, h, p, true) as SSLSocket
+            sock.soTimeout = 10_000
+            sock.startHandshake()
+        } catch (e: Exception) {
+            raw.close()
+            throw e
+        }
         inp = DataInputStream(sock.inputStream.buffered())
         out = sock.outputStream
         val key = ByteArray(16).also { rnd.nextBytes(it) }.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
-        out.write("GET $path HTTP/1.1\r\nHost: ${server.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n".toByteArray())
+        out.write("GET $path HTTP/1.1\r\nHost: $address\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n".toByteArray())
         out.flush()
         val head = StringBuilder()
         while (!head.endsWith("\r\n\r\n")) { head.append(inp.read().also { if (it < 0) throw java.io.IOException("closed during handshake") }.toChar()); if (head.length > 8192) throw java.io.IOException("bad handshake") }

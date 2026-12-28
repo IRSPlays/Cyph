@@ -235,8 +235,11 @@ def create_app(d: Deps) -> FastAPI:
     @app.get("/health")
     def health():
         # "public": the internet address (data/core.json). Apps put it in pair links, so devices away from home work too.
+        # "lan": its address on the home network, which the apps switch to when they can reach it.
         from . import load_config
-        return {"ok": True, "time": datetime.now(TZ).isoformat(timespec="seconds"), "public": load_config().public_address}
+        from .lan import lan_address
+        cfg = load_config()
+        return {"ok": True, "time": datetime.now(TZ).isoformat(timespec="seconds"), "public": cfg.public_address, "lan": lan_address(cfg)}
 
     voice_gate = {"n": 0}
 

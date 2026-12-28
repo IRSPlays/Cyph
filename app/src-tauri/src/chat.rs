@@ -87,16 +87,21 @@ pub async fn session(
 }
 
 /// Keeps a session alive until stopped or unpaired. Tells the UI about drops with {"type":"disconnected"}.
-pub async fn supervise(
-    server: Server,
-    token: String,
+pub async fn supervise<P, F>(
+    pick: P,
     path: &'static str,
     mut out: mpsc::UnboundedReceiver<String>,
     mut stop: watch::Receiver<bool>,
     emit: impl Fn(Value) + Send + Sync + 'static,
-) {
+) where
+    // the server to connect to, asked again before every connection (`true`: the last one was lost)
+    P: Fn(bool) -> F,
+    F: std::future::Future<Output = Option<(Server, String)>>,
+{
     let mut pause = 1u64;
+    let mut lost = false;
     loop {
+        let Some((server, token)) = pick(lost).await else { return };
         let started = Instant::now();
         match session(&server, &token, path, &mut out, &mut stop, &emit).await {
             Ended::Stopped => return,
@@ -105,6 +110,7 @@ pub async fn supervise(
                 return;
             }
             Ended::Lost(reason) => {
+                lost = true;
                 emit(json!({"type": "disconnected", "reason": reason}));
                 if started.elapsed() > Duration::from_secs(10) {
                     pause = 1;

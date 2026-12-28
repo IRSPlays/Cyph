@@ -4,6 +4,7 @@ mod commands;
 pub mod link;
 pub mod net;
 pub mod pin;
+mod route;
 pub mod settings;
 mod widget;
 

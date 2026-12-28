@@ -13,6 +13,11 @@ pub struct Settings {
     pub device_name: String,
     #[serde(default)]
     pub device_id: String,
+    /// The server's home-network and internet addresses, learned from /health: the app picks between them (route.rs).
+    #[serde(default)]
+    pub lan: String,
+    #[serde(default)]
+    pub public: String,
 }
 
 /// What the UI may see: never the token. The fingerprint is the server certificate's public hash (shown in Settings and
@@ -24,6 +29,10 @@ pub struct Public {
     pub device_name: String,
     pub fp: String,
     pub device_id: String,
+    pub lan: String,
+    pub public: String,
+    /// the address in use right now ("" before the first request)
+    pub using: String,
 }
 
 impl Settings {
@@ -42,7 +51,7 @@ impl Settings {
     }
 
     pub fn public(&self) -> Public {
-        Public { paired: self.paired(), host: self.host.clone(), device_name: self.device_name.clone(), fp: self.fp.clone(), device_id: self.device_id.clone() }
+        Public { paired: self.paired(), host: self.host.clone(), device_name: self.device_name.clone(), fp: self.fp.clone(), device_id: self.device_id.clone(), lan: self.lan.clone(), public: self.public.clone(), using: String::new() }
     }
 }
 
@@ -56,7 +65,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.json");
         assert!(!Settings::load(&path).paired(), "a missing file means not paired");
-        let s = Settings { host: "h:1".into(), fp: "f".into(), token: Some("t".into()), device_name: "PC".into(), device_id: "d".into() };
+        let s = Settings { host: "h:1".into(), fp: "f".into(), token: Some("t".into()), device_name: "PC".into(), device_id: "d".into(), ..Default::default() };
         s.save(&path).unwrap();
         let back = Settings::load(&path);
         assert!(back.paired());
@@ -68,7 +77,7 @@ mod tests {
 
     #[test]
     fn the_token_never_leaves_in_the_public_view() {
-        let s = Settings { host: "h:1".into(), fp: "f".into(), token: Some("secret".into()), device_name: "PC".into(), device_id: "d".into() };
+        let s = Settings { host: "h:1".into(), fp: "f".into(), token: Some("secret".into()), device_name: "PC".into(), device_id: "d".into(), ..Default::default() };
         let json = serde_json::to_string(&s.public()).unwrap();
         assert!(!json.contains("secret"));
         assert!(json.contains("\"paired\":true"));

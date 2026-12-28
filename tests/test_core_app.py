@@ -55,6 +55,7 @@ class AppCase(unittest.TestCase):
 class TestAuth(AppCase):
     def test_health_needs_no_login_and_docs_are_off(self):
         self.assertEqual(self.client.get("/health").json()["ok"], True)
+        self.assertIn("lan", self.client.get("/health").json())
         self.assertEqual(self.client.get("/docs").status_code, 404)
 
     def test_everything_else_needs_a_token(self):

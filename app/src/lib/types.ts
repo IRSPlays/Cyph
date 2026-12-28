@@ -1,4 +1,8 @@
 export interface Settings {
+  /** the server's home-network and internet addresses, and the one in use */
+  lan?: string;
+  public?: string;
+  using?: string;
   paired: boolean;
   host: string;
   device_name: string;
